@@ -154,7 +154,7 @@ Pages.PriceList = {
     else if (st.owner === 'FON' && st.type === 'comm') p = api('getCommissionRates', st.unit);
     else if (st.owner === 'CO' && seesCost('CO')) p = api('getCoPrices', st.q, st.unit);
     else p = api('getRetailPrices', st.unit).then(function (rows) { var q = st.q.toLowerCase(); return rows.filter(function (r) { return !q || [r.SKU, r.Name, nameOf(State.master.brands, 'ID', r.BrandID), nameOf(State.master.groups, 'ID', r.GroupID)].join(' ').toLowerCase().indexOf(q) > -1; }); });
-    $('#plTable', el).innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
+    $('#plTable', el).innerHTML = skelTable(9);
     p.then(function (rows) { self.rows = rows; self.drawTable(el, editable); }, function (e) { $('#plTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   inp: function (val, ph, key, editable, label) {

@@ -69,7 +69,7 @@ function visibleEntities() { return ['CO', 'FON'].filter(canSee); }
 function api(fn) {
   var args = Array.prototype.slice.call(arguments, 1);
   return new Promise(function (resolve, reject) {
-    var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (err) {
+    var runner = google.script.run.withSuccessHandler(function (r) { if (!isReadFn(fn)) clearReadCache(); resolve(r); }).withFailureHandler(function (err) {
       var msg = (err && err.message) || String(err);
       if (msg.indexOf('AUTH:') > -1) { showLogin(msg.replace(/^.*AUTH:\s*/, '')); }
       reject(new Error(msg.replace(/^Error:\s*/, '')));
@@ -238,16 +238,117 @@ function productPicker(input, list, onPick, extraItem) {
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (items[0]) { var p = items[0]; close(); onPick(p); } } if (e.key === 'Escape') close(); });
 }
 
-/* ---- print a document: open the window first (popup blockers allow only direct clicks), then fill it ---- */
-function printDoc(docNo) {
+/* ---- read cache (stale-while-revalidate) ----
+ * swr() paints the last copy of a list at once, then asks the server and repaints only when the answer changed.
+ * Any write through api() clears it, so a saved bill never shows an old list. */
+var ReadCache = {}, DocCache = {};
+function isReadFn(fn) { return /^(get|list)/.test(fn) || fn === 'login' || fn === 'logout'; }
+function clearReadCache() { ReadCache = {}; DocCache = {}; }
+function swr(owner, fn, args, onData, onErr) {
+  var key = fn + ':' + JSON.stringify(args || []), page = State.page, hit = ReadCache[key];
+  owner._swr = key;
+  var live = function () { return owner._swr === key && State.page === page; };
+  if (hit && Date.now() - hit.t < 30 * 60000) onData(JSON.parse(hit.j), true); else hit = null;
+  api.apply(null, [fn].concat(args || [])).then(function (v) {
+    var j = JSON.stringify(v);
+    ReadCache[key] = { j: j, t: Date.now() };
+    if (live() && (!hit || hit.j !== j)) onData(v, false);
+  }, function (e) { if (live() && !hit && onErr) onErr(e); });
+}
+
+/* ---- skeleton placeholders while a table loads ---- */
+function skelTable(cols, rows) {
+  cols = cols || 6; rows = rows || 8;
+  var w = [34, 58, 46, 72, 52, 40, 64, 48, 56], c, r, h = '<div class="app-skel" role="status" aria-label="กำลังโหลด"><table class="rt-table"><thead><tr>';
+  for (c = 0; c < cols; c++) h += '<th><span class="rt-skel" style="width:' + (w[c % w.length] * .7) + '%"></span></th>';
+  h += '</tr></thead><tbody>';
+  for (r = 0; r < rows; r++) { h += '<tr>'; for (c = 0; c < cols; c++) h += '<td><span class="rt-skel" style="width:' + w[(c + r * 3) % w.length] + '%"></span>' + (c === 1 && r % 3 === 0 ? '<span class="rt-skel rt-skel--sub" style="width:38%"></span>' : '') + '</td>'; h += '</tr>'; }
+  return h + '</tbody></table></div>';
+}
+function skelCards(n) { var h = ''; for (var i = 0; i < n; i++) h += '<div class="rt-card rt-kpi" aria-hidden="true"><span class="rt-skel" style="width:40%"></span><span class="rt-skel rt-skel--lg" style="width:70%"></span><span class="rt-skel" style="width:55%"></span></div>'; return h; }
+
+/* ---- right-side drawer: {title, sub, body, foot, width, onClose}; returns the backdrop, .close() closes it ---- */
+function drawer(o) {
+  var bd = document.createElement('div');
+  bd.className = 'app-drawer-bd';
+  bd.innerHTML = '<aside class="app-drawer" role="dialog" aria-modal="true" aria-label="' + esc(o.title) + '" style="width:min(' + (o.width || 860) + 'px,100vw)">' +
+    '<header class="app-drawer__head"><div style="min-width:0;flex:1"><h2 class="app-drawer__title">' + esc(o.title) + '</h2>' + (o.sub ? '<div class="app-drawer__sub">' + o.sub + '</div>' : '') + '</div>' +
+    '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-close aria-label="ปิด">' + icon('close') + '</button></header>' +
+    '<div class="app-drawer__body">' + (o.body || '') + '</div>' + (o.foot ? '<footer class="app-drawer__foot">' + o.foot + '</footer>' : '') + '</aside>';
+  var esc_ = function (e) { if (e.key === 'Escape' && bd.parentNode && bd === bd.parentNode.lastElementChild) bd.close(); };
+  bd.close = function () { document.removeEventListener('keydown', esc_); bd.classList.add('is-leaving'); setTimeout(function () { bd.remove(); }, 180); if (o.onClose) o.onClose(); };
+  $$('[data-close]', bd).forEach(function (b) { b.onclick = bd.close; });
+  bd.addEventListener('mousedown', function (e) { if (e.target === bd) bd.close(); });
+  document.addEventListener('keydown', esc_);
+  $('#modalRoot').appendChild(bd);
+  setTimeout(function () { var x = $('[data-close]', bd); if (x) x.focus(); }, 30);
+  return bd;
+}
+
+/* ---- documents: preview (iframe), print, save as PDF ---- */
+function docHtml(docNo) {
+  if (DocCache[docNo]) return Promise.resolve(DocCache[docNo]);
+  return api('getDocHtml', docNo).then(function (h) { DocCache[docNo] = h; return h; });
+}
+/** Renders the printable document inside `box`, scaled to the box width. Resolves with the iframe. */
+function docPreview(box, docNo) {
+  box.classList.add('doc-pv');
+  box.innerHTML = '<div class="doc-pv__skel" aria-label="กำลังเตรียมเอกสาร" role="status"><span class="rt-skel rt-skel--lg" style="width:45%"></span><span class="rt-skel" style="width:70%"></span><span class="rt-skel" style="width:60%"></span><span class="rt-skel" style="width:100%;height:120px"></span><span class="rt-skel" style="width:40%;margin-left:auto"></span></div>';
+  return docHtml(docNo).then(function (html) {
+    var f = document.createElement('iframe'), W = /size:\s*A5/.test(html) ? 640 : 860;
+    f.className = 'doc-pv__frame'; f.title = 'ตัวอย่างเอกสาร ' + docNo; f.style.width = W + 'px';
+    var fit = function () {
+      try { var d = f.contentDocument, h = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight); var k = Math.min(1, box.clientWidth / W); f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')'; box.style.height = Math.ceil(h * k) + 'px'; } catch (e) { /* cross-origin: leave natural size */ }
+    };
+    f.onload = function () { fit(); if (f.contentDocument && f.contentDocument.fonts) f.contentDocument.fonts.ready.then(fit); };
+    box.innerHTML = ''; box.appendChild(f); f.srcdoc = html;
+    var ro = window.ResizeObserver ? new ResizeObserver(fit) : null; if (ro) ro.observe(box);
+    return f;
+  }, function (e) { box.innerHTML = '<div class="rt-banner rt-banner--danger" style="margin:16px">' + esc(cleanErr(e)) + '</div>'; throw e; });
+}
+/** Print from the preview frame when there is one; otherwise open the document in a new window (popup blockers allow only direct clicks). */
+function printDoc(docNo, frame) {
+  if (frame && frame.contentWindow) { try { frame.contentWindow.focus(); frame.contentWindow.print(); return; } catch (e) { /* fall through to a window */ } }
   var w = window.open('', '_blank');
   if (!w) return toast('error', 'เบราว์เซอร์บล็อกหน้าต่างใหม่', 'อนุญาต pop-up แล้วลองอีกครั้ง');
   w.document.write('<p style="font-family:sans-serif;padding:24px">กำลังเตรียมเอกสาร ' + esc(docNo) + '…</p>');
-  api('getDocHtml', docNo).then(function (html) {
+  docHtml(docNo).then(function (html) {
     w.document.open(); w.document.write(html); w.document.close();
     var go = function () { w.focus(); w.print(); };
     if (w.document.fonts && w.document.fonts.ready) w.document.fonts.ready.then(function () { setTimeout(go, 150); }); else setTimeout(go, 600);
   }, function (e) { w.close(); toast('error', cleanErr(e)); });
+}
+/** Server renders the PDF; the browser saves it as <DocNo>.pdf. */
+function saveDocPdf(docNo) {
+  call('getDocPdf', docNo).then(function (r) {
+    var bin = atob(r.data), u = new Uint8Array(bin.length);
+    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+    var a = document.createElement('a');
+    a.href = URL.createObjectURL(new Blob([u], { type: 'application/pdf' }));
+    a.download = r.name;
+    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
+    toast('success', 'บันทึกไฟล์แล้ว', r.name);
+  }, function () { toast('info', 'ใช้ปุ่ม "พิมพ์" แล้วเลือก "บันทึกเป็น PDF" แทนได้'); });
+}
+/** Buttons every document drawer shares. */
+function docButtons() {
+  return '<button class="rt-btn rt-btn--secondary" type="button" data-doc="print">' + icon('print') + 'พิมพ์</button><button class="rt-btn rt-btn--secondary" type="button" data-doc="pdf">' + icon('download') + 'บันทึก PDF</button>';
+}
+
+/* ---- clinic return: ask the date (between the borrow date and today) ---- */
+function askReturnDate(infoHtml, minDate) {
+  return new Promise(function (resolve) {
+    var t = today(), m = modal({ title: 'บันทึกคืนยาให้คลินิก', width: 460, onClose: function () { resolve(null); },
+      body: '<div style="font-size:14px;line-height:1.6;margin-bottom:14px">' + infoHtml + '</div><div class="rt-field"><label class="rt-label" for="rdDate">วันที่คืน<span class="req">*</span></label><input class="rt-input" type="date" id="rdDate" value="' + t + '" max="' + t + '"' + (minDate ? ' min="' + esc(minDate) + '"' : '') + '></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="rdOk">' + icon('check') + 'ยืนยันคืนแล้ว</button>' });
+    $('#rdOk', m).onclick = function () {
+      var v = $('#rdDate', m).value;
+      if (!v) return toast('error', 'กรุณาระบุวันที่คืน');
+      if (minDate && v < minDate) return toast('error', 'วันที่คืนต้องไม่ก่อนวันที่ยืม (' + fmtDate(minDate) + ')');
+      if (v > t) return toast('error', 'วันที่คืนต้องไม่เกินวันนี้');
+      m.remove(); resolve(v);
+    };
+  });
 }
 
 /* ---- record a payment ---- */
@@ -302,9 +403,14 @@ function applyBrandLogo(src) {
   el.classList.toggle('has-img', !!src);
   el.innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : 'ฝ';
 }
+function applyMaster(m) { State.master = m; if (m && m.stockNames) { ENTITY_LABEL.CO = joinName(m.stockNames.CO); ENTITY_LABEL.FON = joinName(m.stockNames.FON); } if (m) applyBrandLogo(m.logo || ''); return m; }
+/** Master data is kept in localStorage per user so the next visit paints at once; the server copy replaces it in the background. Logout wipes it. */
+function masterKey() { return 'fonerp_master_' + (State.user ? State.user.userId : ''); }
+function cachedMaster() { try { var j = localStorage.getItem(masterKey()); return j ? JSON.parse(j) : null; } catch (e) { return null; } }
+function forgetMasters() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('fonerp_master_') === 0) localStorage.removeItem(k); }); } catch (e) { /* storage off */ } }
 function getMaster(force) {
   if (State.master && !force) return Promise.resolve(State.master);
-  return api('getMaster').then(function (m) { State.master = m; if (m && m.stockNames) { ENTITY_LABEL.CO = joinName(m.stockNames.CO); ENTITY_LABEL.FON = joinName(m.stockNames.FON); } if (m) applyBrandLogo(m.logo || ''); return m; });
+  return api('getMaster').then(function (m) { applyMaster(m); try { localStorage.setItem(masterKey(), JSON.stringify(m)); } catch (e) { /* full or off */ } return m; });
 }
 
 /* ---- CSV download ---- */
@@ -319,6 +425,7 @@ function downloadText(filename, text, mime) {
 function showLogin(msg) {
   State.token = ''; State.user = null; State.master = null;
   localStorage.removeItem('fonerp_token');
+  forgetMasters(); clearReadCache();
   $('#shellView').hidden = true; $('#loginView').hidden = false;
   $('#modalRoot').innerHTML = '';
   setLoginError(msg || '');
@@ -335,8 +442,9 @@ function enterApp(user, mustChange) {
   var start = (location.hash || '').slice(1);
   var allowed = MENU.filter(function (m) { return m.page && m.show(user); }).map(function (m) { return m.page; });
   var first = allowed.indexOf(start) > -1 ? start : (user.role === 'staff' ? 'Sell' : 'Dashboard');
-  loading(true);
-  getMaster(true).then(function () { loading(false); go(first); }, function () { loading(false); go(first); });
+  var saved = cachedMaster();
+  if (saved) { applyMaster(saved); go(first); getMaster(true).catch(function () { /* keep the saved copy */ }); }
+  else { loading(true); getMaster(true).then(function () { loading(false); go(first); }, function () { loading(false); go(first); }); }
   if (mustChange) openChangePassword(true);
 }
 

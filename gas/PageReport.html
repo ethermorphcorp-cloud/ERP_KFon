@@ -11,8 +11,17 @@
 .rp-sub{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
 .rp-admin{display:inline-flex;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:9999px;font-size:13px}
 tr.neg td{color:var(--danger)}
+.rp-pv{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px 0}
+.rp-pv:empty{display:none}
+.rp-pivot .pv-g td{background:var(--surface-sunken);font-weight:600;cursor:pointer;border-top:1px solid var(--line)}
+.rp-pivot .pv-g:hover td{background:var(--primary-soft)}
+.rp-pivot .pv-g:focus-visible{outline:none;box-shadow:inset var(--focus-ring)}
+.pv-caret{display:inline-block;width:18px;color:var(--ink-muted)}
+.pv-n{display:inline-block;margin-left:8px;padding:0 8px;border-radius:9999px;background:var(--surface);font-size:12px;font-weight:500;color:var(--ink-muted)}
+.rp-pivot td.pv-in{padding-left:36px}
+.rp-pivot .pv-g td:first-child{white-space:nowrap}
 @media (max-width:900px){.rp-wrap{grid-template-columns:1fr}}
-@media print{body *{visibility:hidden}#rpPrint,#rpPrint *{visibility:visible}#rpPrint{position:absolute;left:0;top:0;width:100%}#rpPrint .rt-table-wrap{overflow:visible}#rpPrint button{display:none}}
+@media print{body *{visibility:hidden}#rpPrint,#rpPrint *{visibility:visible}#rpPrint{position:absolute;left:0;top:0;width:100%}#rpPrint .rt-table-wrap{overflow:visible}#rpPrint button,#rpPrint .rp-pv{display:none}}
 </style>
 <script>
 var REPORT_PAGE_SIZE = 20;
@@ -28,6 +37,8 @@ function reportPager(page, pages) {
   });
   return out + '<button type="button" data-pg="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + ' aria-label="หน้าถัดไป">›</button></nav>';
 }
+/** Default pivot column per report ("" = flat list; @month = month of the date). */
+var REPORT_PIVOT = { sales_by_doc: "Customer", sales_by_agent: "Group", commission_by_admin: "Admin", payables: "Creditor", clinic_borrow: "Clinic" };
 function reportList() { return {
   FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่าย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
     ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อก', 1]],
@@ -65,12 +76,12 @@ Pages.Report = {
       '<div style="display:flex;gap:8px"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpCsv">' + icon('download', 'rt-icon--sm') + 'Excel</button><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpPdf">' + icon('print', 'rt-icon--sm') + 'พิมพ์ PDF</button></div></div>' +
       (asOf ? '' : '<div class="rt-filterbar"><label class="rt-label" for="rpFrom" style="margin:0">ตั้งแต่</label><input class="rt-input" type="date" id="rpFrom" value="' + this.f.from + '" style="max-width:170px"><label class="rt-label" for="rpTo" style="margin:0">ถึง</label><input class="rt-input" type="date" id="rpTo" value="' + this.f.to + '" style="max-width:170px">' +
         (c.r === 'clinic_borrow' ? '<select class="rt-select" id="rpSt" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option value="ค้างคืน">ค้างคืน</option><option value="คืนแล้ว">คืนแล้ว</option></select>' : '') + '</div>') +
-      '<div id="rpSub" style="padding:0 16px"></div><div class="rt-table-wrap" id="rpTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="rpFoot"></div></div>';
+      '<div class="rp-pv" id="rpPv"></div><div id="rpSub" style="padding:0 16px"></div><div class="rt-table-wrap" id="rpTable">' + skelTable(6) + '</div><div class="rt-table-foot" id="rpFoot"></div></div>';
     ['#rpFrom', '#rpTo'].forEach(function (s) { var i = $(s, el); if (i) i.onchange = function () { self.f.from = $('#rpFrom', el).value; self.f.to = $('#rpTo', el).value; self.load(el); }; });
     var st = $('#rpSt', el); if (st) st.onchange = function () { self.page = 1; self.draw(el); };
     $('#rpPdf', el).onclick = function () { if (!self.data) return window.print(); self.printAll = true; self.draw(el); window.print(); self.printAll = false; self.draw(el); };
     $('#rpCsv', el).onclick = function () { if (self.data) downloadText(c.r + '-' + c.e + '-' + (asOf ? today() : self.f.from + '_' + self.f.to) + '.csv', self.data.csv, 'text/csv'); };
-    api('getReport', c.r, { Entity: c.e, from: asOf ? '' : this.f.from, to: asOf ? '' : this.f.to }).then(function (d) { self.data = d; self.draw(el); }, function (e) { $('#rpTable', el).innerHTML = '<div class="rt-banner rt-banner--danger" style="margin:16px">' + esc(cleanErr(e)) + '</div>'; });
+    swr(this, 'getReport', [c.r, { Entity: c.e, from: asOf ? '' : this.f.from, to: asOf ? '' : this.f.to }], function (d) { self.data = d; self.draw(el); }, function (e) { $('#rpTable', el).innerHTML = '<div class="rt-banner rt-banner--danger" style="margin:16px">' + esc(cleanErr(e)) + '</div>'; });
   },
   draw: function (el) {
     var self = this, d = this.data, c = this.cur, st = $('#rpSt', el) ? $('#rpSt', el).value : '';
@@ -78,22 +89,62 @@ Pages.Report = {
     var fmt = function (h, v) { return typeof v === 'number' && h.num ? (Number.isInteger(v) && /Bills|Qty/.test(h.key) ? String(v) : num(v)) : esc(v === null || v === undefined ? '' : v); };
     $('#rpDesc', el).textContent = c.r === 'stock_value' ? 'ณ วันนี้ · มูลค่าตามต้นทุน Lot' : c.r === 'clinic_borrow' ? 'รายการในบิลขายที่เปิด "ยืมยาจากคลินิก" ไว้' : c.r === 'commission_by_admin' ? 'รวมแถวติดลบจากบิลที่ยกเลิก (สีแดง) หักในยอดรวม' : fmtDate(this.f.from) + ' – ' + fmtDate(this.f.to);
     $('#rpSub', el).innerHTML = d.byAdmin && d.byAdmin.length ? '<div class="rp-sub" style="padding-top:12px">' + d.byAdmin.map(function (a) { return '<span class="rp-admin">' + esc(a.Admin) + ' <b' + (a.Amount < 0 ? ' style="color:var(--danger)"' : '') + '>' + money(a.Amount) + '</b></span>'; }).join('') + '</div>' : '';
-    var act = c.r === 'clinic_borrow', size = REPORT_PAGE_SIZE, pages = Math.max(1, Math.ceil(rows.length / size));
+    var act = c.r === 'clinic_borrow', size = REPORT_PAGE_SIZE, all = !!this.printAll;
+
+    /* pivot: group rows by one column (or by month of the date), subtotal the columns the report totals */
+    var dims = d.headers.filter(function (h) { return !h.num; }).map(function (h) { return { k: h.key, l: h.label }; });
+    if (d.headers.some(function (h) { return h.key === 'Date'; })) dims.unshift({ k: '@month', l: 'เดือน' });
+    if (this.pvFor !== c.r + c.e) { this.pvFor = c.r + c.e; this.pv = REPORT_PIVOT[c.r] || ''; this.pvClosed = {}; }
+    if (this.pv && !dims.some(function (x) { return x.k === self.pv; })) this.pv = '';
+    var pv = this.pv;
+    $('#rpPv', el).innerHTML = dims.length ? '<label class="rt-label" for="rpDim" style="margin:0">จัดกลุ่มตาม</label><select class="rt-select" id="rpDim" style="max-width:220px"><option value="">ไม่จัดกลุ่ม</option>' + dims.map(function (x) { return '<option value="' + esc(x.k) + '"' + (x.k === pv ? ' selected' : '') + '>' + esc(x.l) + '</option>'; }).join('') + '</select>' +
+      (pv ? '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-pvall="open">ขยายทั้งหมด</button><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-pvall="close">ย่อทั้งหมด</button>' : '') : '';
+    var keyOf = function (r) { if (pv === '@month') return String(r.Date || '').slice(0, 7) || '–'; var v = r[pv]; return v === undefined || v === null || v === '' ? '–' : String(v); };
+    var labelOf = function (k) { return pv === '@month' && /^\d{4}-\d{2}$/.test(k) ? ymLabel(k.replace('-', '')) : k; };
+    var sumKeys = d.headers.filter(function (h) { return h.num && typeof d.totals[h.key] === 'number'; }).map(function (h) { return h.key; });
+    var withNeg = {};   // a report whose grand total counts the red rows (commission) keeps them in subtotals; one that drops them (cancelled bills) drops them too
+    sumKeys.forEach(function (k) { withNeg[k] = Math.abs(d.rows.reduce(function (a, r) { return a + (Number(r[k]) || 0); }, 0) - d.totals[k]) < 0.01; });
+    var groups = [];
+    if (pv) {
+      var idx = {};
+      rows.forEach(function (r) { var k = keyOf(r); if (!(k in idx)) { idx[k] = groups.length; groups.push({ k: k, rows: [], sum: {} }); } groups[idx[k]].rows.push(r); });
+      groups.sort(function (a, b) { return a.k === '–' ? 1 : b.k === '–' ? -1 : a.k.localeCompare(b.k, 'th', { numeric: true }); });
+      groups.forEach(function (g) { sumKeys.forEach(function (k) { g.sum[k] = Math.round(g.rows.reduce(function (a, r) { return a + (r.neg && !withNeg[k] ? 0 : Number(r[k]) || 0); }, 0) * 100) / 100; }); });
+    }
+    var units = pv ? groups : rows, pages = Math.max(1, Math.ceil(units.length / size));
     this.page = Math.min(Math.max(1, this.page || 1), pages);
-    var first = (this.page - 1) * size, shown = this.printAll ? rows : rows.slice(first, first + size);
-    $('#rpTable', el).innerHTML = rows.length ? '<table class="rt-table"><thead><tr>' + d.headers.map(function (h) { return '<th' + (h.num ? ' class="num"' : '') + '>' + esc(h.label) + '</th>'; }).join('') + (act ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' +
-      shown.map(function (r) { return '<tr' + (r.neg ? ' class="neg"' : '') + '>' + d.headers.map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.key === 'Status' && act ? badge(r.Status, r.open ? 'warning' : 'success') : fmt(h, r[h.key])) + '</td>'; }).join('') +
-        (act ? '<td class="actions">' + (r.open ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-ret="' + esc(r.DocNo) + '|' + r.LineNo + '">คืนแล้ว</button>' : '') + '</td>' : '') + '</tr>'; }).join('') +
-      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:700' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? (pages > 1 && !self.printAll ? 'รวมทั้งหมด' : 'รวม') : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
+    var first = (this.page - 1) * size, shown = all ? units : units.slice(first, first + size);
+    var cols = d.headers.length + (act ? 1 : 0);
+    var rowHtml = function (r, gi, closed) {
+      return '<tr' + (r.neg ? ' class="neg"' : '') + (gi !== undefined ? ' data-in="' + gi + '"' + (closed ? ' hidden' : '') : '') + '>' + d.headers.map(function (h, i) {
+        return '<td' + (h.num ? ' class="num"' : i === 0 && gi !== undefined ? ' class="pv-in"' : '') + '>' + (h.key === 'Status' && act ? badge(r.Status, r.open ? 'warning' : 'success') : fmt(h, r[h.key])) + '</td>';
+      }).join('') + (act ? '<td class="actions">' + (r.open ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-ret="' + esc(r.DocNo) + '|' + r.LineNo + '">คืนแล้ว</button>' : '') + '</td>' : '') + '</tr>';
+    };
+    var firstSum = d.headers.map(function (h) { return sumKeys.indexOf(h.key) > -1; }).indexOf(true);
+    var span = firstSum > 0 ? firstSum : d.headers.length + (act ? 1 : 0);   // the group label spans the text columns
+    var body = pv ? shown.map(function (g, n) {
+      var gi = first + n, closed = !all && !!self.pvClosed[g.k];
+      return '<tr class="pv-g" data-g="' + esc(g.k) + '" tabindex="0" role="button" aria-expanded="' + !closed + '"><td colspan="' + span + '"><span class="pv-caret" aria-hidden="true">' + (closed ? '▸' : '▾') + '</span>' + esc(labelOf(g.k)) + '<span class="pv-n">' + g.rows.length + ' รายการ</span></td>' +
+        d.headers.slice(span).map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.num && g.sum[h.key] !== undefined ? fmt(h, g.sum[h.key]) : '') + '</td>'; }).join('') + (act && span < d.headers.length ? '<td></td>' : '') + '</tr>' + g.rows.map(function (r) { return rowHtml(r, gi, closed); }).join('');
+    }).join('') : shown.map(function (r) { return rowHtml(r); }).join('');
+    $('#rpTable', el).innerHTML = rows.length ? '<table class="rt-table' + (pv ? ' rp-pivot' : '') + '"><thead><tr>' + d.headers.map(function (h) { return '<th' + (h.num ? ' class="num"' : '') + '>' + esc(h.label) + '</th>'; }).join('') + (act ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' + body +
+      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:700' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? (pages > 1 && !all ? 'รวมทั้งหมด' : 'รวม') : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
       : '<div class="app-empty">ไม่มีข้อมูลในช่วงนี้</div>';
-    $('#rpFoot', el).innerHTML = '<span>' + (pages > 1 && !this.printAll ? 'แสดง ' + (first + 1) + '–' + (first + shown.length) + ' จาก ' + rows.length + ' รายการ' : rows.length + ' รายการ') + (act ? ' · ค้างคืน ' + d.totals.open + ' รายการ · กด "คืนแล้ว" เพื่อปิดรายการ' : '') + '</span>' +
-      (this.printAll ? '' : reportPager(this.page, pages));
+    var what = pv ? 'กลุ่ม' : 'รายการ';
+    $('#rpFoot', el).innerHTML = '<span>' + (pages > 1 && !all ? 'แสดง' + (pv ? 'กลุ่ม ' : ' ') + (first + 1) + '–' + (first + shown.length) + ' จาก ' + units.length + ' ' + what : units.length + ' ' + what) + (pv ? ' · ' + rows.length + ' รายการ' : '') + (act ? ' · ค้างคืน ' + d.totals.open + ' รายการ · กด "คืนแล้ว" เพื่อบันทึกวันที่คืน' : '') + '</span>' +
+      (all ? '' : reportPager(this.page, pages));
     $$('#rpFoot [data-pg]', el).forEach(function (b) { b.onclick = function () { self.page = Number(b.getAttribute('data-pg')); self.draw(el); var t = $('#rpPrint', el); if (t && t.getBoundingClientRect().top < 0) t.scrollIntoView({ block: 'start' }); var cur = $('#rpFoot [aria-current]', el); if (cur) cur.focus(); }; });
+    var dim = $('#rpDim', el); if (dim) dim.onchange = function () { self.pv = dim.value; self.pvClosed = {}; self.page = 1; self.draw(el); };
+    $$('[data-pvall]', el).forEach(function (b) { b.onclick = function () { var close = b.getAttribute('data-pvall') === 'close'; self.pvClosed = {}; if (close) groups.forEach(function (g) { self.pvClosed[g.k] = true; }); self.draw(el); }; });
+    $$('#rpTable .pv-g', el).forEach(function (tr) {
+      var tog = function () { var k = tr.getAttribute('data-g'); self.pvClosed[k] = !self.pvClosed[k]; self.draw(el); var n = $('#rpTable .pv-g[data-g="' + (window.CSS && CSS.escape ? CSS.escape(k) : k) + '"]', el); if (n) n.focus(); };
+      tr.onclick = tog; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
+    });
     $$('[data-ret]', el).forEach(function (b) {
       b.onclick = function () {
         var p = b.getAttribute('data-ret').split('|'), r = rows.filter(function (x) { return x.DocNo === p[0] && String(x.LineNo) === p[1]; })[0];
-        confirmBox('บันทึกคืนยาให้คลินิก', esc(r.Clinic) + '<br>' + esc(r.DocNo) + ' · ' + esc(r.Product) + ' · ' + esc(r.Qty) + '<br>รายการจะย้ายไปสถานะ "คืนแล้ว"', 'ยืนยันคืนแล้ว').then(function (ok) {
-          if (ok) call('markClinicReturned', p[0], Number(p[1])).then(function () { toast('success', 'บันทึกคืนแล้ว', p[0]); self.load(el); });
+        askReturnDate(esc(r.Clinic) + '<br>' + esc(r.DocNo) + ' · ' + esc(r.Product) + ' · ' + esc(r.Qty) + '<br><span style="color:var(--ink-muted)">ยืมวันที่ ' + fmtDate(r.Date) + '</span>', r.Date).then(function (day) {
+          if (day) call('markClinicReturned', p[0], Number(p[1]), day).then(function () { toast('success', 'บันทึกคืนแล้ว', p[0] + ' · ' + fmtDate(day)); self.load(el); });
         });
       };
     });

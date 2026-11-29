@@ -16,7 +16,7 @@ function include_(name) {
 
 var DOC_TITLE_ = { SO: 'ใบขายสินค้า / ใบแจ้งหนี้', CO: 'ใบขายสินค้า / ใบแจ้งหนี้', CS: 'ใบขายสินค้า (บริษัท → คุณฝน)', PO: 'ใบสั่งซื้อ' };
 
-/** Printable A4 HTML for an SO, CO, CS or PO. Reuses getSale / getPO, so permissions and cost stripping match the screens. */
+/** Printable HTML for an SO (A5), CO, CS or PO (A4). Reuses getSale / getPO, so permissions and cost stripping match the screens. */
 function getDocHtml(token, docNo) {
   var s = requireAuth_(token);
   var isPO = getRows_('PO').some(function (p) { return p.DocNo === docNo; });
@@ -41,8 +41,16 @@ function getDocHtml(token, docNo) {
       .concat(h.AgentName ? [['Sale', h.AgentName]] : []).concat(h.LinkedDoc ? [['เอกสารอ้างอิง', h.LinkedDoc]] : []);
   }
   d.title = DOC_TITLE_[d.type];
+  d.paper = d.type === "SO" ? "A5" : "A4";   // คุณฝน bills are half-page; company documents (CO, CS, PO) stay A4
   d.cancelled = d.header.Status === 'CANCELLED';
   var t = HtmlService.createTemplateFromFile('Doc');
   t.d = d;
   return t.evaluate().getContent();
+}
+
+/** The same document as a PDF file: {name, data(base64)}. The Apps Script HTML to PDF converter reads only plain CSS, so the template is table-based. */
+function getDocPdf(token, docNo) {
+  var html = getDocHtml(token, docNo);
+  var pdf = Utilities.newBlob(html, "text/html", docNo + ".html").getAs("application/pdf");
+  return { name: docNo + ".pdf", data: Utilities.base64Encode(pdf.getBytes()) };
 }

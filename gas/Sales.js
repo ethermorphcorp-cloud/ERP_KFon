@@ -164,7 +164,12 @@ function getSale(token, docNo) {
   return Perm.stripCost({ header: h, lines: lines, linked: linked, payments: payments }, s);
 }
 
+/** Cached front door (see cachedRead_ in Db.js). */
 function listSales(token, f) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'listSales', [f], function () { return listSalesRaw_(token, f); });
+}
+function listSalesRaw_(token, f) {
   var s = requireAuth_(token);
   f = f || {};
   var paid = paidByDoc_(), cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), agents = byKeyOf_(getRows_('SaleAgents'), 'AgentID');
@@ -229,16 +234,20 @@ function deliverLines(token, docNo, lineNos) {
   });
 }
 
-function markClinicReturned(token, docNo, lineNo) {
+function markClinicReturned(token, docNo, lineNo, returnedDate) {
   var s = requireAuth_(token);
+  var day = String(returnedDate || todayBkk_());
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) throw new Error('กรุณาระบุวันที่คืน');
+  if (day > todayBkk_()) throw new Error('วันที่คืนต้องไม่เกินวันนี้');
   return withLock_(function () {
-    openSaleForWrite_(s, docNo);
+    var head = openSaleForWrite_(s, docNo);
+    if (day < String(head.Date)) throw new Error('วันที่คืนต้องไม่ก่อนวันที่ยืม (' + head.Date + ')');
     var l = getRows_('SaleLines').filter(function (x) { return x.DocNo === docNo && Number(x.LineNo) === Number(lineNo); })[0];
     if (!l) throw new Error('ไม่พบรายการ');
     if (!l.ClinicBorrow) throw new Error('รายการนี้ไม่ได้ยืมจากคลินิก');
     if (l.ReturnedAt) throw new Error('คืนแล้ว');
     var now = nowBkk_();
-    l.ReturnedAt = now;
+    l.ReturnedAt = day === todayBkk_() ? now : day;
     if (!l.DeliveredAt) l.DeliveredAt = now;
     writeRows_('SaleLines', [l]);
     refreshDelivered_(docNo);
@@ -276,7 +285,12 @@ function cancelSale(token, docNo, reason) {
   });
 }
 
+/** Cached front door (see cachedRead_ in Db.js). */
 function listPendingLines(token, f) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'listPendingLines', [f], function () { return listPendingLinesRaw_(token, f); });
+}
+function listPendingLinesRaw_(token, f) {
   var s = requireAuth_(token);
   f = f || {};
   var today = todayBkk_(), heads = {}, cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), products = byKeyOf_(getRows_('Products'), 'SKU');
@@ -304,4 +318,39 @@ function listOpenLines_(entity) {
     by[l.SKU] = (by[l.SKU] || 0) + JSON.parse(l.AllocJSON).reduce(function (a, x) { return a + Number(x.Bottles); }, 0);
   });
   return Object.keys(by).map(function (k) { return { SKU: k, Bottles: by[k] }; });
+}
+
+/**
+ * Edits the parts of a bill that do not touch stock or money: date, customer, payment method / note, bill note,
+ * and per line the delivery date and note. Items, quantities and prices stay; to change those, cancel and re-issue.
+ * A new date moves the linked CS document and the bill's commission rows with it.
+ */
+function updateSaleInfo(token, docNo, o) {
+  var s = requireAuth_(token);
+  o = o || {};
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(o.Date || ''))) throw new Error('กรุณาระบุวันที่');
+  Order.validatePay({ PayMethod: o.PayMethod, PayNote: o.PayNote });
+  return withLock_(function () {
+    var head = openSaleForWrite_(s, docNo);
+    if (o.CustomerID && o.CustomerID !== head.CustomerID && !getRows_('Customers').some(function (c) { return c.CustomerID === o.CustomerID; })) throw new Error('ไม่พบลูกค้า');
+    var moved = o.Date !== head.Date;
+    Object.assign(head, { Date: o.Date, CustomerID: o.CustomerID || head.CustomerID, PayMethod: o.PayMethod, PayNote: String(o.PayNote || '').trim(), Note: String(o.Note || '').trim() });
+    var heads = [head];
+    if (moved && head.LinkedDoc) { var cs = saleHead_(head.LinkedDoc); if (cs) { cs.Date = o.Date; heads.push(cs); } }
+    writeRows_('Sales', heads);
+    var byLine = {};
+    (o.lines || []).forEach(function (l) { byLine[Number(l.LineNo)] = l; });
+    var changed = getRows_('SaleLines').filter(function (l) { return l.DocNo === docNo && byLine[Number(l.LineNo)]; }).map(function (l) {
+      var p = byLine[Number(l.LineNo)];
+      if (p.DeliveryDate !== undefined) {
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(String(p.DeliveryDate))) throw new Error('แถว ' + l.LineNo + ': วันที่ส่งไม่ถูกต้อง');
+        l.DeliveryDate = p.DeliveryDate;
+      }
+      if (p.Note !== undefined) l.Note = String(p.Note || '').trim();
+      return l;
+    });
+    writeRows_('SaleLines', changed);
+    if (moved) writeRows_('Commissions', getRows_('Commissions').filter(function (c) { return c.DocNo === docNo && c.Amount >= 0; }).map(function (c) { c.Date = o.Date; return c; }));
+    return { DocNo: docNo };
+  });
 }

@@ -42,6 +42,7 @@ function setupProject(password) {
     .map(function (k) { return { Key: k, Value: defaults[k] }; }));
 
   CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  bumpDataVer_();
   Logger.log(log.join('\n'));
   return log.join('\n');
 }
@@ -156,6 +157,7 @@ function seedDemoData3m(seed) {
 
   _rowsCache_ = {};
   CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  bumpDataVer_();
   Logger.log(log.join('\n'));
   return log.join('\n');
 }
@@ -179,6 +181,7 @@ function clearDemoData() {
   if (gone) log.push('Users: −' + gone);
   _rowsCache_ = {};
   CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  bumpDataVer_();
   Logger.log(log.join('\n'));
   return log.join('\n');
 }

@@ -23,7 +23,12 @@ function docLines_(docs) {
   return out;
 }
 
+/** Cached front door (see cachedRead_ in Db.js). */
 function getDashboard(token, o) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'getDashboard', [o], function () { return getDashboardRaw_(token, o); });
+}
+function getDashboardRaw_(token, o) {
   var s = requireAuth_(token);
   o = o || {};
   Perm.assert(s.role !== 'staff', 'Dashboard มีข้อมูลต้นทุน');
@@ -81,7 +86,12 @@ var REPORTS_ = {
   clinic_borrow: { title: 'ยืม-คืนยาคลินิก', cost: false }
 };
 
+/** Cached front door (see cachedRead_ in Db.js). */
 function getReport(token, name, f) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'getReport', [name, f], function () { return getReportRaw_(token, name, f); });
+}
+function getReportRaw_(token, name, f) {
   var s = requireAuth_(token);
   f = f || {};
   var def = REPORTS_[name];
@@ -180,7 +190,7 @@ var REPORT_BUILDERS_ = {
   payables: function (s, ent, from, to) {
     var paid = paidByDoc_(), vendors = byKeyOf_(getRows_('Vendors'), 'VendorID'), rows = [];
     getRows_('PO').forEach(function (p) {
-      if (p.Entity !== ent || !inRange_(p.Date, from, to)) return;
+      if (p.Entity !== ent || p.Status === 'CANCELLED' || !inRange_(p.Date, from, to)) return;
       var out = round2_(p.Total - (paid[p.DocNo] || 0));
       if (out > 0) rows.push({ DocNo: p.DocNo, Date: p.Date, Creditor: vendors[p.VendorID] ? vendors[p.VendorID].Name : p.VendorID, Total: p.Total, Paid: paid[p.DocNo] || 0, Outstanding: out });
     });

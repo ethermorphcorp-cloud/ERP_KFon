@@ -7,7 +7,12 @@ function fifoOrder_(a, b) {
 }
 
 /** One row per product of this stock owner (zero-stock products included). */
+/** Cached front door (see cachedRead_ in Db.js). */
 function getStock(token, entity) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'getStock', [entity], function () { return getStockRaw_(token, entity); });
+}
+function getStockRaw_(token, entity) {
   var s = requireAuth_(token);
   Perm.assert(CONFIG.ENTITIES.indexOf(entity) > -1 && Perm.canSee(s, entity), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
   var products = getRows_('Products').filter(function (p) { return p.StockOwner === entity; });

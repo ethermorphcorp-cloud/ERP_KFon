@@ -29,7 +29,7 @@ Pages.Stock = {
       '<select class="rt-select" id="stCat" aria-label="Cate"><option value="">ทุก Cate</option>' + opts(m.categories, 'ID', 'Name', '') + '</select>' +
       '<select class="rt-select" id="stBrand" aria-label="Brand"><option value="">ทุก Brand</option>' + opts(m.brands, 'ID', 'Name', '') + '</select>' +
       '<select class="rt-select" id="stGrp" aria-label="Product group"><option value="">ทุก Product group</option>' + opts(m.groups, 'ID', 'Name', '') + '</select></div>' +
-      '<div class="rt-table-wrap" id="stTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="stFoot"></div></div>';
+      '<div class="rt-table-wrap" id="stTable">' + skelTable(10) + '</div><div class="rt-table-foot" id="stFoot"></div></div>';
     var paint = function () {
       var rows = self.rows || [], q = $('#stQ', body).value.trim().toLowerCase(), c = $('#stCat', body).value, b = $('#stBrand', body).value, g = $('#stGrp', body).value;
       var list = rows.filter(function (r) { return (!q || (r.SKU + ' ' + r.Name).toLowerCase().indexOf(q) > -1) && (!c || r.CategoryID === c) && (!b || r.BrandID === b) && (!g || r.GroupID === g); });
@@ -47,11 +47,11 @@ Pages.Stock = {
       $$('[data-edit]', body).forEach(function (bt) { bt.onclick = function () { var p = (m.products || []).filter(function (x) { return x.SKU === bt.getAttribute('data-edit'); })[0]; openRecordForm('Products', p, function () { getMaster(true).then(function () { self.draw(el); }); }); }; });
     };
     ['#stQ', '#stCat', '#stBrand', '#stGrp'].forEach(function (s) { $(s, body).addEventListener('input', paint); });
-    api('getStock', ent).then(function (rows) { self.rows = rows; paint(); }, function (e) { $('#stTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+    swr(this, 'getStock', [ent], function (rows) { self.rows = rows; paint(); }, function (e) { $('#stTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   drawReserved: function (el, body) {
     var m = State.master;
-    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="rsTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="rsFoot"></div></div>';
+    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="rsTable">' + skelTable(7, 5) + '</div><div class="rt-table-foot" id="rsFoot"></div></div>';
     api('getReserved').then(function (rows) {
       var b = $('#stResN', el); if (b) b.textContent = rows.length;
       $('#rsTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>สต๊อก</th><th>สินค้า</th><th class="num">จำนวน</th><th>กำหนดส่ง</th><th>ยืมคลินิก</th></tr></thead><tbody>' +

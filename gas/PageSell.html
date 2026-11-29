@@ -47,8 +47,8 @@ Pages.Sell = {
   load: function (el) {
     var self = this, t = $('#slTable', el);
     if (!t) return this.drawTab(el);
-    t.innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
-    api('listSales', { Type: this.f.Type, ym: this.f.ym }).then(function (rows) { self.rows = rows; self.draw(el); }, function (e) { t.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+    t.innerHTML = skelTable(7);
+    swr(this, 'listSales', [{ Type: this.f.Type, ym: this.f.ym }], function (rows) { self.rows = rows; self.draw(el); }, function (e) { t.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
     if (this.countPending) this.countPending(el);
   },
   draw: function (el) {
@@ -66,46 +66,57 @@ Pages.Sell = {
     $('#slFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + rows.length + ' บิลของเดือนนี้ · คลิกแถวเพื่อดูรายละเอียด</span><span>ยอดขาย ' + money(live.reduce(function (a, r) { return a + r.Total; }, 0)) + ' · ค้างชำระ ' + money(live.reduce(function (a, r) { return a + Math.max(0, r.Outstanding); }, 0)) + '</span>';
     $$('[data-d]', el).forEach(function (tr) { tr.onclick = function () { self.openBill(tr.getAttribute('data-d'), el); }; });
   },
-  openBill: function (docNo, el) {
+  openBill: function (docNo, el, tab) {
     var self = this;
-    call('getSale', docNo).then(function (d) { self.showBill(d, el); });
+    docHtml(docNo).catch(function () { /* the preview shows its own error */ });
+    call('getSale', docNo).then(function (d) { self.showBill(d, el, tab); });
   },
-  /* read-only bill view; Task 10 adds deliver / pay / cancel actions through billActions */
-  showBill: function (d, el) {
-    var self = this, h = d.header, cost = seesCost(h.Entity);
-    var md = modal({ title: h.Type === 'CS' ? 'เอกสารขาย' + ENTITY_LABEL.CO + ' → ' + ENTITY_LABEL.FON : 'บิลขาย', width: 1100,
-      sub: '<span class="rt-badge rt-badge--doc">' + esc(h.DocNo) + '</span> ' + badge((SALE_STATUS[h.Status] || [h.Status])[0], (SALE_STATUS[h.Status] || [, ''])[1]) + ' ' + (h.Status !== 'CANCELLED' ? payBadge(h.PayStatus) : ''),
-      body: '<div class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px">' +
+  /* bill drawer: document preview + details; actions along the bottom (billActions wires them) */
+  showBill: function (d, el, tab) {
+    var self = this, h = d.header, cost = seesCost(h.Entity), live = h.Status !== 'CANCELLED', own = h.Type !== 'CS';
+    var dw = drawer({ title: (h.Type === 'CS' ? 'เอกสารขาย' + ENTITY_LABEL.CO + ' → ' + ENTITY_LABEL.FON : 'บิลขาย') + ' · ' + h.DocNo, width: 920,
+      sub: badge((SALE_STATUS[h.Status] || [h.Status])[0], (SALE_STATUS[h.Status] || [, ''])[1]) + (live ? payBadge(h.PayStatus) : '') + '<span>' + fmtDate(h.Date) + ' · ' + esc(h.CustomerName || (h.Type === 'CS' ? ENTITY_LABEL.FON : '–')) + '</span>',
+      body: '<div class="dw-tabs" role="tablist"><button type="button" role="tab" data-tab="doc">' + icon('copy', 'rt-icon--sm') + ' เอกสาร</button><button type="button" role="tab" data-tab="info">รายละเอียด / จัดส่ง</button></div>' +
+        '<div data-pane="doc"><div id="sbDoc"></div></div>' +
+        '<div data-pane="info"><div class="dw-kv" style="margin-bottom:4px">' +
           '<div><div class="rt-label">ลูกค้า</div><div>' + esc(h.CustomerName || (h.Type === 'CS' ? ENTITY_LABEL.FON : '–')) + '</div></div>' +
           (h.AgentName ? '<div><div class="rt-label">Sale</div><div>' + esc(h.AgentName) + '</div></div>' : '') +
           '<div><div class="rt-label">วันที่</div><div>' + fmtDate(h.Date) + '</div></div><div><div class="rt-label">วิธีชำระ</div><div>' + esc(PAY_LABEL[h.PayMethod] || '') + (h.PayNote ? ' · ' + esc(h.PayNote) : '') + '</div></div>' +
           '<div><div class="rt-label">ผู้ขาย (แอดมิน)</div><div>' + esc(h.CreatedBy) + '</div></div>' +
-          (d.linked ? '<div><div class="rt-label">เอกสารที่เกี่ยวข้อง</div><div class="rt-mono"><a href="#" data-link="' + esc(d.linked.DocNo) + '">' + esc(d.linked.DocNo) + '</a></div></div>' : '') + '</div>' +
-        '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>หน่วย</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงิน</th>' + (cost ? '<th class="num">ต้นทุน</th>' : '') + '<th>จัดส่ง</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="sbLines"></tbody></table></div></div>' +
-        '<div class="doc-sum" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:16px"><div id="sbPay"></div><div class="tot" id="sbTot"></div></div>',
-      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--ghost" type="button" id="sbPrint">' + icon('print') + 'พิมพ์</button>' +
-        (d.linked && d.linked.Type === 'CS' ? '<button class="rt-btn rt-btn--ghost" type="button" id="sbPrintCs">' + icon('print') + 'พิมพ์ ' + esc(d.linked.DocNo) + '</button>' : '') + '<span id="sbActs" style="display:contents"></span>' });
-    $('#sbPrint', md).onclick = function () { printDoc(h.DocNo); };
-    if ($('#sbPrintCs', md)) $('#sbPrintCs', md).onclick = function () { printDoc(d.linked.DocNo); };
+          (d.linked ? '<div><div class="rt-label">เอกสารที่เกี่ยวข้อง</div><div class="rt-mono"><a href="#" data-link="' + esc(d.linked.DocNo) + '">' + esc(d.linked.DocNo) + '</a></div></div>' : '') +
+          (h.Note ? '<div style="grid-column:1/-1"><div class="rt-label">หมายเหตุ</div><div>' + esc(h.Note) + '</div></div>' : '') + '</div>' +
+          '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงิน</th>' + (cost ? '<th class="num">ต้นทุน</th>' : '') + '<th>จัดส่ง</th><th class="actions"></th></tr></thead><tbody id="sbLines"></tbody></table></div></div>' +
+          '<div class="doc-sum" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px"><div id="sbPay"></div><div class="tot" id="sbTot"></div></div></div>',
+      foot: docButtons() + (d.linked && d.linked.Type === 'CS' ? '<button class="rt-btn rt-btn--ghost" type="button" id="sbPrintCs">' + icon('print') + esc(d.linked.DocNo) + '</button>' : '') + '<span class="sp"></span>' +
+        (own && live ? '<button class="rt-btn rt-btn--secondary" type="button" data-act="edit">' + icon('edit') + 'แก้ไขข้อมูล</button><button class="rt-btn rt-btn--danger" type="button" data-act="cancel">ยกเลิกบิล</button>' : '') +
+        (own && live && h.Outstanding > 0 ? '<button class="rt-btn rt-btn--primary" type="button" data-act="pay">' + icon('coins') + 'รับชำระ</button>' : '') });
+    var frame = null;
+    var showTab = function (t) { $$('.dw-tabs [data-tab]', dw).forEach(function (b) { b.setAttribute('aria-selected', b.getAttribute('data-tab') === t); }); $$('[data-pane]', dw).forEach(function (p) { p.hidden = p.getAttribute('data-pane') !== t; }); };
+    $$('.dw-tabs [data-tab]', dw).forEach(function (b) { b.onclick = function () { showTab(b.getAttribute('data-tab')); }; });
+    showTab(tab || 'doc');
+    docPreview($('#sbDoc', dw), h.DocNo).then(function (f) { frame = f; }, function () { /* message shown in the box */ });
+    $('[data-doc="print"]', dw).onclick = function () { printDoc(h.DocNo, frame); };
+    $('[data-doc="pdf"]', dw).onclick = function () { saveDocPdf(h.DocNo); };
+    if ($('#sbPrintCs', dw)) $('#sbPrintCs', dw).onclick = function () { printDoc(d.linked.DocNo); };
     var lineDel = function (l) {
       if (h.Type === 'CS') return '–';
-      if (l.ClinicBorrow) return l.ReturnedAt ? badge('คืนแล้ว', 'success') : badge('ยืมคลินิก', 'info');
+      if (l.ClinicBorrow) return l.ReturnedAt ? badge('คืนแล้ว ' + fmtDate(String(l.ReturnedAt).slice(0, 10)), 'success') : badge('ยืมคลินิก', 'info');
       return l.DeliveredAt ? badge('ส่งแล้ว', 'success') : badge('รอส่ง ' + fmtDate(l.DeliveryDate), 'warning');
     };
-    $('#sbLines', md).innerHTML = d.lines.map(function (l) {
-      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + '</div></td>' +
-        '<td>' + (l.Unit ? UNIT_LABEL[l.Unit] : '–') + '</td><td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
-        '<td>' + lineDel(l) + '</td><td>' + esc(l.Note || '') + '</td><td class="actions" data-la="' + l.LineNo + '"></td></tr>';
+    $('#sbLines', dw).innerHTML = d.lines.map(function (l) {
+      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + (l.Note ? ' · ' + esc(l.Note) : '') + '</div></td>' +
+        '<td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + ' ' + (l.Unit ? UNIT_LABEL[l.Unit] : '') + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
+        '<td>' + lineDel(l) + '</td><td class="actions" data-la="' + l.LineNo + '"></td></tr>';
     }).join('');
-    $('#sbTot', md).innerHTML = '<div><span>รวมเป็นเงิน</span><span class="rt-num">' + num(h.Subtotal) + '</span></div>' + (h.Discount ? '<div><span>ส่วนลดท้ายบิล</span><span class="rt-num">-' + num(h.Discount) + '</span></div>' : '') +
+    $('#sbTot', dw).innerHTML = '<div><span>รวมเป็นเงิน</span><span class="rt-num">' + num(h.Subtotal) + '</span></div>' + (h.Discount ? '<div><span>ส่วนลดท้ายบิล</span><span class="rt-num">-' + num(h.Discount) + '</span></div>' : '') +
       '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(h.Total) + '</span></div>' +
       '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(h.Total - Math.round(h.Total * 700 / 107) / 100) + ' / ' + num(Math.round(h.Total * 700 / 107) / 100) + '</span></div>' +
       (cost && h.CostTotal !== undefined ? '<div><span>ต้นทุนรวม</span><span class="rt-num">' + num(h.CostTotal) + '</span></div>' : '') +
       (h.Commission ? '<div><span>ค่าคอม ' + esc(h.CreatedBy) + '</span><span class="rt-num">' + money(h.Commission) + '</span></div>' : '');
-    $('#sbPay', md).innerHTML = '<div class="rt-label" style="margin-bottom:6px">การชำระ</div>' + (d.payments.length ? '<table class="rt-table"><tbody>' + d.payments.map(function (p) { return '<tr><td>' + fmtDate(p.Date) + '</td><td>' + esc(PAY_LABEL[p.Method] || p.Method) + (p.Note ? ' · ' + esc(p.Note) : '') + '</td><td class="num">' + num(p.Amount) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div style="color:var(--ink-muted);font-size:14px">ยังไม่มีการชำระ</div>') +
+    $('#sbPay', dw).innerHTML = '<div class="rt-label" style="margin-bottom:6px">การชำระ</div>' + (d.payments.length ? '<table class="rt-table"><tbody>' + d.payments.map(function (p) { return '<tr><td>' + fmtDate(p.Date) + '</td><td>' + esc(PAY_LABEL[p.Method] || p.Method) + (p.Note ? ' · ' + esc(p.Note) : '') + '</td><td class="num">' + num(p.Amount) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div style="color:var(--ink-muted);font-size:14px">ยังไม่มีการชำระ</div>') +
       '<div style="margin-top:8px;font-size:14px">ชำระแล้ว ' + money(h.Paid) + ' · ค้าง <b style="color:var(--warning)">' + money(Math.max(0, h.Outstanding)) + '</b></div>';
-    $$('[data-link]', md).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); md.remove(); self.openBill(a.getAttribute('data-link'), el); }; });
-    if (this.billActions) this.billActions(d, md, el);
+    $$('[data-link]', dw).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); dw.remove(); self.openBill(a.getAttribute('data-link'), el); }; });
+    if (this.billActions) this.billActions(d, dw, el);
   },
 
   /* ---------- create ---------- */
@@ -319,6 +330,7 @@ Pages.Sell = {
         toast('success', 'บันทึกบิลแล้ว', r.DocNo + (r.LinkedDoc ? ' · ออก ' + r.LinkedDoc + ' อัตโนมัติ' : ''));
         if (payload.NewCustomer) getMaster(true);
         self.load(el);
+        self.openBill(r.DocNo, el);
       });
     };
 
@@ -336,7 +348,7 @@ Object.assign(Pages.Sell, {
   },
   drawPending: function (el, body) {
     var self = this;
-    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="pdTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="pdFoot"></div></div>';
+    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="pdTable">' + skelTable(7, 5) + '</div><div class="rt-table-foot" id="pdFoot"></div></div>';
     api('listPendingLines', {}).then(function (rows) {
       var b = $('#slPendN', el); if (b) b.textContent = rows.length;
       $('#pdTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>กำหนดส่ง</th><th>เลขที่</th><th>ลูกค้า</th><th>รายการ</th><th class="num">จำนวน</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody>' +
@@ -350,27 +362,30 @@ Object.assign(Pages.Sell, {
       $$('[data-open]', body).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); self.openBill(a.getAttribute('data-open'), el); }; });
     }, function (e) { $('#pdTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
-  billActions: function (d, md, el) {
+  billActions: function (d, dw, el) {
     var self = this, h = d.header;
-    var reopen = function () { md.remove(); self.openBill(h.DocNo, el); if (self.tab === 'pending') self.drawTab(el); else self.load(el); };
+    var current = function () { var t = $('.dw-tabs [aria-selected="true"]', dw); return t ? t.getAttribute('data-tab') : 'doc'; };
+    var reopen = function (tab) { var t = tab || current(); dw.remove(); self.openBill(h.DocNo, el, t); if (self.tab === 'pending') self.drawTab(el); else self.load(el); };
     if (h.Type === 'CS' || h.Status === 'CANCELLED') return;
     d.lines.forEach(function (l) {
-      var cell = $('[data-la="' + l.LineNo + '"]', md);
+      var cell = $('[data-la="' + l.LineNo + '"]', dw);
       if (!cell) return;
       if (l.ClinicBorrow && !l.ReturnedAt) cell.innerHTML = '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button">คืนแล้ว</button>';
-      else if (!l.ClinicBorrow && !l.DeliveredAt) cell.innerHTML = '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button">ส่งแล้ว</button>';
+      else if (!l.ClinicBorrow && !l.DeliveredAt) cell.innerHTML = '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button>';
       var b = $('button', cell);
-      if (b) b.onclick = function () {
-        (l.ClinicBorrow ? call('markClinicReturned', h.DocNo, l.LineNo) : call('deliverLines', h.DocNo, [l.LineNo])).then(function () { toast('success', l.ClinicBorrow ? 'บันทึกคืนคลินิกแล้ว' : 'ส่งแล้ว', h.DocNo + ' · แถว ' + l.LineNo); reopen(); });
+      if (!b) return;
+      b.onclick = function () {
+        if (!l.ClinicBorrow) return call('deliverLines', h.DocNo, [l.LineNo]).then(function () { toast('success', 'ส่งแล้ว', h.DocNo + ' · แถว ' + l.LineNo); reopen('info'); });
+        askReturnDate(esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) + '<br>' + esc(h.DocNo) + ' · ' + esc(l.Name) + ' · ' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || ''), h.Date).then(function (day) {
+          if (day) call('markClinicReturned', h.DocNo, l.LineNo, day).then(function () { toast('success', 'บันทึกคืนคลินิกแล้ว', h.DocNo + ' · ' + fmtDate(day)); reopen('info'); });
+        });
       };
     });
-    var acts = $('#sbActs', md);
-    acts.innerHTML = '<button class="rt-btn rt-btn--danger" type="button" id="sbCancel">ยกเลิกทั้งบิล</button>' +
-      (h.Outstanding > 0 ? '<button class="rt-btn rt-btn--primary" type="button" id="sbPayBtn">รับชำระ</button>' : '');
-    var pb = $('#sbPayBtn', md);
-    if (pb) pb.onclick = function () { openPaymentModal(h.DocNo, h.Outstanding, reopen, 'รับชำระ'); };
-    $('#sbCancel', md).onclick = function () {
-      promptBox('ยกเลิกทั้งบิล ' + h.DocNo, 'เหตุผลที่ยกเลิก', '').then(function (reason) {
+    var pb = $('[data-act="pay"]', dw);
+    if (pb) pb.onclick = function () { openPaymentModal(h.DocNo, h.Outstanding, function () { reopen(); }, 'รับชำระ'); };
+    $('[data-act="edit"]', dw).onclick = function () { self.editInfo(d, function () { reopen(); }); };
+    $('[data-act="cancel"]', dw).onclick = function () {
+      promptBox('ยกเลิกบิล ' + h.DocNo, 'เหตุผลที่ยกเลิก', '').then(function (reason) {
         if (reason === null || reason === undefined) return;
         if (!String(reason).trim()) return toast('error', 'กรุณาระบุเหตุผลที่ยกเลิก');
         confirmBox('ยืนยันยกเลิกทั้งบิล', 'สินค้าทุกแถวจะคืนเข้าล็อตเดิม' + (h.LinkedDoc ? ', เอกสาร <b>' + esc(h.LinkedDoc) + '</b> ถูกยกเลิกด้วย' : '') + (h.Type === 'SO' ? ' และหักค่าคอมคืน' : '') + '<br>ยกเลิกแล้วย้อนกลับไม่ได้', 'ยกเลิกบิล', true).then(function (ok) {
@@ -378,6 +393,34 @@ Object.assign(Pages.Sell, {
           call('cancelSale', h.DocNo, reason).then(function () { toast('success', 'ยกเลิกบิลแล้ว', h.DocNo); reopen(); });
         });
       });
+    };
+  },
+  /* edit the parts of a bill that do not touch stock or money */
+  editInfo: function (d, onDone) {
+    var h = d.header, m = State.master;
+    var custs = (m.customers || []).filter(function (c) { return c.Active !== false || c.CustomerID === h.CustomerID; });
+    var md = modal({ title: 'แก้ไขข้อมูลบิล', sub: esc(h.DocNo), width: 820,
+      body: '<div class="rt-banner rt-banner--info" style="margin-bottom:14px"><div class="rt-banner__body">แก้ได้เฉพาะข้อมูลทั่วไปและวันที่ส่ง · ถ้าต้องเปลี่ยนสินค้า จำนวน หรือราคา ให้ยกเลิกบิลแล้วออกบิลใหม่</div></div>' +
+        '<div class="rt-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">' +
+          '<div class="rt-field"><label class="rt-label" for="eiDate">วันที่<span class="req">*</span></label><input class="rt-input" type="date" id="eiDate" value="' + esc(h.Date) + '"></div>' +
+          '<div class="rt-field" style="grid-column:span 2"><label class="rt-label" for="eiCust">ลูกค้า</label><select class="rt-select" id="eiCust">' + opts(custs, 'CustomerID', function (c) { return c.Name + (c.Phone ? ' · ' + c.Phone : ''); }, h.CustomerID) + '</select></div>' +
+          '<div class="rt-field"><label class="rt-label" for="eiPay">วิธีชำระ</label><select class="rt-select" id="eiPay">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '"' + (k === h.PayMethod ? ' selected' : '') + '>' + PAY_LABEL[k] + '</option>'; }).join('') + '</select></div>' +
+          '<div class="rt-field"><label class="rt-label" for="eiPayNote">หมายเหตุการชำระ</label><input class="rt-input" id="eiPayNote" value="' + esc(h.PayNote || '') + '" placeholder="อื่นๆ ต้องระบุ"></div>' +
+          '<div class="rt-field" style="grid-column:1/-1"><label class="rt-label" for="eiNote">หมายเหตุบิล</label><input class="rt-input" id="eiNote" value="' + esc(h.Note || '') + '"></div></div>' +
+        '<div class="rt-card" style="overflow:hidden;margin-top:14px"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>วันที่ส่ง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
+          d.lines.map(function (l) {
+            var done = l.DeliveredAt || l.ClinicBorrow;
+            return '<tr data-ln="' + l.LineNo + '"><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || '') + '</div></td>' +
+              '<td>' + (done ? '<span class="cell-sub">' + (l.ClinicBorrow ? 'ยืมคลินิก' : 'ส่งแล้ว') + '</span>' : '<input class="rt-input" type="date" data-k="DeliveryDate" value="' + esc(l.DeliveryDate || '') + '" aria-label="วันที่ส่ง แถว ' + l.LineNo + '">') + '</td>' +
+              '<td><input class="rt-input" data-k="Note" value="' + esc(l.Note || '') + '" aria-label="หมายเหตุ แถว ' + l.LineNo + '"></td></tr>';
+          }).join('') + '</tbody></table></div></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="eiSave">' + icon('check') + 'บันทึก</button>' });
+    $('#eiSave', md).onclick = function () {
+      var o = { Date: $('#eiDate', md).value, CustomerID: $('#eiCust', md).value, PayMethod: $('#eiPay', md).value, PayNote: $('#eiPayNote', md).value.trim(), Note: $('#eiNote', md).value.trim(),
+        lines: $$('tr[data-ln]', md).map(function (tr) { var r = { LineNo: Number(tr.getAttribute('data-ln')), Note: $('[data-k="Note"]', tr).value }; var dd = $('[data-k="DeliveryDate"]', tr); if (dd) r.DeliveryDate = dd.value; return r; }) };
+      if (!o.Date) return toast('error', 'กรุณาระบุวันที่');
+      if (o.PayMethod === 'OTHER' && !o.PayNote) return toast('error', 'ระบุวิธีชำระ');
+      call('updateSaleInfo', h.DocNo, o).then(function () { md.remove(); toast('success', 'บันทึกการแก้ไขแล้ว', h.DocNo); if (onDone) onDone(); });
     };
   }
 });

@@ -6,70 +6,83 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;700&display=swap" rel="stylesheet">
 <style>
-@page { size: A4; margin: 15mm; }
+@page { size: <?= d.paper ?>; margin: <?= d.paper === "A5" ? "9mm" : "15mm" ?>; }
 * { box-sizing: border-box; }
-body { margin: 0; font-family: 'Noto Sans Thai', sans-serif; font-size: 12.5px; color: #1f2a30; line-height: 1.5; }
-.sheet { max-width: 180mm; margin: 0 auto; position: relative; }
-.head { display: flex; justify-content: space-between; gap: 20px; border-bottom: 2px solid #1f7a6d; padding-bottom: 10px; }
-.co { display: flex; gap: 12px; align-items: flex-start; }
-.co img { max-height: 56px; max-width: 120px; object-fit: contain; }
-.co .n { font-size: 16px; font-weight: 700; }
-.co .s { color: #56646b; font-size: 12px; }
+body { margin: 0; font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; font-size: 12.5px; color: #1f2a30; line-height: 1.5; }
+.sheet { width: 100%; max-width: 180mm; margin: 0 auto; position: relative; }
+table { width: 100%; border-collapse: collapse; }
+.head td { vertical-align: top; padding: 0 0 10px; border-bottom: 2px solid #1f7a6d; }
+.logo { max-height: 56px; max-width: 120px; margin-right: 12px; }
+.co-n { font-size: 16px; font-weight: 700; }
+.s { color: #56646b; font-size: 12px; }
 .doc { text-align: right; }
-.doc .t { font-size: 17px; font-weight: 700; color: #1f7a6d; }
-.doc .no { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
-.meta { display: grid; grid-template-columns: 1.3fr 1fr; gap: 16px; margin: 14px 0; }
+.doc-t { font-size: 17px; font-weight: 700; color: #1f7a6d; }
+.doc-no { font-family: ui-monospace, Menlo, monospace; font-size: 13px; }
+.meta { margin: 14px 0; }
+.meta > tbody > tr > td { vertical-align: top; width: 50%; }
+.meta > tbody > tr > td.gap { width: 16px; }
 .box { border: 1px solid #d5dde0; border-radius: 6px; padding: 8px 10px; }
-.box .l { font-size: 12px; color: #56646b; }
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; }
-.kv span:nth-child(odd) { color: #56646b; }
-table { width: 100%; border-collapse: collapse; margin-top: 4px; }
-th { background: #eef5f4; text-align: left; font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #c9d6d4; }
-td { padding: 6px 8px; border-bottom: 1px solid #e6ecee; vertical-align: top; }
-.r { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.l { font-size: 12px; color: #56646b; }
+.kv td { padding: 1px 0; border: 0; }
+.kv td.k { color: #56646b; width: 40%; padding-right: 10px; }
+.lines th { background: #eef5f4; text-align: left; font-weight: 500; font-size: 12px; padding: 6px 8px; border-bottom: 1px solid #c9d6d4; }
+.lines td { padding: 6px 8px; border-bottom: 1px solid #e6ecee; vertical-align: top; }
+.r { text-align: right; white-space: nowrap; }
 .sub { font-size: 12px; color: #56646b; }
-.tot { margin-left: auto; width: 76mm; margin-top: 10px; }
-.tot div { display: flex; justify-content: space-between; padding: 3px 0; }
-.tot .big { font-size: 15px; font-weight: 700; border-top: 1.5px solid #1f2a30; padding-top: 6px; margin-top: 4px; }
+.tot { width: 76mm; margin: 10px 0 0 auto; }
+.tot td { padding: 3px 0; }
+.tot .big td { font-size: 15px; font-weight: 700; border-top: 1.5px solid #1f2a30; padding-top: 6px; }
 .note { color: #56646b; font-size: 12px; margin-top: 6px; }
-.sign { display: grid; grid-template-columns: 1fr 1fr; gap: 30mm; margin-top: 22mm; text-align: center; font-size: 12px; }
-.sign div { border-top: 1px solid #8a979c; padding-top: 4px; }
+.sign { margin-top: 22mm; text-align: center; font-size: 12px; }
+.sign td { width: 50%; padding: 0 12mm; }
+.sign span { display: block; border-top: 1px solid #8a979c; padding-top: 4px; }
 .void { position: absolute; top: 70mm; left: 0; right: 0; text-align: center; font-size: 64px; font-weight: 700; color: rgba(200, 40, 40, .18); transform: rotate(-18deg); pointer-events: none; }
-@media screen { body { background: #eef1f2; padding: 20px; } .sheet { background: #fff; padding: 15mm; box-shadow: 0 2px 10px rgba(0,0,0,.08); max-width: 210mm; } }
+/* A5: half-page bill */
+.a5 { font-size: 11px; max-width: 130mm; }
+.a5 .co-n { font-size: 14px; } .a5 .doc-t { font-size: 15px; } .a5 .logo { max-height: 40px; max-width: 90px; }
+.a5 .s, .a5 .sub, .a5 .l, .a5 .lines th { font-size: 10.5px; }
+.a5 .lines td, .a5 .lines th { padding: 4px 6px; }
+.a5 .tot { width: 62mm; } .a5 .tot .big td { font-size: 13px; }
+.a5 .sign { margin-top: 12mm; } .a5 .void { top: 45mm; font-size: 48px; }
+@media screen { body { background: #eef1f2; padding: 20px; } .sheet { background: #fff; padding: 15mm; box-shadow: 0 2px 10px rgba(0,0,0,.08); max-width: 210mm; } .sheet.a5 { max-width: 148mm; padding: 9mm; } }
 </style>
 </head>
 <body>
-<div class="sheet">
+<? var f = function (n) { return Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }; ?>
+<div class="sheet<?= d.paper === "A5" ? " a5" : "" ?>">
   <? if (d.cancelled) { ?><div class="void">ยกเลิก</div><? } ?>
-  <div class="head">
-    <div class="co">
-      <? if (d.settings.CO_LOGO) { ?><img src="<?= d.settings.CO_LOGO ?>" alt=""><? } ?>
-      <div>
-        <div class="n"><?= d.settings.CO_NAME || 'บริษัท' ?></div>
-        <? if (d.settings.CO_ADDRESS) { ?><div class="s"><?= d.settings.CO_ADDRESS ?></div><? } ?>
-        <div class="s"><? if (d.settings.CO_TAXID) { ?>เลขประจำตัวผู้เสียภาษี <?= d.settings.CO_TAXID ?><? } ?><? if (d.settings.CO_PHONE) { ?> · โทร <?= d.settings.CO_PHONE ?><? } ?></div>
-      </div>
-    </div>
-    <div class="doc">
-      <div class="t"><?= d.title ?></div>
-      <div class="no"><?= d.docNo ?></div>
+  <table class="head"><tr>
+    <td>
+      <table><tr>
+        <? if (d.settings.CO_LOGO) { ?><td style="width:1%;padding:0;border:0;vertical-align:top"><img class="logo" src="<?= d.settings.CO_LOGO ?>" alt=""></td><? } ?>
+        <td style="padding:0;border:0;vertical-align:top">
+          <div class="co-n"><?= d.settings.CO_NAME || "บริษัท" ?></div>
+          <? if (d.settings.CO_ADDRESS) { ?><div class="s"><?= d.settings.CO_ADDRESS ?></div><? } ?>
+          <div class="s"><? if (d.settings.CO_TAXID) { ?>เลขประจำตัวผู้เสียภาษี <?= d.settings.CO_TAXID ?><? } ?><? if (d.settings.CO_PHONE) { ?> · โทร <?= d.settings.CO_PHONE ?><? } ?></div>
+        </td>
+      </tr></table>
+    </td>
+    <td class="doc">
+      <div class="doc-t"><?= d.title ?></div>
+      <div class="doc-no"><?= d.docNo ?></div>
       <div>วันที่ <?= d.header.Date ?></div>
-    </div>
-  </div>
+    </td>
+  </tr></table>
 
-  <div class="meta">
-    <div class="box">
+  <table class="meta"><tr>
+    <td><div class="box">
       <div class="l"><?= d.party.label ?></div>
       <div style="font-weight:500"><?= d.party.name ?></div>
       <? if (d.party.address) { ?><div class="sub"><?= d.party.address ?></div><? } ?>
       <div class="sub"><? if (d.party.taxId) { ?>เลขประจำตัวผู้เสียภาษี <?= d.party.taxId ?><? } ?><? if (d.party.phone) { ?> · โทร <?= d.party.phone ?><? } ?></div>
-    </div>
-    <div class="box kv">
-      <? for (var i = 0; i < d.extra.length; i++) { ?><span><?= d.extra[i][0] ?></span><span><?= d.extra[i][1] ?></span><? } ?>
-    </div>
-  </div>
+    </div></td>
+    <td class="gap"></td>
+    <td><div class="box"><table class="kv">
+      <? for (var i = 0; i < d.extra.length; i++) { ?><tr><td class="k"><?= d.extra[i][0] ?></td><td><?= d.extra[i][1] ?></td></tr><? } ?>
+    </table></div></td>
+  </tr></table>
 
-  <table>
+  <table class="lines">
     <thead><tr><th style="width:28px">#</th><th>รายการ</th><th class="r">จำนวน</th><th class="r">ราคาต่อหน่วย</th><th class="r">จำนวนเงิน</th></tr></thead>
     <tbody>
       <? for (var j = 0; j < d.lines.length; j++) { var l = d.lines[j]; ?>
@@ -77,27 +90,26 @@ td { padding: 6px 8px; border-bottom: 1px solid #e6ecee; vertical-align: top; }
         <td><?= j + 1 ?></td>
         <td><?= l.name ?><? if (l.sku || l.note) { ?><div class="sub"><?= l.sku ?><? if (l.sku && l.note) { ?> · <? } ?><?= l.note ?></div><? } ?></td>
         <td class="r"><?= l.qty ?> <?= l.unit ?></td>
-        <td class="r"><?= Number(l.price || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?></td>
-        <td class="r"><?= Number(l.amount || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }) ?></td>
+        <td class="r"><?= f(l.price) ?></td>
+        <td class="r"><?= f(l.amount) ?></td>
       </tr>
       <? } ?>
     </tbody>
   </table>
 
-  <? var f = function (n) { return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }; ?>
-  <div class="tot">
-    <div><span>รวมเป็นเงิน</span><span class="r"><?= f(d.totals.Subtotal) ?></span></div>
-    <? if (d.totals.Discount) { ?><div><span>ส่วนลด</span><span class="r">-<?= f(d.totals.Discount) ?></span></div><? } ?>
-    <div class="big"><span>ยอดรวมทั้งสิ้น</span><span class="r"><?= f(d.totals.Total) ?></span></div>
+  <table class="tot">
+    <tr><td>รวมเป็นเงิน</td><td class="r"><?= f(d.totals.Subtotal) ?></td></tr>
+    <? if (d.totals.Discount) { ?><tr><td>ส่วนลด</td><td class="r">-<?= f(d.totals.Discount) ?></td></tr><? } ?>
+    <tr class="big"><td>ยอดรวมทั้งสิ้น</td><td class="r"><?= f(d.totals.Total) ?></td></tr>
     <? if (d.vat) { ?>
-    <div class="sub"><span>รวม VAT 7% แล้ว</span><span></span></div>
-    <div><span>มูลค่าก่อน VAT</span><span class="r"><?= f(d.totals.BeforeVat) ?></span></div>
-    <div><span>VAT 7%</span><span class="r"><?= f(d.totals.Vat) ?></span></div>
-    <? } else { ?><div class="sub"><span>ราคาไม่รวม VAT</span><span></span></div><? } ?>
-  </div>
+    <tr><td class="sub" colspan="2">รวม VAT 7% แล้ว</td></tr>
+    <tr><td>มูลค่าก่อน VAT</td><td class="r"><?= f(d.totals.BeforeVat) ?></td></tr>
+    <tr><td>VAT 7%</td><td class="r"><?= f(d.totals.Vat) ?></td></tr>
+    <? } else { ?><tr><td class="sub" colspan="2">ราคาไม่รวม VAT</td></tr><? } ?>
+  </table>
   <? if (d.header.Note) { ?><div class="note">หมายเหตุ: <?= d.header.Note ?></div><? } ?>
 
-  <div class="sign"><div>ผู้รับสินค้า / วันที่</div><div>ผู้ออกเอกสาร (<?= d.header.CreatedBy || '' ?>)</div></div>
+  <table class="sign"><tr><td><span>ผู้รับสินค้า / วันที่</span></td><td><span>ผู้ออกเอกสาร (<?= d.header.CreatedBy || "" ?>)</span></td></tr></table>
 </div>
 </body>
 </html>

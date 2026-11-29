@@ -239,7 +239,12 @@ function saveSettings(token, kv) {
 }
 
 /* ---------- Customer summary ---------- */
+/** Cached front door (see cachedRead_ in Db.js). */
 function getCustomerSummary(token, customerId, year) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'getCustomerSummary', [customerId, year], function () { return getCustomerSummaryRaw_(token, customerId, year); });
+}
+function getCustomerSummaryRaw_(token, customerId, year) {
   var s = requireAuth_(token);
   var customer = getRows_('Customers').filter(function (c) { return c.CustomerID === customerId; })[0];
   if (!customer) throw new Error('ไม่พบลูกค้า');
@@ -265,7 +270,12 @@ function getCustomerSummary(token, customerId, year) {
 }
 
 /** {CustomerID: {totalYear, outstanding}} over the SO/CO documents the user can see. */
+/** Cached front door (see cachedRead_ in Db.js). */
 function listCustomerTotals(token, year) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'listCustomerTotals', [year], function () { return listCustomerTotalsRaw_(token, year); });
+}
+function listCustomerTotalsRaw_(token, year) {
   var s = requireAuth_(token);
   year = String(year || todayBkk_().slice(0, 4));
   var paid = paidByDoc_(), out = {};

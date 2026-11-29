@@ -149,6 +149,7 @@ function withLock_(fn) {
     _rowsCache_ = {};
     var out = fn();
     SpreadsheetApp.flush();
+    bumpDataVer_();
     return out;
   } finally {
     lock.releaseLock();
@@ -161,3 +162,28 @@ function nowBkk_() { return Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyy-MM
 function ymNow_() { return DocNo.ymBangkok(new Date()); }
 function round2_(n) { return Math.round((Number(n) || 0) * 100) / 100; }
 function uuid_() { return Utilities.getUuid(); }
+
+/* ---- read cache ----
+ * DATA_VER changes on every write (withLock_), so a cached read can never outlive the data it came from.
+ * Keys carry the user (permissions strip cost per user), today's date (overdue flags) and the arguments.
+ * Sheets edited by hand show up within READ_TTL_. Values over CacheService's 100 KB limit are simply not cached. */
+var READ_TTL_ = 600;
+function dataVer_() {
+  var c = CacheService.getScriptCache(), v = c.get('DATA_VER');
+  if (!v) { v = String(Date.now()); c.put('DATA_VER', v, 21600); }
+  return v;
+}
+function bumpDataVer_() { try { CacheService.getScriptCache().put('DATA_VER', String(Date.now()), 21600); } catch (e) { /* cache down: reads go to the sheet */ } }
+function cachedRead_(s, name, args, fn) {
+  var cache = null, key = '';
+  try {
+    cache = CacheService.getScriptCache();
+    var raw = [s.userId, s.role, s.companyAccess ? 1 : 0, dataVer_(), todayBkk_(), JSON.stringify(args || [])].join('|');
+    key = 'RD_' + name + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8));
+    var hit = cache.get(key);
+    if (hit) return JSON.parse(hit);
+  } catch (e) { cache = null; }
+  var out = fn();
+  if (cache) { try { cache.put(key, JSON.stringify(out), READ_TTL_); } catch (e) { /* too large */ } }
+  return out;
+}

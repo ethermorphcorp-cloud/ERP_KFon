@@ -80,7 +80,12 @@ function receivePO(token, docNo, receivedDate) {
   });
 }
 
+/** Cached front door (see cachedRead_ in Db.js). */
 function listPO(token, f) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'listPO', [f], function () { return listPORaw_(token, f); });
+}
+function listPORaw_(token, f) {
   var s = requireAuth_(token);
   f = f || {};
   var vendors = byKeyOf_(getRows_('Vendors'), 'VendorID'), paid = paidByDoc_();
@@ -112,4 +117,52 @@ function getPO(token, docNo) {
   h.Paid = round2_(payments.reduce(function (a, p) { return a + p.Amount; }, 0));
   h.Outstanding = round2_((head.Total || 0) - h.Paid);
   return Perm.stripCost({ header: h, lines: lines, payments: payments }, s);
+}
+
+function poHeadForWrite_(s, docNo) {
+  var head = getRows_('PO').filter(function (p) { return p.DocNo === docNo; })[0];
+  if (!head) throw new Error('ไม่พบใบสั่งซื้อ ' + docNo);
+  Perm.assert(Perm.seesCost(s, head.Entity), 'ไม่มีสิทธิ์แก้ใบสั่งซื้อนี้');
+  if (head.Status === 'CANCELLED') throw new Error('ใบสั่งซื้อนี้ถูกยกเลิกแล้ว');
+  return head;
+}
+
+/**
+ * Cancels a PO. An open PO just changes status. A received PO takes its lots back out of stock, which is only
+ * possible while none of them has been sold or adjusted. A PO with payments cannot be cancelled.
+ */
+function cancelPO(token, docNo, reason) {
+  var s = requireAuth_(token);
+  reason = String(reason || '').trim();
+  if (!reason) throw new Error('กรุณาระบุเหตุผลที่ยกเลิก');
+  return withLock_(function () {
+    var head = poHeadForWrite_(s, docNo);
+    if (outstanding_(docNo, head.Total) < round2_(head.Total)) throw new Error('ใบสั่งซื้อนี้มีการจ่ายเงินแล้ว ยกเลิกไม่ได้');
+    var lots = [];
+    if (head.Status === 'RECEIVED') {
+      lots = getRows_('Lots').filter(function (l) { return l.SourceDoc === docNo; });
+      var used = lots.filter(function (l) { return Number(l.BottlesLeft) !== Number(l.BottlesIn); });
+      if (used.length) throw new Error('สินค้าจาก Lot ' + used.map(function (l) { return l.LotID; }).join(', ') + ' ถูกใช้ไปแล้ว ยกเลิกไม่ได้');
+      addMoves_(lots.map(function (l) { return { Entity: l.Entity, SKU: l.SKU, LotID: l.LotID, Bottles: -Number(l.BottlesLeft), Type: 'PO_CANCEL', RefDoc: docNo }; }));
+      lots.forEach(function (l) { l.BottlesLeft = 0; });
+      writeRows_('Lots', lots);
+    }
+    head.Status = 'CANCELLED';
+    head.Note = (head.Note ? head.Note + ' · ' : '') + 'ยกเลิก: ' + reason + ' (' + s.name + ')';
+    writeRows_('PO', [head]);
+    return { DocNo: docNo, lots: lots.length };
+  });
+}
+
+/** Header details that stay editable after receiving: vendor bill number and note. */
+function updatePOInfo(token, docNo, o) {
+  var s = requireAuth_(token);
+  o = o || {};
+  return withLock_(function () {
+    var head = poHeadForWrite_(s, docNo);
+    head.VendorBillNo = String(o.VendorBillNo || '').trim();
+    head.Note = String(o.Note || '').trim();
+    writeRows_('PO', [head]);
+    return { DocNo: docNo };
+  });
 }

@@ -4,6 +4,8 @@
 .ex-bar .track{height:10px;border-radius:9999px;background:var(--surface-2,#eef2f3);overflow:hidden}
 .ex-bar .fill{height:100%;background:var(--primary);border-radius:9999px}
 .ex-bar .amt{text-align:right;font-variant-numeric:tabular-nums}
+.ex-act{display:inline-flex;gap:2px}
+.ex-act .ex-del:hover{color:var(--danger);background:var(--danger-soft)}
 </style>
 <script>
 Pages.Expense = {
@@ -26,8 +28,8 @@ Pages.Expense = {
   },
   load: function (el) {
     var self = this;
-    $('#exTable', el).innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
-    api('listExpenses', { Entity: this.f.Entity, ym: this.f.ym }).then(function (d) { self.data = d; self.draw(el); }, function (e) { $('#exTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+    $('#exTable', el).innerHTML = skelTable(10);
+    swr(this, 'listExpenses', [{ Entity: this.f.Entity, ym: this.f.ym }], function (d) { self.data = d; self.draw(el); }, function (e) { $('#exTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   draw: function (el) {
     var d = this.data || { rows: [], byCategory: [], total: 0 }, f = this.f;
@@ -39,10 +41,26 @@ Pages.Expense = {
     sel.innerHTML = '<option value="">ทุกหมวด</option>' + d.byCategory.map(function (c) { return '<option value="' + esc(c.CategoryID) + '"' + (c.CategoryID === keep ? ' selected' : '') + '>' + esc(c.Name) + '</option>'; }).join('');
     var list = d.rows.filter(function (r) { return !f.cat || r.CategoryID === f.cat; });
     this.shown = list;
-    $('#exTable', el).innerHTML = list.length ? '<table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่</th><th>ฝั่ง</th><th>หมวด</th><th>รายการ</th><th>อ้างอิง</th><th>วิธีจ่าย</th><th class="num">จำนวนเงิน</th><th>ผู้บันทึก</th></tr></thead><tbody>' +
-      list.map(function (r) { return '<tr><td>' + fmtDate(r.Date) + '</td><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + ENTITY_LABEL[r.Entity] + '</td><td>' + esc(r.CategoryName) + '</td><td class="cell-main">' + esc(r.Description) + (r.Note ? '<div class="cell-sub">' + esc(r.Note) + '</div>' : '') + '</td><td class="rt-mono">' + esc(r.RefDoc || '–') + '</td><td>' + esc(PAY_LABEL[r.PayMethod] || r.PayMethod) + '</td><td class="num">' + num(r.Amount) + '</td><td>' + esc(r.By) + '</td></tr>'; }).join('') + '</tbody></table>'
+    $('#exTable', el).innerHTML = list.length ? '<table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่</th><th>ฝั่ง</th><th>หมวด</th><th>รายการ</th><th>อ้างอิง</th><th>วิธีจ่าย</th><th class="num">จำนวนเงิน</th><th>ผู้บันทึก</th><th class="actions">จัดการ</th></tr></thead><tbody>' +
+      list.map(function (r) { return '<tr><td>' + fmtDate(r.Date) + '</td><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + ENTITY_LABEL[r.Entity] + '</td><td>' + esc(r.CategoryName) + '</td><td class="cell-main">' + esc(r.Description) + (r.Note ? '<div class="cell-sub">' + esc(r.Note) + '</div>' : '') + '</td><td class="rt-mono">' + esc(r.RefDoc || '–') + '</td><td>' + esc(PAY_LABEL[r.PayMethod] || r.PayMethod) + '</td><td class="num">' + num(r.Amount) + '</td><td>' + esc(r.By) + '</td><td class="actions"><div class="ex-act"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-ed="' + esc(r.DocNo) + '" aria-label="แก้ไข ' + esc(r.DocNo) + '" title="แก้ไข">' + icon('edit', 'rt-icon--sm') + '</button><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon ex-del" type="button" data-rm="' + esc(r.DocNo) + '" aria-label="ลบ ' + esc(r.DocNo) + '" title="ลบ">' + icon('trash', 'rt-icon--sm') + '</button></div></td></tr>'; }).join('') + '</tbody></table>'
       : '<div class="app-empty">ไม่มีรายการ</div>';
-    $('#exFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + d.rows.length + ' รายการ</span><span>รวม ' + money(list.reduce(function (a, r) { return a + r.Amount; }, 0)) + '</span>';
+    var self = this;
+    $$('[data-ed]', el).forEach(function (b) { b.onclick = function () { self.add(el, self.docOf(b.getAttribute('data-ed'))); }; });
+    $$('[data-rm]', el).forEach(function (b) { b.onclick = function () { self.remove(el, b.getAttribute('data-rm')); }; });
+    $('#exFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + d.rows.length + ' รายการ · แก้ไข/ลบ ทำทีละเอกสาร (ทุกรายการในเลขที่เดียวกัน)</span><span>รวม ' + money(list.reduce(function (a, r) { return a + r.Amount; }, 0)) + '</span>';
+  },
+  /** All lines of one EX document from the loaded month. */
+  docOf: function (docNo) {
+    var rows = (this.data ? this.data.rows : []).filter(function (r) { return r.DocNo === docNo; }).sort(function (a, b) { return a.LineNo - b.LineNo; });
+    if (!rows.length) return null;
+    return { DocNo: docNo, Date: rows[0].Date, Entity: rows[0].Entity, PayMethod: rows[0].PayMethod, RefDoc: rows[0].RefDoc, lines: rows.map(function (r) { return { CategoryID: r.CategoryID, Description: r.Description, Amount: r.Amount, Note: r.Note }; }) };
+  },
+  remove: function (el, docNo) {
+    var self = this, doc = this.docOf(docNo); if (!doc) return;
+    var total = doc.lines.reduce(function (a, l) { return a + l.Amount; }, 0);
+    confirmBox('ลบค่าใช้จ่าย ' + docNo, 'ลบทั้งเอกสาร ' + doc.lines.length + ' รายการ รวม <b>' + money(total) + '</b><br>' + fmtDate(doc.Date) + ' · ' + esc(ENTITY_LABEL[doc.Entity]) + '<br>ลบแล้วกู้คืนไม่ได้', 'ลบ', true).then(function (ok) {
+      if (ok) call('deleteExpense', docNo).then(function () { toast('success', 'ลบค่าใช้จ่ายแล้ว', docNo); self.load(el); });
+    });
   },
   csv: function () {
     var rows = this.shown || [];
@@ -50,21 +68,23 @@ Pages.Expense = {
     var out = [['วันที่', 'เลขที่', 'ฝั่ง', 'หมวด', 'รายการ', 'หมายเหตุ', 'อ้างอิง', 'วิธีจ่าย', 'จำนวนเงิน', 'ผู้บันทึก']].concat(rows.map(function (r) { return [r.Date, r.DocNo, ENTITY_LABEL[r.Entity], r.CategoryName, r.Description, r.Note, r.RefDoc, PAY_LABEL[r.PayMethod] || r.PayMethod, r.Amount, r.By]; }));
     downloadText('expenses-' + this.f.ym + '.csv', '﻿' + out.map(function (r) { return r.map(q).join(','); }).join('\n'), 'text/csv');
   },
-  add: function (el) {
-    var self = this, m = State.master, ents = visibleEntities(), lines = [{}, {}];
+  add: function (el, doc) {
+    var self = this, m = State.master, ents = visibleEntities(), lines = doc ? doc.lines.map(function (l) { return Object.assign({}, l); }) : [{}, {}];
+    var startEnt = doc ? doc.Entity : ents[ents.length - 1];
     var catOpts = function (sel) { return opts((m.expenseCategories || []).filter(function (c) { return c.Active !== false; }), 'ID', 'Name', sel || '', 'เลือกหมวด') + '<option value="__new">+ เพิ่มหมวดใหม่</option>'; };
-    var md = modal({ title: 'เพิ่มค่าใช้จ่าย', width: 960,
+    var md = modal({ title: doc ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย', sub: doc ? esc(doc.DocNo) : '', width: 960,
       body: '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียด</h3></div><div class="rt-card__body"><div class="rt-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
-          '<div class="rt-field"><label class="rt-label" for="xDate">วันที่<span class="req">*</span></label><input class="rt-input" type="date" id="xDate" value="' + today() + '"></div>' +
-          '<div class="rt-field"><span class="rt-label">เจ้าของรายจ่าย<span class="req">*</span></span><div class="app-seg" id="xEnt">' + ents.map(function (e, i) { return '<button type="button" data-e="' + e + '"' + (i === ents.length - 1 ? ' class="is-active"' : '') + '>' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div></div>' +
+          '<div class="rt-field"><label class="rt-label" for="xDate">วันที่<span class="req">*</span></label><input class="rt-input" type="date" id="xDate" value="' + esc(doc ? doc.Date : today()) + '"></div>' +
+          '<div class="rt-field"><span class="rt-label">เจ้าของรายจ่าย<span class="req">*</span></span><div class="app-seg" id="xEnt">' + ents.map(function (e, i) { return '<button type="button" data-e="' + e + '"' + (e === startEnt ? ' class="is-active"' : '') + '>' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div></div>' +
           '<div class="rt-field"><label class="rt-label" for="xPay">วิธีจ่าย<span class="req">*</span></label><select class="rt-select" id="xPay"><option value="TRANSFER">โอน</option><option value="CASH">เงินสด</option><option value="CREDIT">เครดิต</option><option value="OTHER">อื่นๆ</option></select></div>' +
-          '<div class="rt-field"><label class="rt-label" for="xRef">อ้างอิงบิลขาย</label><input class="rt-input rt-mono" id="xRef" placeholder="ไม่บังคับ เช่น SO-202611-0040"></div>' +
+          '<div class="rt-field"><label class="rt-label" for="xRef">อ้างอิงบิลขาย</label><input class="rt-input rt-mono" id="xRef" placeholder="ไม่บังคับ เช่น SO-202611-0040" value="' + esc(doc ? doc.RefDoc || '' : '') + '"></div>' +
         '</div></div></section>' +
         '<section class="rt-card doc-sec" style="overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">2</span>รายการ</h3></div><div class="rt-table-wrap"><table class="rt-table doc-lines"><thead><tr><th>#</th><th>หมวดหมู่</th><th>รายการ</th><th class="num">จำนวนเงิน</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="xLines"></tbody><tfoot><tr><td></td><td colspan="2" style="font-weight:600" id="xCnt"></td><td class="num" style="font-weight:700" id="xTot"></td><td colspan="2"></td></tr></tfoot></table></div>' +
           '<div style="padding:12px 16px;display:flex;gap:12px;align-items:center"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="xAdd">' + icon('plus', 'rt-icon--sm') + 'เพิ่มรายการ</button><span style="font-size:13px;color:var(--ink-muted)">เพิ่มหมวดใหม่ได้จากช่องหมวดหมู่</span></div></section></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="xSave">' + icon('check') + 'บันทึก</button>' });
-    var ent = ents[ents.length - 1];
+    var ent = startEnt;
+    if (doc) $('#xPay', md).value = doc.PayMethod;
     $$('#xEnt [data-e]', md).forEach(function (b) { b.onclick = function () { $$('#xEnt [data-e]', md).forEach(function (x) { x.classList.toggle('is-active', x === b); }); ent = b.getAttribute('data-e'); }; });
     var total = function () {
       var t = lines.reduce(function (a, l) { return a + (Number(String(l.Amount || '').replace(/,/g, '')) || 0); }, 0);
@@ -106,9 +126,10 @@ Pages.Expense = {
     $('#xSave', md).onclick = function () {
       var use = lines.filter(function (l) { return l.CategoryID || l.Description || l.Amount; });
       if (!use.length) return toast('error', 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ');
-      call('addExpense', { Date: $('#xDate', md).value, Entity: ent, PayMethod: $('#xPay', md).value, RefDoc: $('#xRef', md).value.trim(),
-        lines: use.map(function (l) { return { CategoryID: l.CategoryID, Description: l.Description, Amount: Number(String(l.Amount || '').replace(/,/g, '')), Note: l.Note || '' }; }) })
-        .then(function (r) { md.close(); toast('success', 'บันทึกค่าใช้จ่ายแล้ว', r.DocNo); self.load(el); });
+      var body = { Date: $('#xDate', md).value, Entity: ent, PayMethod: $('#xPay', md).value, RefDoc: $('#xRef', md).value.trim(),
+        lines: use.map(function (l) { return { CategoryID: l.CategoryID, Description: l.Description, Amount: Number(String(l.Amount || '').replace(/,/g, '')), Note: l.Note || '' }; }) };
+      (doc ? call('updateExpense', doc.DocNo, body) : call('addExpense', body))
+        .then(function (r) { md.close(); toast('success', doc ? 'บันทึกการแก้ไขแล้ว' : 'บันทึกค่าใช้จ่ายแล้ว', r.DocNo); self.load(el); });
     };
     draw();
   }

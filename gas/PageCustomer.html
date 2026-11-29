@@ -32,16 +32,15 @@ Pages.Customer = {
       '<select class="rt-select" id="cuGroup" aria-label="Sale group"></select><select class="rt-select" id="cuAgent" aria-label="Sale"></select></div>' +
       '<div class="rt-table-wrap" id="cuTable"></div><div class="rt-table-foot"><span id="cuCount"></span><span>คลิกแถวเพื่อเปิดข้อมูลลูกค้า</span></div></div>';
     var self = this;
-    loading(true);
+    $('#cuTable', el).innerHTML = skelTable(8);
     Promise.all([getMaster(true), api('listCustomerTotals', today().slice(0, 4))]).then(function (r) {
-      loading(false);
       self.totals = r[1] || {};
       var m = State.master;
       $('#cuGroup', el).innerHTML = opts(m.saleGroups, 'GroupID', 'Name', '', 'ทุก Sale group');
       $('#cuAgent', el).innerHTML = opts(m.saleAgents, 'AgentID', 'Name', '', 'ทุก Sale');
       ['#cuQ', '#cuType', '#cuGroup', '#cuAgent'].forEach(function (s) { $(s, el).addEventListener('input', function () { self.draw(el); }); });
       self.draw(el);
-    }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
+    }, function (e) { $('#cuTable', el).innerHTML = '<div class="rt-banner rt-banner--danger" style="margin:16px">' + esc(cleanErr(e)) + '</div>'; });
     $('#cuAdd', el).onclick = function () { self.open(null, el); };
     $('#cuCsv', el).onclick = function () { self.csv(); };
   },
