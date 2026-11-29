@@ -642,4 +642,7 @@ body{background:
 /* price list: SKU line + stock owner badge */
 .pl-sub{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:2px}
 .pl-sub .rt-badge{height:20px;font-size:11px;padding:0 7px}
+/* a segmented choice inside a form field fills the field, like the inputs beside it */
+.rt-field > .app-seg{display:flex;width:100%;height:var(--control-h);box-sizing:border-box}
+.rt-field > .app-seg button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis}
 </style>

@@ -125,7 +125,7 @@ Pages.Purchase = {
 
   open: function (doc, el) {
     var self = this, m = State.master, ents = ['CO', 'FON'].filter(seesCost);
-    var h = doc ? doc.header : { Entity: ents[0], Date: today(), ReceivedDate: '', VatIncluded: true, Status: 'NEW', Paid: 0, Outstanding: 0 };
+    var h = doc ? doc.header : { Entity: (self.f && self.f.Entity) || ents[0], Date: today(), ReceivedDate: '', VatIncluded: true, Status: 'NEW', Paid: 0, Outstanding: 0 };
     var ro = h.Status === 'RECEIVED';
     var lines = doc ? doc.lines.map(function (l) { return Object.assign({}, l); }) : [];
     var products = byId(m.products, 'SKU');

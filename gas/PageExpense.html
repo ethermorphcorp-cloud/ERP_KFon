@@ -70,7 +70,7 @@ Pages.Expense = {
   },
   add: function (el, doc) {
     var self = this, m = State.master, ents = visibleEntities(), lines = doc ? doc.lines.map(function (l) { return Object.assign({}, l); }) : [{}, {}];
-    var startEnt = doc ? doc.Entity : ents[ents.length - 1];
+    var startEnt = doc ? doc.Entity : (self.f && self.f.Entity) || ents[0];   // a new expense starts on the side the page is showing
     var catOpts = function (sel) { return opts((m.expenseCategories || []).filter(function (c) { return c.Active !== false; }), 'ID', 'Name', sel || '', 'เลือกหมวด') + '<option value="__new">+ เพิ่มหมวดใหม่</option>'; };
     var md = modal({ title: doc ? 'แก้ไขค่าใช้จ่าย' : 'เพิ่มค่าใช้จ่าย', sub: doc ? esc(doc.DocNo) : '', width: 960,
       body: '<div style="display:flex;flex-direction:column;gap:16px">' +
