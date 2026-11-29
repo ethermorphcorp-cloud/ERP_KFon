@@ -13,3 +13,17 @@ test('valid lines pass', () => O.validateLines([{kind:'product', SKU:'BX-001', U
 test('pay status', () => { assert.equal(O.payStatus(10000, 0), 'UNPAID'); assert.equal(O.payStatus(10000, 4000), 'PARTIAL'); assert.equal(O.payStatus(10000, 10000), 'PAID'); });
 test('other pay method needs a note', () => { assert.throws(() => O.validatePay({PayMethod:'OTHER'}), /ระบุวิธีชำระ/); assert.throws(() => O.validatePay({PayMethod:'CREDIT', Paid:true})); assert.throws(() => O.validatePay({PayMethod:'BITCOIN'})); O.validatePay({PayMethod:'TRANSFER', Paid:true}); });
 test('product quantity must be a whole number', () => assert.throws(() => O.validateLines([{kind:'product', SKU:'BX-001', Unit:'bottle', Qty:1.5}]), /จำนวนเต็ม/));
+test('receive: no list means every line as ordered', () => assert.deepEqual(O.receiveQty([{LineNo:1, Qty:5}, {LineNo:2, Qty:2}]), {1:5, 2:2}));
+test('receive: actual quantities per line, missing lines default to ordered', () => assert.deepEqual(O.receiveQty([{LineNo:1, Qty:5}, {LineNo:2, Qty:2}], [{LineNo:1, Qty:3}]), {1:3, 2:2}));
+test('receive: zero skips a line but not every line', () => {
+  assert.deepEqual(O.receiveQty([{LineNo:1, Qty:5}, {LineNo:2, Qty:2}], [{LineNo:2, Qty:0}]), {1:5, 2:0});
+  assert.throws(() => O.receiveQty([{LineNo:1, Qty:5}], [{LineNo:1, Qty:0}]), /อย่างน้อย/);
+});
+test('receive: whole, non-negative numbers on known lines only', () => {
+  assert.throws(() => O.receiveQty([{LineNo:1, Qty:5}], [{LineNo:1, Qty:1.5}]), /จำนวนเต็ม/);
+  assert.throws(() => O.receiveQty([{LineNo:1, Qty:5}], [{LineNo:1, Qty:-1}]), /จำนวนเต็ม/);
+  assert.throws(() => O.receiveQty([{LineNo:1, Qty:5}], [{LineNo:9, Qty:1}]), /แถว/);
+});
+test('receive: the PO total follows what actually arrived', () => {
+  assert.equal(O.receivedTotal([{LineNo:1, Qty:10, UnitCost:1250.5, QtyRecv:8}, {LineNo:2, Qty:3, UnitCost:100, QtyRecv:0}, {LineNo:3, Qty:2, UnitCost:10}]), 10024);
+});

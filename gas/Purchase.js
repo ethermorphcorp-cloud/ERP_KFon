@@ -48,7 +48,8 @@ function savePO(token, o) {
   });
 }
 
-function receivePO(token, docNo, receivedDate) {
+/** recv (optional): [{LineNo, Qty}] actually received, in each line's unit; lines left out arrive as ordered, 0 = none (no lot). */
+function receivePO(token, docNo, receivedDate, recv) {
   var s = requireAuth_(token);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(receivedDate || ''))) throw new Error('กรุณาระบุวันที่รับเข้า');
   return withLock_(function () {
@@ -59,10 +60,13 @@ function receivePO(token, docNo, receivedDate) {
     var products = byKeyOf_(getRows_('Products'), 'SKU');
     var lines = getRows_('POLines').filter(function (l) { return l.DocNo === docNo; }).sort(function (a, b) { return a.LineNo - b.LineNo; });
     if (!lines.length) throw new Error('ใบสั่งซื้อไม่มีรายการ');
-    var ym = ymNow_(), first = nextSeqN_('LOT' + ym, lines.length), lots = [], moves = [];
-    lines.forEach(function (l, i) {
+    var got = Order.receiveQty(lines, recv);
+    lines.forEach(function (l) { l.QtyRecv = got[l.LineNo]; });
+    var arriving = lines.filter(function (l) { return l.QtyRecv > 0; });
+    var ym = ymNow_(), first = nextSeqN_('LOT' + ym, arriving.length), lots = [], moves = [];
+    arriving.forEach(function (l, i) {
       var ratio = Number(products[l.SKU].BottlesPerBox) || 1;
-      var bottles = Units.toBottles(l.Qty, l.Unit, ratio);
+      var bottles = Units.toBottles(l.QtyRecv, l.Unit, ratio);
       var lotId = DocNo.lot(ym.slice(2), first + i);
       var cpb = Math.round(l.UnitCost / (l.Unit === 'box' ? ratio : 1) * 10000) / 10000;
       lots.push({ LotID: lotId, Entity: head.Entity, SKU: l.SKU, ReceivedDate: receivedDate, SourceDoc: docNo,
@@ -75,6 +79,7 @@ function receivePO(token, docNo, receivedDate) {
     writeRows_('POLines', lines);
     head.Status = 'RECEIVED';
     head.ReceivedDate = receivedDate;
+    head.Total = Order.receivedTotal(lines);   // the vendor bills what arrived
     writeRows_('PO', [head]);
     return { DocNo: docNo, lots: lots.map(function (l) { return l.LotID; }) };
   });

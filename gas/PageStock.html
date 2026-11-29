@@ -38,7 +38,7 @@ Pages.Stock = {
           var st = STOCK_STATUS[r.Status];
           return '<tr class="is-click" data-sku="' + esc(r.SKU) + '"' + (r.Active === false ? ' style="opacity:.55"' : '') + '><td class="rt-mono">' + esc(r.SKU) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub">1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div></td>' +
             '<td>' + esc(nameOf(m.categories, 'ID', r.CategoryID)) + '</td><td>' + esc(nameOf(m.brands, 'ID', r.BrandID)) + '</td><td>' + esc(nameOf(m.groups, 'ID', r.GroupID)) + '</td>' +
-            '<td class="num">' + unitDisplay(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitDisplay(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num" style="font-weight:600">' + unitDisplay(r.Available, r.BottlesPerBox) + '</td>' +
+            '<td class="num">' + unitStack(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitStack(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num u2-strong">' + unitStack(r.Available, r.BottlesPerBox) + '</td>' +
             (cost ? '<td class="num">' + num(r.Value) + '</td>' : '') + '<td class="num"' + (r.MinStock ? '' : ' style="color:var(--ink-muted)" title="ยังไม่ตั้ง · เตือนเมื่อต่ำกว่า 5 กล่อง"') + '>' + (r.MinStock ? unitDisplay(r.MinStock, r.BottlesPerBox) : '–') + '</td><td>' + badge(st[0], st[1]) + '</td>' +
             (canEdit ? '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-edit="' + esc(r.SKU) + '" aria-label="แก้ไขสินค้า">' + icon('edit', 'rt-icon--sm') + '</button></td>' : '') + '</tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบสินค้า</div>';

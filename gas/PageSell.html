@@ -20,9 +20,9 @@ Pages.Sell = {
   f: null,
   render: function (el) {
     var self = this, ents = visibleEntities();
-    this.f = { Type: '', ym: thisYm() };
+    this.f = { Type: ents.length > 1 ? 'CO' : '', ym: thisYm() };
     el.innerHTML = '<div class="rt-page-head"><h1>รายการขาย</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-      (ents.length > 1 ? '<div class="app-seg" id="slType"><button type="button" data-t="" class="is-active">ทั้งหมด</button><button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button><button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button></div>' : '') +
+      (ents.length > 1 ? '<div class="app-seg" id="slType"><button type="button" data-t="CO" class="is-active">' + esc(ENTITY_LABEL.CO) + '</button><button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button></div>' : '') +
       '<button class="rt-btn rt-btn--primary" type="button" id="slNew">' + icon('plus') + 'สร้างรายการขาย</button></div></div>' +
       '<div class="app-tabs" role="tablist" id="slTabs"><button class="app-tab is-active" type="button" data-tab="bills">บิลขาย</button><button class="app-tab" type="button" data-tab="pending">รอส่ง <span class="rt-badge" id="slPendN">–</span></button></div>' +
       '<div id="slBody"></div>';
@@ -96,7 +96,7 @@ Pages.Sell = {
     showTab(tab || 'doc');
     docPreview($('#sbDoc', dw), h.DocNo).then(function (f) { frame = f; }, function () { /* message shown in the box */ });
     $('[data-doc="print"]', dw).onclick = function () { printDoc(h.DocNo, frame); };
-    $('[data-doc="pdf"]', dw).onclick = function () { saveDocPdf(h.DocNo); };
+    $('[data-doc="pdf"]', dw).onclick = function () { showTab('doc'); saveDocPdf(h.DocNo, frame); };
     if ($('#sbPrintCs', dw)) $('#sbPrintCs', dw).onclick = function () { printDoc(d.linked.DocNo); };
     var lineDel = function (l) {
       if (h.Type === 'CS') return '–';

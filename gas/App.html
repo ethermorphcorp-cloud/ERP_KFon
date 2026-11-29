@@ -95,6 +95,8 @@ function thisYm() { return today().slice(0, 7).replace('-', ''); }
 function ymLabel(ym) { var th = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']; return th[Number(ym.slice(4, 6)) - 1] + ' ' + ym.slice(0, 4); }
 function ymOptions(n, sel) { var out = [], d = new Date(Date.now() + 7 * 3600000); d.setUTCDate(1); for (var i = 0; i < (n || 12); i++) { var ym = d.toISOString().slice(0, 7).replace('-', ''); out.push('<option value="' + ym + '"' + (ym === sel ? ' selected' : '') + '>' + ymLabel(ym) + '</option>'); d.setUTCMonth(d.getUTCMonth() - 1); } return out.join(''); }
 function unitDisplay(bottles, perBox) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); var bx = Math.floor(b / perBox), bt = b % perBox, p = []; if (bx) p.push(bx + ' กล่อง'); if (bt || !bx) p.push(bt + ' ขวด'); return s + p.join(' '); }
+/** Same quantity on two lines: boxes on top, the leftover bottles under it (tables). */
+function unitStack(bottles, perBox) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); return '<span class="u2"><span>' + s + Math.floor(b / perBox) + ' กล่อง</span><small>' + (b % perBox) + ' ขวด</small></span>'; }
 function opts(list, valKey, labelKey, sel, blank) {
   var h = blank !== undefined ? '<option value="">' + esc(blank) + '</option>' : '';
   return h + (list || []).map(function (x) { var v = typeof x === 'object' ? x[valKey] : x, l = typeof x === 'object' ? (typeof labelKey === 'function' ? labelKey(x) : x[labelKey]) : x; return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('');
@@ -298,7 +300,7 @@ function docPreview(box, docNo) {
     var f = document.createElement('iframe'), W = /size:\s*A5/.test(html) ? 640 : 860;
     f.className = 'doc-pv__frame'; f.title = 'ตัวอย่างเอกสาร ' + docNo; f.style.width = W + 'px';
     var fit = function () {
-      try { var d = f.contentDocument, h = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight); var k = Math.min(1, box.clientWidth / W); f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')'; box.style.height = Math.ceil(h * k) + 'px'; } catch (e) { /* cross-origin: leave natural size */ }
+      try { var d = f.contentDocument, h = Math.max(d.documentElement.scrollHeight, d.body.scrollHeight); var k = Math.min(1, box.clientWidth / W); f.style.height = h + 'px'; f.style.transform = 'scale(' + k + ')'; f.style.left = Math.max(0, Math.floor((box.clientWidth - W * k) / 2)) + 'px'; box.style.height = Math.ceil(h * k) + 'px'; } catch (e) { /* cross-origin: leave natural size */ }
     };
     f.onload = function () { fit(); if (f.contentDocument && f.contentDocument.fonts) f.contentDocument.fonts.ready.then(fit); };
     box.innerHTML = ''; box.appendChild(f); f.srcdoc = html;
@@ -318,17 +320,12 @@ function printDoc(docNo, frame) {
     if (w.document.fonts && w.document.fonts.ready) w.document.fonts.ready.then(function () { setTimeout(go, 150); }); else setTimeout(go, 600);
   }, function (e) { w.close(); toast('error', cleanErr(e)); });
 }
-/** Server renders the PDF; the browser saves it as <DocNo>.pdf. */
-function saveDocPdf(docNo) {
-  call('getDocPdf', docNo).then(function (r) {
-    var bin = atob(r.data), u = new Uint8Array(bin.length);
-    for (var i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
-    var a = document.createElement('a');
-    a.href = URL.createObjectURL(new Blob([u], { type: 'application/pdf' }));
-    a.download = r.name;
-    document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 1000);
-    toast('success', 'บันทึกไฟล์แล้ว', r.name);
-  }, function () { toast('info', 'ใช้ปุ่ม "พิมพ์" แล้วเลือก "บันทึกเป็น PDF" แทนได้'); });
+/** Save <DocNo>.pdf from the preview frame (renders exactly what is on screen). If that is not possible, Print → Save as PDF gives the same page. */
+function saveDocPdf(docNo, frame) {
+  var w = frame && frame.contentWindow, fallback = function () { toast('info', 'บันทึก PDF ไม่สำเร็จ', 'กด "พิมพ์" แล้วเลือก "บันทึกเป็น PDF" แทนได้'); };
+  if (!w || typeof w.savePdf !== 'function') return toast('info', 'รอให้ตัวอย่างเอกสารโหลดเสร็จก่อน', docNo);
+  toast('info', 'กำลังสร้าง PDF', docNo);
+  w.savePdf(function (ok) { if (ok) toast('success', 'บันทึกไฟล์แล้ว', docNo + '.pdf'); else fallback(); });
 }
 /** Buttons every document drawer shares. */
 function docButtons() {

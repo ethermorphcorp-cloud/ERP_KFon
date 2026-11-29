@@ -10,7 +10,8 @@
 .db-donut table{width:100%;font-size:13px}
 .db-donut td{padding:4px 0}
 .db-top{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-.db-kpi .rt-kpi__delta{flex-wrap:wrap;gap:6px}
+.db-kpi{padding:10px 16px;row-gap:2px}.db-kpi .rt-kpi__label{font-size:12.5px;line-height:18px}.db-kpi .rt-kpi__value{font-size:21px;line-height:28px}
+.db-kpi .rt-kpi__delta{flex-wrap:wrap;gap:4px 6px;font-size:12px;line-height:20px}
 .db-delta{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:9999px;font-size:11.5px;font-weight:600;background:var(--surface-sunken);color:var(--ink-muted)}
 .db-delta.is-good{background:var(--success-soft);color:var(--success)}
 .db-delta.is-bad{background:var(--danger-soft);color:var(--danger)}
@@ -156,11 +157,11 @@ Pages.Dashboard = {
       card('กำไร', money(c.profit), 'กำไร ' + c.marginPct + '%') +
       card('จำนวนลูกค้า', c.customers + ' ราย', 'ที่มีบิลเดือนนี้') +
       card('ค่าใช้จ่าย', money(c.expenses), dbPct(c.expenses, c.revenue).toFixed(1) + '% ของรายได้') +
-      card('กำไรสุทธิ', money(c.netProfit), 'สุทธิ ' + c.netPct + '% · เทียบเดือนก่อน', prev ? delta(c.netProfit, prev.netProfit, true) : '', c.netProfit < 0 ? 'var(--danger)' : '') + '</div>' +
+      card('กำไรสุทธิ', money(c.netProfit), 'สุทธิ ' + c.netPct + '%', prev ? delta(c.netProfit, prev.netProfit, true) : '', c.netProfit < 0 ? 'var(--danger)' : '') + '</div>' +
 
       '<section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">รายได้ vs ต้นทุน vs %กำไร · ' + (this.daily === 'cum' ? 'สะสม' : 'รายวัน') + '</h3><div class="rt-help">แกนซ้าย = บาท · แกนขวา = %กำไร (0–50%) · กดชื่อในคำอธิบายเพื่อซ่อน/แสดง</div></div>' +
         '<div class="app-seg" id="dbDaily"><button type="button" data-m="day"' + (this.daily === 'day' ? ' class="is-active"' : '') + '>รายวัน</button><button type="button" data-m="cum"' + (this.daily === 'cum' ? ' class="is-active"' : '') + '>สะสม</button></div></div>' +
-        '<div class="rt-card__body"><div class="db-canvas" style="height:300px"><canvas id="dbDayC" aria-label="รายได้และต้นทุนรายวัน" role="img"></canvas></div><div class="db-svg" id="dbDaySvg"></div></div></section>' +
+        '<div class="rt-card__body"><div class="db-canvas" style="height:210px"><canvas id="dbDayC" aria-label="รายได้และต้นทุนรายวัน" role="img"></canvas></div><div class="db-svg" id="dbDaySvg"></div></div></section>' +
 
       '<div class="db-row"><section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">รายได้ vs ต้นทุน+ค่าใช้จ่าย · 6 เดือน</h3><div class="rt-help">แกนซ้าย = บาท · แกนขวา = %กำไรสุทธิ (0–50%)</div></div></div>' +
         '<div class="rt-card__body"><div class="db-canvas" style="height:280px"><canvas id="dbMonC" aria-label="รายได้และต้นทุนรวมค่าใช้จ่าย 6 เดือน" role="img"></canvas></div><div class="db-svg" id="dbMonSvg"></div></div></section>' +
@@ -256,7 +257,7 @@ Pages.Dashboard = {
   drawSvg: function (el) {
     var d = this.data;
     $$('.db-canvas', el).forEach(function (n) { n.style.display = 'none'; });
-    $('#dbDaySvg', el).innerHTML = dbCombo({ aria: 'รายได้และต้นทุนรายวัน', labels: d.daily.map(function (x) { return 'วันที่ ' + x.day; }), short: d.daily.map(function (x) { return String(x.day); }),
+    $('#dbDaySvg', el).innerHTML = dbCombo({ aria: 'รายได้และต้นทุนรายวัน', height: 210, labels: d.daily.map(function (x) { return 'วันที่ ' + x.day; }), short: d.daily.map(function (x) { return String(x.day); }),
       bars: [{ name: 'รายได้', color: DB_C.rev, values: d.daily.map(function (x) { return x.revenue; }) }, { name: 'ต้นทุน', color: DB_C.cost, values: d.daily.map(function (x) { return x.cost; }) }],
       line: { name: '%กำไร', color: DB_C.profit, values: d.daily.map(function (x) { return x.revenue ? x.profit / x.revenue * 100 : null; }) } });
     $('#dbMonSvg', el).innerHTML = dbCombo({ aria: 'รายได้และต้นทุนรวมค่าใช้จ่าย 6 เดือน', height: 300, labels: d.monthly.map(function (m) { return ymLabel(m.ym); }), short: d.monthly.map(function (m) { return ymLabel(m.ym).split(' ')[0]; }),

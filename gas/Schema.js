@@ -18,7 +18,7 @@ var SCHEMA = {
   FonPrices: ['Scope','SKU','Unit','T1','T3','T5','T10','T15','T20'],
   CommissionRates: ['GroupID','Unit','T1','T3','T5','T10','T15','T20'],
   PO: ['DocNo','Entity','VendorID','VendorBillNo','Date','ReceivedDate','VatIncluded','Total','Status','Note','CreatedBy'],
-  POLines: ['DocNo','LineNo','SKU','Unit','Qty','UnitCost','Expiry','LotID'],
+  POLines: ['DocNo','LineNo','SKU','Unit','Qty','UnitCost','Expiry','LotID','QtyRecv'],
   Lots: ['LotID','Entity','SKU','ReceivedDate','SourceDoc','BottlesIn','BottlesLeft','CostPerBottle','Expiry'],
   StockMoves: ['MoveID','Date','Entity','SKU','LotID','Bottles','Type','RefDoc'],
   Adjustments: ['DocNo','Date','Entity','SKU','ReasonType','CountedBottles','Bottles','Note','By'],

@@ -11,9 +11,9 @@
 Pages.Expense = {
   render: function (el) {
     var self = this, ents = visibleEntities();
-    this.f = { Entity: '', ym: thisYm(), cat: '' };
+    this.f = { Entity: ents.length > 1 ? ents[0] : '', ym: thisYm(), cat: '' };
     el.innerHTML = '<div class="rt-page-head"><h1>ค่าใช้จ่าย</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-      (ents.length > 1 ? '<div class="app-seg" id="exEnt"><button type="button" data-e="" class="is-active">ทั้งหมด</button>' + ents.map(function (e) { return '<button type="button" data-e="' + e + '">' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div>' : '') +
+      (ents.length > 1 ? '<div class="app-seg" id="exEnt">' + ents.map(function (e, i) { return '<button type="button" data-e="' + e + '"' + (i === 0 ? ' class="is-active"' : '') + '>' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div>' : '') +
       '<select class="rt-select" id="exYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select>' +
       '<button class="rt-btn rt-btn--primary" type="button" id="exNew">' + icon('plus') + 'เพิ่มค่าใช้จ่าย</button></div></div>' +
       '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title" id="exSumT">สรุปตามหมวด</h3><span class="rt-kpi__value" id="exTotal" style="font-size:20px"></span></div><div class="rt-card__body"><div class="ex-bars" id="exBars"></div></div></section>' +

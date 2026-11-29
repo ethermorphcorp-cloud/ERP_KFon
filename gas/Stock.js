@@ -91,3 +91,57 @@ function adjustStock(token, o) {
     return { DocNo: docNo, delta: delta, system: system };
   });
 }
+
+/** Stock movement report: per product, the balance at the end of each day and the net change, for one stock (Entity) over [from, to]. */
+function getStockMovement(token, f) {
+  var s = requireAuth_(token);
+  return cachedRead_(s, 'getStockMovement', [f], function () { return getStockMovementRaw_(token, f); });
+}
+function getStockMovementRaw_(token, f) {
+  var s = requireAuth_(token);
+  f = f || {};
+  Perm.assert(CONFIG.ENTITIES.indexOf(f.Entity) > -1 && Perm.canSee(s, f.Entity), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
+  var day = moveDayFn_();
+  var moves = getRows_('StockMoves').filter(function (m) { return m.Entity === f.Entity; }).map(function (m) { return { SKU: m.SKU, Date: m.Date, Day: day(m), Bottles: m.Bottles }; });
+  var calc = StockCalc.movement(moves, f.from, f.to);
+  var items = getRows_('Products').filter(function (p) { return p.StockOwner === f.Entity; }).map(function (p) {
+    var m = calc.bySku[p.SKU] || { open: 0, remaining: calc.days.map(function () { return 0; }), change: calc.days.map(function () { return 0; }), moves: calc.days.map(function () { return 0; }), close: 0 };
+    return { SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, CategoryID: p.CategoryID, BottlesPerBox: Number(p.BottlesPerBox) || 1, Active: p.Active,
+      MinStock: Number(p.MinStock) > 0 ? Number(p.MinStock) : null, open: m.open, close: m.close, remaining: m.remaining, change: m.change, moves: m.moves };
+  }).filter(function (it) { return it.Active !== false || it.open || it.moves.some(Boolean); })
+    .sort(function (a, b) { return String(a.GroupID).localeCompare(String(b.GroupID)) || a.SKU.localeCompare(b.SKU); });
+  return { days: calc.days, items: items };
+}
+
+/** Day a move belongs to in reports: the receive date for PO_IN, the bill date for SALE_ALLOC, the adjustment date for ADJ_*;
+ *  cancellations (CANCEL_RETURN, PO_CANCEL) count on the day they were made. */
+function moveDayFn_() {
+  var lots = byKeyOf_(getRows_('Lots'), 'LotID'), sales = byKeyOf_(getRows_('Sales'), 'DocNo'), adj = byKeyOf_(getRows_('Adjustments'), 'DocNo');
+  return function (m) {
+    var stamp = String(m.Date || '').slice(0, 10), x;
+    if (m.Type === 'PO_IN' && (x = lots[m.LotID]) && x.ReceivedDate) return String(x.ReceivedDate).slice(0, 10);
+    if (m.Type === 'SALE_ALLOC' && (x = sales[m.RefDoc]) && x.Date) return String(x.Date).slice(0, 10);
+    if (/^ADJ_/.test(m.Type) && (x = adj[m.RefDoc]) && x.Date) return String(x.Date).slice(0, 10);
+    return stamp;
+  };
+}
+
+/** The moves of one product on one day (newest last), with the document's other party. */
+function getStockMovesDay(token, f) {
+  var s = requireAuth_(token);
+  f = f || {};
+  Perm.assert(CONFIG.ENTITIES.indexOf(f.Entity) > -1 && Perm.canSee(s, f.Entity), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
+  var day = moveDayFn_();
+  var list = getRows_('StockMoves').filter(function (m) { return m.Entity === f.Entity && m.SKU === f.SKU && day(m) === f.day; })
+    .sort(function (a, b) { return a.MoveID < b.MoveID ? -1 : 1; });
+  if (!list.length) return [];
+  var sales = byKeyOf_(getRows_('Sales'), 'DocNo'), pos = byKeyOf_(getRows_('PO'), 'DocNo'), adj = byKeyOf_(getRows_('Adjustments'), 'DocNo');
+  var cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), ven = byKeyOf_(getRows_('Vendors'), 'VendorID');
+  return list.map(function (m) {
+    var party = '', note = '', d;
+    if ((d = sales[m.RefDoc])) party = d.Type === 'CS' ? stockName_('FON') : (cust[d.CustomerID] ? cust[d.CustomerID].Name : '');
+    else if ((d = pos[m.RefDoc])) party = ven[d.VendorID] ? ven[d.VendorID].Name : d.VendorID;
+    else if ((d = adj[m.RefDoc])) { party = d.By || ''; note = d.Note || ''; }
+    return { MoveID: m.MoveID, time: String(m.Date).slice(11, 16), recorded: String(m.Date).slice(0, 10), Type: m.Type, RefDoc: m.RefDoc, LotID: m.LotID, Bottles: Number(m.Bottles) || 0, party: party, note: note };
+  });
+}

@@ -31,6 +31,29 @@ var StockCalc = (function () {
     return (min > 0 ? r.Available <= min : r.Available < (Number(perBox) || 1) * 5) ? "LOW" : "OK";
   }
 
-  return { summary: summary, status: status };
+  /** Stock movement per SKU over [from, to] (YYYY-MM-DD, at most 62 days), from StockMoves {SKU, Date 'YYYY-MM-DD HH:mm:ss', Bottles, Day?} (Day = the document's date, when known).
+   *  bySku[SKU] = {open: balance before 'from', remaining[i]: balance at the end of days[i], change[i]: net of days[i], moves[i]: count, close}. */
+  function movement(moves, from, to) {
+    var re = /^\d{4}-\d{2}-\d{2}$/;
+    if (!re.test(from) || !re.test(to) || from > to) throw new Error('ช่วงวันที่ไม่ถูกต้อง');
+    var days = [], t = Date.UTC(+from.slice(0, 4), +from.slice(5, 7) - 1, +from.slice(8, 10)), end = Date.UTC(+to.slice(0, 4), +to.slice(5, 7) - 1, +to.slice(8, 10));
+    for (; t <= end; t += 86400000) { days.push(new Date(t).toISOString().slice(0, 10)); if (days.length > 62) throw new Error('เลือกช่วงได้ไม่เกิน 62 วัน'); }
+    var idx = {}, bySku = {};
+    days.forEach(function (d, i) { idx[d] = i; });
+    moves.forEach(function (m) {
+      var day = String(m.Day || m.Date || '').slice(0, 10), q = Number(m.Bottles) || 0;
+      if (day > to) return;
+      var o = bySku[m.SKU] || (bySku[m.SKU] = { open: 0, remaining: [], change: days.map(function () { return 0; }), moves: days.map(function () { return 0; }), close: 0 });
+      if (day < from) o.open += q; else { o.change[idx[day]] += q; o.moves[idx[day]]++; }
+    });
+    Object.keys(bySku).forEach(function (k) {
+      var o = bySku[k], run = o.open;
+      o.remaining = o.change.map(function (c) { run += c; return run; });
+      o.close = run;
+    });
+    return { days: days, bySku: bySku };
+  }
+
+  return { summary: summary, status: status, movement: movement };
 })();
 if (typeof module !== 'undefined') module.exports = StockCalc;

@@ -16,3 +16,23 @@ test('status uses the product minimum when set', () => {
   assert.equal(S.status({ OnHand: 30, Available: 30 }, 8, null), 'LOW'); // no minimum → old rule (< 5 boxes)
   assert.equal(S.status({ OnHand: 40, Available: 40 }, 8, 0), 'OK');
 });
+test('movement: opening balance, end-of-day balance and net change per day', () => {
+  const moves = [
+    {SKU:'A', Date:'2026-11-01 09:00:00', Bottles:24},
+    {SKU:'A', Date:'2026-11-03 10:00:00', Bottles:-5},
+    {SKU:'A', Date:'2026-11-03 15:00:00', Bottles:-1},
+    {SKU:'A', Date:'2026-11-04 08:00:00', Bottles:2},
+    {SKU:'A', Date:'2026-11-06 08:00:00', Bottles:-3},
+    {SKU:'B', Date:'2026-11-04 08:00:00', Bottles:6},
+  ];
+  const r = S.movement(moves, '2026-11-03', '2026-11-05');
+  assert.deepEqual(r.days, ['2026-11-03', '2026-11-04', '2026-11-05']);
+  assert.deepEqual(r.bySku.A, { open: 24, remaining: [18, 20, 20], change: [-6, 2, 0], moves: [2, 1, 0], close: 20 });
+  assert.deepEqual(r.bySku.B, { open: 0, remaining: [0, 6, 6], change: [0, 6, 0], moves: [0, 1, 0], close: 6 });
+});
+test('movement: a range longer than 62 days is refused', () => assert.throws(() => S.movement([], '2026-01-01', '2026-03-31'), /62/));
+test('movement: from after to is refused', () => assert.throws(() => S.movement([], '2026-11-05', '2026-11-01'), /วันที่/));
+test('movement: a move counts on its business day when one is given', () => {
+  const r = S.movement([{SKU:'A', Date:'2026-11-05 09:00:00', Day:'2026-11-03', Bottles:10}], '2026-11-03', '2026-11-05');
+  assert.deepEqual(r.bySku.A.change, [10, 0, 0]);
+});

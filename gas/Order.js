@@ -41,6 +41,25 @@ var Order = (function () {
     });
   }
 
-  return { METHODS: METHODS, totals: totals, payStatus: payStatus, validatePay: validatePay, validateLines: validateLines };
+  /** PO receive: {LineNo: qty actually received}, in each line's own unit. Lines not listed arrive as ordered; 0 = nothing came. */
+  function receiveQty(lines, recv) {
+    var out = {};
+    lines.forEach(function (l) { out[l.LineNo] = Number(l.Qty) || 0; });
+    (recv || []).forEach(function (r) {
+      if (!(r.LineNo in out)) throw new Error('ไม่พบแถว ' + r.LineNo + ' ในใบสั่งซื้อ');
+      var q = Number(r.Qty);
+      if (!(q >= 0) || Math.floor(q) !== q) throw new Error('แถว ' + r.LineNo + ': จำนวนรับเข้าต้องเป็นจำนวนเต็มตั้งแต่ 0');
+      out[r.LineNo] = q;
+    });
+    if (!Object.keys(out).some(function (k) { return out[k] > 0; })) throw new Error('ต้องรับเข้าอย่างน้อย 1 รายการ');
+    return out;
+  }
+
+  /** PO value of what arrived: Σ QtyRecv × UnitCost (a line without QtyRecv counts as ordered). */
+  function receivedTotal(lines) {
+    return r2(lines.reduce(function (a, l) { var q = l.QtyRecv === null || l.QtyRecv === undefined || l.QtyRecv === '' ? l.Qty : l.QtyRecv; return a + (Number(q) || 0) * (Number(l.UnitCost) || 0); }, 0));
+  }
+
+  return { METHODS: METHODS, totals: totals, payStatus: payStatus, validatePay: validatePay, validateLines: validateLines, receiveQty: receiveQty, receivedTotal: receivedTotal };
 })();
 if (typeof module !== 'undefined') module.exports = Order;
