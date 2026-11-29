@@ -15,11 +15,11 @@ tr.neg td{color:var(--danger)}
 @media print{body *{visibility:hidden}#rpPrint,#rpPrint *{visibility:visible}#rpPrint{position:absolute;left:0;top:0;width:100%}#rpPrint .rt-table-wrap{overflow:visible}#rpPrint button{display:none}}
 </style>
 <script>
-function reportList() { var C = ENTITY_LABEL.CO, F = ENTITY_LABEL.FON; return {
-  FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่าย' + C + ' / ผู้ขาย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
-    ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อก' + F, 1]],
-  CO: [['profit', 'กำไรขาดทุน' + C, 1], ['sales_by_doc', 'ยอดขาย' + C + ' (รายบิล)'], ['sales_by_customer', 'ยอดขาย' + C + ' (รายลูกค้า)'], ['sales_by_product', 'ยอดขาย' + C + ' (รายสินค้า)'],
-    ['payables', 'ยอดค้างจ่ายผู้ขาย', 1], ['stock_value', 'มูลค่าสต๊อก' + C, 1], ['clinic_borrow', 'ยืม-คืนยาคลินิก (' + C.trim() + ')']]
+function reportList() { return {
+  FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่าย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
+    ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อก', 1]],
+  CO: [['profit', 'กำไรขาดทุน', 1], ['sales_by_doc', 'ยอดขายรายบิล'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
+    ['payables', 'ยอดค้างจ่ายผู้ขาย', 1], ['stock_value', 'มูลค่าสต๊อก', 1], ['clinic_borrow', 'ยืม-คืนยาคลินิก']]
 }; }
 
 Pages.Report = {
@@ -41,7 +41,7 @@ Pages.Report = {
     var self = this, e = this.side, keep = this.cur && this.cur.r;
     $$('[data-side]', el).forEach(function (b) { var on = b.getAttribute('data-side') === e; b.classList.toggle('is-active', on); b.setAttribute('aria-checked', on); });
     $('#rpList', el).innerHTML = reportList()[e].filter(function (r) { return !r[2] || seesCost(e); }).map(function (r) { return '<button type="button" data-e="' + e + '" data-r="' + r[0] + '">' + r[1] + '</button>'; }).join('');
-    $$('#rpList [data-r]', el).forEach(function (b) { b.onclick = function () { $$('#rpList [data-r]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.cur = { e: e, r: b.getAttribute('data-r'), label: b.textContent.trim() }; self.load(el); }; });
+    $$('#rpList [data-r]', el).forEach(function (b) { b.onclick = function () { $$('#rpList [data-r]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.cur = { e: e, r: b.getAttribute('data-r'), label: b.textContent.trim() + ' · ' + String(ENTITY_LABEL[e]).trim() }; self.load(el); }; });
     var pick = (keep && $('#rpList [data-r="' + keep + '"]', el)) || $('#rpList [data-r]', el);
     if (pick) pick.click();
   },
