@@ -75,7 +75,7 @@ function SCHEMA_HAS_ACTIVE(table) { return table !== 'SaleGroups'; }
 Pages.Setting = {
   render: function (el) {
     Pages.Setting.el = el;
-    el.innerHTML = '<div class="rt-page-head"><h1>ตั้งค่า</h1></div><div class="rt-card st-tabs" role="tablist" aria-label="หมวดตั้งค่า" id="stTabs"></div><div id="stPanel"></div>';
+    el.innerHTML = '<div class="rt-page-head st-head"><h1>ตั้งค่า</h1><div class="st-dd" id="stTabs"></div></div><div id="stPanel"></div>';
     loading(true);
     getMaster(true).then(function () { loading(false); Pages.Setting.draw(); }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
   },
@@ -95,24 +95,39 @@ Pages.Setting = {
       ['backup', 'cloud', 'สำรองข้อมูล', '', function (p) { S.drawBackup(p); }]
     ];
   },
+  /* section picker: a dropdown in the page header (icon + label + count per item) */
   drawTabs: function () {
-    var S = Pages.Setting, el = S.el;
-    $('#stTabs', el).innerHTML = S.tabs().map(function (t) {
-      return '<button class="st-tab" type="button" role="tab" id="stTab-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '" tabindex="' + (S.tab === t[0] ? 0 : -1) + '">' + icon(t[1], 'rt-icon--sm') + '<span>' + esc(t[2]) + '</span>' + (t[3] !== '' ? '<i>' + t[3] + '</i>' : '') + '</button>';
-    }).join('');
-    var btns = $$('[data-tab]', $('#stTabs', el));
-    btns.forEach(function (b, i) {
-      b.onclick = function () { if (S.tab === b.getAttribute('data-tab')) return; S.tab = b.getAttribute('data-tab'); S.draw(); $('#stTab-' + S.tab, el).focus(); };
-      b.onkeydown = function (e) { var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); btns[(i + d + btns.length) % btns.length].click(); } };
+    var S = Pages.Setting, el = S.el, box = $('#stTabs', el), tabs = S.tabs();
+    var cur = tabs.filter(function (t) { return t[0] === S.tab; })[0] || tabs[0];
+    var cnt = function (t) { return t[3] !== '' ? '<i>' + t[3] + '</i>' : ''; };
+    var chev = '<svg class="st-dd__chev" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+    box.innerHTML = '<span class="st-dd__lbl" id="stDdLbl">หมวด</span><button class="st-dd__btn" type="button" id="stDdBtn" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="stDdLbl stDdBtn">' + icon(cur[1], 'rt-icon--sm') + '<span>' + esc(cur[2]) + '</span>' + cnt(cur) + chev + '</button>' +
+      '<div class="rt-menu st-dd__menu" role="listbox" id="stDdMenu" aria-label="หมวดตั้งค่า" hidden>' + tabs.map(function (t) {
+        return '<button class="rt-menu__item" type="button" role="option" id="stTab-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (t[0] === cur[0]) + '" tabindex="-1">' + icon(t[1], 'rt-icon--sm') + '<span>' + esc(t[2]) + '</span>' + cnt(t) + '</button>';
+      }).join('') + '</div>';
+    var btn = $('#stDdBtn', box), menu = $('#stDdMenu', box), items = $$('[data-tab]', menu);
+    var outside = function (e) { if (!box.contains(e.target)) close(false); };
+    var close = function (focus) { menu.hidden = true; btn.setAttribute('aria-expanded', 'false'); document.removeEventListener('mousedown', outside, true); if (focus) btn.focus(); };
+    var open = function () { menu.hidden = false; btn.setAttribute('aria-expanded', 'true'); document.addEventListener('mousedown', outside, true); ($('[aria-selected="true"]', menu) || items[0]).focus(); };
+    btn.onclick = function () { if (menu.hidden) open(); else close(true); };
+    btn.onkeydown = function (e) { if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); open(); } };
+    items.forEach(function (b, i) {
+      b.onclick = function () { var id = b.getAttribute('data-tab'); close(false); if (S.tab !== id) { S.tab = id; S.draw(); } $('#stDdBtn', el).focus(); };
+      b.onkeydown = function (e) {
+        var d = e.key === 'ArrowDown' ? 1 : e.key === 'ArrowUp' ? -1 : 0;
+        if (d) { e.preventDefault(); items[(i + d + items.length) % items.length].focus(); }
+        else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); items[e.key === 'Home' ? 0 : items.length - 1].focus(); }
+        else if (e.key === 'Escape') { e.preventDefault(); close(true); }
+        else if (e.key === 'Tab') close(false);
+      };
     });
-    var cur = $('#stTab-' + S.tab, el); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   },
   draw: function () {
     var S = Pages.Setting, el = S.el, t = S.tabs().filter(function (x) { return x[0] === S.tab; })[0] || S.tabs()[0];
     S.tab = t[0];
     S.drawTabs();
     var p = $('#stPanel', el);
-    p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'stTab-' + t[0]);
+    p.setAttribute('role', 'region'); p.setAttribute('aria-label', t[2]);
     p.innerHTML = '';
     t[4](p);
   },

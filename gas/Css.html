@@ -538,3 +538,22 @@ body{background:
 @media (max-width:991px){.sell-hd>.rt-field{grid-column:span 6;order:3}.sell-hd>.rt-field:first-child{order:0}.sell-hd #sAgentF{order:1}.sell-hd .c-cust{grid-column:1/-1;order:2}.sell-hd.no-agent .c-cust{grid-column:span 6}}
 @media (max-width:575px){.sell-hd>.rt-field,.sell-hd.no-agent .c-cust{grid-column:1/-1}.sell-hd>.c-pair{grid-column:span 6}.sell-meta{margin-left:0}}
 </style>
+<style>
+/* Setting › section dropdown in the page header */
+.st-head{position:relative;z-index:6}
+.st-dd{position:relative;display:flex;align-items:center;gap:10px}
+.st-dd__lbl{font-size:13px;color:var(--ink-muted)}
+.st-dd__btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:40px;min-width:240px;padding:0 12px 0 14px;border-radius:12px;background:#fff;border:1px solid var(--glass-border);box-shadow:0 1px 2px rgba(16,40,48,.06);font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
+.st-dd__btn:hover{border-color:var(--line)}
+.st-dd__btn:focus-visible{box-shadow:var(--focus-ring)}
+.st-dd__btn .rt-icon{color:var(--primary)}
+.st-dd__btn > span{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.st-dd__chev{width:16px;height:16px;color:var(--ink-muted);flex:none;transition:transform .15s}
+.st-dd__btn[aria-expanded="true"] .st-dd__chev{transform:rotate(180deg)}
+.st-dd i{font-style:normal;font-size:12px;line-height:18px;padding:0 7px;border-radius:9999px;background:rgba(20,40,50,.07);color:var(--ink-muted)}
+.st-dd__menu{background:rgba(255,255,255,.97);position:absolute;top:calc(100% + 6px);right:0;min-width:100%;max-width:none;width:max-content;max-height:min(420px,70vh)}
+.st-dd__menu .rt-menu__item > span{flex:1;white-space:nowrap}
+.st-dd__menu .rt-menu__item[aria-selected="true"]{background:var(--primary-soft);color:var(--primary);font-weight:500}
+.st-dd__menu .rt-menu__item[aria-selected="true"] .rt-icon{color:var(--primary)}
+@media (max-width:575px){.st-dd{width:100%}.st-dd__btn{flex:1;min-width:0}.st-dd__menu{left:0;right:0;width:auto}}
+</style>
