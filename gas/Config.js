@@ -1,12 +1,26 @@
-const CONFIG = {
-  SPREADSHEET_ID: '1HOwWmg6DIz2PBEPprDiF5WLPlyfyqGk8e2pXR2IWRp8',
+var CONFIG = {
+  SPREADSHEET_ID: '1HOwWmg6DIz2PBEPprDiF5WLPlyfyqGk8e2pXR2IWRp8', // used when Script Property SPREADSHEET_ID is not set
+  DEFAULT_ROOT_FOLDER_ID: '1mA9WeRRSgS3FclG6ryWybBq1TiZcVjGb',    // Ethermorph dev folder; the customer sets their own in Setting
+  BACKUP_KEEP: 30,
+  TZ: 'Asia/Bangkok',
+  ENTITIES: ['CO', 'FON'],
+  ROLES: ['super', 'company', 'staff'],
+  DOC_TYPES: ['SO', 'CO', 'CS', 'PO', 'EX', 'ADJ'],
+  PROPS: { SPREADSHEET_ID: 'SPREADSHEET_ID', SESSION_PREFIX: 'SESS_' },
+  CACHE: {
+    MASTER: 'MASTER_V1',
+    MASTER_TTL: 21600,         // 6h, CacheService max
+    SETTINGS: 'SETTINGS_V1',
+    SETTINGS_TTL: 21600,
+    SESSION_PREFIX: 'SESSION_',
+    SESSION_TTL: 600,          // 10 min read-through; the real expiry lives in Script Properties
+    FAIL_PREFIX: 'LOGINFAIL_'  // failure counter for usernames that do not exist
+  },
+  SESSION_MS: 8 * 3600000,           // 8 h
+  SESSION_REMEMBER_MS: 30 * 86400000 // 30 days with "จำฉัน"
 };
-
-function getDb() {
-  return SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
-}
 
 // Run once from the editor to authorize and confirm the sheet link.
 function checkSetup() {
-  Logger.log('Connected to: ' + getDb().getName());
+  Logger.log('Connected to: ' + getSS_().getName());
 }

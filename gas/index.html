@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<base target="_top">
+<meta charset="utf-8">
+<title>ERP คุณฝน</title>
+<?!= include_('Css'); ?>
+</head>
+<body>
+
+<!-- Login (mockup "Login") -->
+<div class="lg" id="loginView" hidden>
+  <aside class="lg-brand">
+    <div class="lg-mark"><i>ฝ</i>ERP คุณฝน</div>
+    <div class="lg-hero">
+      <h1>ขาย สั่งซื้อ สต๊อก<br>และบัญชี ในที่เดียว</h1>
+      <p>ระบบงานของบริษัท (CO) และคุณฝน (FON) — ราคาตามขั้น ค่าคอม และรายงานกำไรแยกฝั่ง</p>
+      <ul class="lg-feat">
+        <li><span><svg class="rt-icon rt-icon--sm" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 7h18M3 12h18M3 17h12"></path></svg></span>บิลขาย ใบสั่งซื้อ และค่าใช้จ่าย</li>
+        <li><span><svg class="rt-icon rt-icon--sm" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 8l-9-5-9 5 9 5 9-5z"></path><path d="M3 8v8l9 5 9-5V8"></path></svg></span>สต๊อกแบบ FIFO ตามล็อต แยกเจ้าของ</li>
+        <li><span><svg class="rt-icon rt-icon--sm" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path></svg></span>Dashboard และรายงานแยกบริษัท / คุณฝน</li>
+      </ul>
+    </div>
+    <div class="lg-foot">พัฒนาโดย Ethermorph</div>
+  </aside>
+  <main class="lg-main">
+    <div>
+      <div class="lg-card">
+        <h2>เข้าสู่ระบบ</h2>
+        <p class="sub">ใช้ชื่อผู้ใช้และรหัสผ่านที่ได้รับจากผู้ดูแลระบบ</p>
+        <form class="lg-form" id="loginForm" autocomplete="on">
+          <div class="rt-field"><label class="rt-label" for="lgUser">ชื่อผู้ใช้</label><input class="rt-input" id="lgUser" autocomplete="username" required></div>
+          <div class="rt-field"><label class="rt-label" for="lgPass">รหัสผ่าน</label>
+            <div class="lg-pw"><input class="rt-input" id="lgPass" type="password" autocomplete="current-password" required><button type="button" id="lgShow" class="rt-btn rt-btn--ghost rt-btn--icon rt-btn--sm" aria-label="แสดงรหัสผ่าน"><svg class="rt-icon rt-icon--sm" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></svg></button></div>
+          </div>
+          <div class="lg-err" role="alert" id="lgErr" hidden><svg class="rt-icon rt-icon--sm" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path></svg><div id="lgErrText"></div></div>
+          <div class="lg-row"><label><input type="checkbox" id="lgRemember"> จำฉันไว้ในเครื่องนี้</label></div>
+          <button class="rt-btn rt-btn--primary lg-btn" type="submit" id="lgBtn">เข้าสู่ระบบ</button>
+        </form>
+        <p class="lg-help">ลืมรหัสผ่าน? ติดต่อ Super admin เพื่อรีเซ็ต — หลังเข้าใช้ครั้งแรก เปลี่ยนรหัสผ่านได้จากเมนูผู้ใช้ (มุมขวาบน)</p>
+      </div>
+      <div class="lg-ver">v1.0 · ERP คุณฝน</div>
+    </div>
+  </main>
+</div>
+
+<!-- App shell -->
+<div class="rt-shell" id="shellView" hidden>
+  <div class="rt-sidebar-scrim" onclick="toggleMenu(false)"></div>
+  <aside class="rt-sidebar">
+    <div class="rt-brand"><span class="rt-brand__logo">ฝ</span><div>ERP คุณฝน<small id="roleLabel"></small></div></div>
+    <nav class="rt-nav" aria-label="เมนูหลัก" id="nav"></nav>
+  </aside>
+  <main class="rt-main">
+    <header class="rt-topbar">
+      <button class="rt-btn rt-btn--ghost rt-btn--icon rt-toggle" type="button" aria-label="เมนู" onclick="toggleMenu()"><svg class="rt-icon" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"></path></svg></button>
+      <h2 class="rt-topbar__title" id="topTitle"></h2>
+      <div class="rt-topbar__user app-usermenu">
+        <button type="button" id="userBtn" aria-haspopup="menu"><span class="app-avatar" id="userAvatar"></span><span id="userName"></span></button>
+      </div>
+    </header>
+    <div class="rt-content" id="content"></div>
+  </main>
+</div>
+
+<div class="rt-menu" id="userMenu" role="menu" hidden>
+  <button class="rt-menu__item" type="button" role="menuitem" onclick="openChangePassword(false)">เปลี่ยนรหัสผ่าน</button>
+  <div class="rt-menu__sep"></div>
+  <button class="rt-menu__item rt-menu__item--danger" type="button" role="menuitem" onclick="doLogout()">ออกจากระบบ</button>
+</div>
+
+<div id="modalRoot"></div>
+<div class="rt-toasts" id="toasts" aria-live="polite"></div>
+<div class="rt-loading" id="loading"><div class="rt-loading__box"><span class="rt-spinner rt-spinner--lg"></span><span>กำลังโหลด…</span></div></div>
+
+<?!= include_('App'); ?>
+<?!= include_('PageDashboard'); ?>
+<?!= include_('PagePurchase'); ?>
+<?!= include_('PageSell'); ?>
+<?!= include_('PageCustomer'); ?>
+<?!= include_('PageExpense'); ?>
+<?!= include_('PageStock'); ?>
+<?!= include_('PagePriceList'); ?>
+<?!= include_('PageReport'); ?>
+<?!= include_('PageSetting'); ?>
+<script>boot();</script>
+</body>
+</html>

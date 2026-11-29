@@ -1,0 +1,145 @@
+// Sheet I/O. Every table is described in SCHEMA (Schema.js).
+// Columns in NUM_COLS_ are numbers ('' reads as null), BOOL_COLS_ are booleans,
+// everything else is stored as plain text ('@'), so dates stay 'yyyy-MM-dd' strings
+// and phone / tax / hash values never lose leading zeros.
+var NUM_COLS_ = ['BottlesPerBox','StdCost','KFon','R1','R3','R5','R10','R15','R20','OtherCost','T1','T3','T5','T10','T15','T20',
+  'Total','Qty','UnitCost','BottlesIn','BottlesLeft','CostPerBottle','Bottles','CountedBottles','Subtotal','Discount','CostTotal',
+  'UnitPrice','Amount','PerUnit','LineNo','FailCount','LockedUntil','LastSeq'];
+var BOOL_COLS_ = ['Active','CompanyAccess','MustChangePwd','VatIncluded','ClinicBorrow'];
+
+var _ss_ = null, _sheets_ = {}, _rowsCache_ = {};
+
+function getSS_() {
+  if (_ss_) return _ss_;
+  var id = PropertiesService.getScriptProperties().getProperty(CONFIG.PROPS.SPREADSHEET_ID) || CONFIG.SPREADSHEET_ID;
+  _ss_ = SpreadsheetApp.openById(id);
+  return _ss_;
+}
+
+function colFormat_(h) { return NUM_COLS_.indexOf(h) > -1 || BOOL_COLS_.indexOf(h) > -1 ? 'General' : '@'; }
+
+function ensureSheet_(ss, name) {
+  var headers = SCHEMA[name];
+  var sh = ss.getSheetByName(name) || ss.insertSheet(name);
+  var first = sh.getRange(1, 1, 1, headers.length).getValues()[0];
+  if (headers.some(function (h, i) { return first[i] !== h; })) {
+    sh.getRange(1, 1, 1, headers.length).setValues([headers]).setFontWeight('bold').setBackground('#e3f3f1');
+    sh.setFrozenRows(1);
+    var rows = Math.max(sh.getMaxRows(), 1000);
+    headers.forEach(function (h, i) { sh.getRange(2, i + 1, rows - 1, 1).setNumberFormat(colFormat_(h)); });
+  }
+  return sh;
+}
+
+function getSheet_(name) {
+  if (_sheets_[name]) return _sheets_[name];
+  if (!SCHEMA[name]) throw new Error('ไม่รู้จักตาราง: ' + name);
+  var ss = getSS_(), sh = ss.getSheetByName(name);
+  if (!sh || sh.getLastColumn() < SCHEMA[name].length) sh = ensureSheet_(ss, name);
+  _sheets_[name] = sh;
+  return sh;
+}
+
+function readCell_(h, v) {
+  if (NUM_COLS_.indexOf(h) > -1) return v === '' || v === null ? null : Number(v);
+  if (BOOL_COLS_.indexOf(h) > -1) return v === true || String(v).toUpperCase() === 'TRUE';
+  if (Object.prototype.toString.call(v) === '[object Date]') return Utilities.formatDate(v, CONFIG.TZ, 'yyyy-MM-dd');
+  return v === null || v === undefined ? '' : String(v);
+}
+
+function writeCell_(h, v) {
+  if (v === null || v === undefined) return '';
+  if (BOOL_COLS_.indexOf(h) > -1) return v === true || String(v).toUpperCase() === 'TRUE';
+  if (NUM_COLS_.indexOf(h) > -1) return v === '' ? '' : Number(v);
+  return String(v);
+}
+
+/** All data rows as objects keyed by header, plus `_row` (1-based sheet row). Cached per request; writes clear it. */
+function getRows_(name) {
+  if (!_rowsCache_[name]) {
+    var sh = getSheet_(name), headers = SCHEMA[name];
+    var last = sh.getLastRow(), rows = [];
+    if (last >= 2) {
+      var values = sh.getRange(2, 1, last - 1, headers.length).getValues();
+      for (var r = 0; r < values.length; r++) {
+        if (values[r][0] === '' || values[r][0] === null) continue;
+        var o = { _row: r + 2 };
+        for (var c = 0; c < headers.length; c++) o[headers[c]] = readCell_(headers[c], values[r][c]);
+        rows.push(o);
+      }
+    }
+    _rowsCache_[name] = rows;
+  }
+  return _rowsCache_[name].map(function (x) { return Object.assign({}, x); });
+}
+
+function rowArray_(name, obj) {
+  return SCHEMA[name].map(function (h) { return writeCell_(h, obj[h]); });
+}
+
+function appendRows_(name, objs) {
+  if (!objs || !objs.length) return;
+  var sh = getSheet_(name), headers = SCHEMA[name];
+  var range = sh.getRange(sh.getLastRow() + 1, 1, objs.length, headers.length);
+  range.setNumberFormats(objs.map(function () { return headers.map(colFormat_); }));
+  range.setValues(objs.map(function (o) { return rowArray_(name, o); }));
+  delete _rowsCache_[name];
+}
+
+/** Writes whole rows back by their `_row`. */
+function writeRows_(name, rows) {
+  if (!rows || !rows.length) return;
+  var sh = getSheet_(name), headers = SCHEMA[name];
+  rows.forEach(function (r) {
+    if (!r._row) throw new Error('writeRows_: missing _row');
+    sh.getRange(r._row, 1, 1, headers.length).setValues([rowArray_(name, r)]);
+  });
+  delete _rowsCache_[name];
+}
+
+/** Merges `patch` into every row whose idCol equals id. Returns the number of rows changed. */
+function updateWhere_(name, idCol, id, patch) {
+  var hits = getRows_(name).filter(function (r) { return String(r[idCol]) === String(id); });
+  hits.forEach(function (r) { Object.assign(r, patch); });
+  writeRows_(name, hits);
+  return hits.length;
+}
+
+/** Deletes rows matching pred (bottom-up so row numbers stay valid). */
+function deleteWhere_(name, pred) {
+  var sh = getSheet_(name);
+  var hits = getRows_(name).filter(pred).map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
+  hits.forEach(function (row) { sh.deleteRow(row); });
+  delete _rowsCache_[name];
+  return hits.length;
+}
+
+/** Next number for a counter key. Call inside withLock_. */
+function nextSeq_(key) {
+  var found = getRows_('Counters').filter(function (r) { return r.Key === key; })[0];
+  var next = found ? Number(found.LastSeq) + 1 : 1;
+  if (found) { found.LastSeq = next; writeRows_('Counters', [found]); }
+  else appendRows_('Counters', [{ Key: key, LastSeq: next }]);
+  return next;
+}
+
+/** Runs fn while holding the script lock; drops the per-request row cache first so reads are fresh. */
+function withLock_(fn) {
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(30000)) throw new Error('ระบบกำลังบันทึกรายการอื่น กรุณาลองใหม่อีกครั้ง');
+  try {
+    _rowsCache_ = {};
+    var out = fn();
+    SpreadsheetApp.flush();
+    return out;
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function todayBkk_() { return Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyy-MM-dd'); }
+function nowBkk_() { return Utilities.formatDate(new Date(), CONFIG.TZ, 'yyyy-MM-dd HH:mm:ss'); }
+/** 'YYYYMM' of the save time in Bangkok: document numbers follow when they are taken. */
+function ymNow_() { return DocNo.ymBangkok(new Date()); }
+function round2_(n) { return Math.round((Number(n) || 0) * 100) / 100; }
+function uuid_() { return Utilities.getUuid(); }

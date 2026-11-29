@@ -1,0 +1,267 @@
+<script>
+/* ===== Core client: api, routing, formatting, modal, toast ===== */
+var State = { token: localStorage.getItem('fonerp_token') || '', user: null, master: null, page: '' };
+var Pages = {};
+
+var ICONS = {
+  dashboard: '<rect x="3" y="3" width="7" height="9" rx="1"></rect><rect x="14" y="3" width="7" height="5" rx="1"></rect><rect x="14" y="12" width="7" height="9" rx="1"></rect><rect x="3" y="16" width="7" height="5" rx="1"></rect>',
+  purchase: '<circle cx="9" cy="20" r="1.5"></circle><circle cx="18" cy="20" r="1.5"></circle><path d="M3 4h2l2.4 11.2a1 1 0 0 0 1 .8h9.2a1 1 0 0 0 1-.8L20 8H6"></path>',
+  sell: '<path d="M6 3h12v18l-3-2-3 2-3-2-3 2z"></path><path d="M9 8h6M9 12h6"></path>',
+  customer: '<circle cx="9" cy="8" r="3.5"></circle><path d="M3 20c0-3.3 2.7-6 6-6s6 2.7 6 6"></path><path d="M16 4.5a3.5 3.5 0 0 1 0 7M21 20c0-2.6-1.6-4.8-4-5.6"></path>',
+  expense: '<path d="M3 7a2 2 0 0 1 2-2h13v4"></path><rect x="3" y="7" width="18" height="13" rx="2"></rect><path d="M16 13.5h2"></path>',
+  stock: '<rect x="3" y="4" width="18" height="5" rx="1"></rect><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"></path>',
+  price: '<path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"></path><circle cx="7.5" cy="7.5" r="1.5"></circle>',
+  report: '<path d="M4 20V10M10 20V4M16 20v-7M22 20H2"></path>',
+  setting: '<circle cx="12" cy="12" r="3"></circle><path d="M12 2v3M12 19v3M4.2 4.2l2.1 2.1M17.7 17.7l2.1 2.1M2 12h3M19 12h3M4.2 19.8l2.1-2.1M17.7 6.3l2.1-2.1"></path>',
+  plus: '<path d="M12 5v14M5 12h14"></path>',
+  close: '<path d="M6 6l12 12M18 6L6 18"></path>',
+  search: '<circle cx="11" cy="11" r="7"></circle><path d="M20 20l-3.5-3.5"></path>',
+  check: '<path d="M5 12l5 5L20 7"></path>',
+  edit: '<path d="M4 20h4l10-10-4-4L4 16z"></path>',
+  trash: '<path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13"></path>',
+  download: '<path d="M12 4v11M7 10l5 5 5-5M4 20h16"></path>',
+  print: '<path d="M6 9V3h12v6"></path><rect x="3" y="9" width="18" height="8" rx="2"></rect><path d="M6 14h12v7H6z"></path>',
+  alert: '<circle cx="12" cy="12" r="9"></circle><path d="M12 8v5M12 16.5v.01"></path>',
+  info: '<circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 7.5v.01"></path>',
+  truck: '<path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"></path><circle cx="7" cy="18" r="1.6"></circle><circle cx="17" cy="18" r="1.6"></circle>',
+  copy: '<rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path>'
+};
+function icon(name, cls) {
+  return '<svg class="rt-icon' + (cls ? ' ' + cls : '') + '" viewBox="0 0 24 24" fill="none" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">' + (ICONS[name] || '') + '</svg>';
+}
+
+var MENU = [
+  { page: 'Dashboard', label: 'Dashboard', icon: 'dashboard', show: function (s) { return s.role !== 'staff'; } },
+  { page: 'Purchase', label: 'Purchase', icon: 'purchase', show: function (s) { return s.role !== 'staff'; } },
+  { page: 'Sell', label: 'Sell', icon: 'sell', show: function () { return true; } },
+  { page: 'Customer', label: 'ลูกค้า', icon: 'customer', show: function () { return true; } },
+  { page: 'Expense', label: 'Expense', icon: 'expense', show: function () { return true; } },
+  { page: 'Stock', label: 'Stock', icon: 'stock', show: function () { return true; } },
+  { page: 'PriceList', label: 'PriceList', icon: 'price', show: function () { return true; } },
+  { page: 'Report', label: 'Report', icon: 'report', show: function () { return true; } },
+  { group: 'ระบบ' },
+  { page: 'Setting', label: 'Setting', icon: 'setting', show: function (s) { return s.role === 'super'; } }
+];
+var ROLE_LABEL = { super: 'Super admin', company: 'Company admin', staff: 'Staff' };
+var ENTITY_LABEL = { CO: 'บริษัท', FON: 'คุณฝน' };
+var UNIT_LABEL = { box: 'กล่อง', bottle: 'ขวด' };
+var PAY_LABEL = { TRANSFER: 'โอน', CASH: 'เงินสด', CREDIT: 'เครดิต', OTHER: 'อื่นๆ' };
+var TIERS = [1, 3, 5, 10, 15, 20];
+
+/* ---- permissions (mirror of Perm.js; the server enforces) ---- */
+function canSee(entity) { var s = State.user; if (!s) return false; if (s.role === 'super') return true; if (s.role === 'company') return entity === 'CO'; return entity === 'FON' || (entity === 'CO' && s.companyAccess); }
+function seesCost(entity) { var s = State.user; if (!s) return false; if (s.role === 'super') return true; return s.role === 'company' && entity === 'CO'; }
+function visibleEntities() { return ['CO', 'FON'].filter(canSee); }
+
+/* ---- server calls ---- */
+function api(fn) {
+  var args = Array.prototype.slice.call(arguments, 1);
+  return new Promise(function (resolve, reject) {
+    var runner = google.script.run.withSuccessHandler(resolve).withFailureHandler(function (err) {
+      var msg = (err && err.message) || String(err);
+      if (msg.indexOf('AUTH:') > -1) { showLogin(msg.replace(/^.*AUTH:\s*/, '')); }
+      reject(new Error(msg.replace(/^Error:\s*/, '')));
+    });
+    runner[fn].apply(runner, fn === 'login' ? args : [State.token].concat(args));
+  });
+}
+/** api() with the loading overlay and an error toast. */
+function call(fn) {
+  var args = arguments;
+  loading(true);
+  return api.apply(null, args).then(function (r) { loading(false); return r; }, function (e) { loading(false); toast('error', 'ทำรายการไม่สำเร็จ', cleanErr(e)); throw e; });
+}
+function cleanErr(e) { return String((e && e.message) || e).replace(/^(PERM|AUTH):\s*/, ''); }
+
+/* ---- formatting ---- */
+function esc(v) { return String(v === null || v === undefined ? '' : v).replace(/[&<>"']/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]; }); }
+function num(n, d) { d = d === undefined ? 2 : d; return Number(n || 0).toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d }); }
+function money(n) { return (Number(n) < 0 ? '-฿' : '฿') + num(Math.abs(Number(n) || 0)); }
+function fmtDate(s) { if (!s) return '–'; var m = String(s).match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? m[3] + '/' + m[2] + '/' + m[1] : esc(s); }
+function today() { var d = new Date(Date.now() + 7 * 3600000); return d.toISOString().slice(0, 10); }
+function thisYm() { return today().slice(0, 7).replace('-', ''); }
+function ymLabel(ym) { var th = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']; return th[Number(ym.slice(4, 6)) - 1] + ' ' + ym.slice(0, 4); }
+function ymOptions(n, sel) { var out = [], d = new Date(Date.now() + 7 * 3600000); d.setUTCDate(1); for (var i = 0; i < (n || 12); i++) { var ym = d.toISOString().slice(0, 7).replace('-', ''); out.push('<option value="' + ym + '"' + (ym === sel ? ' selected' : '') + '>' + ymLabel(ym) + '</option>'); d.setUTCMonth(d.getUTCMonth() - 1); } return out.join(''); }
+function unitDisplay(bottles, perBox) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); var bx = Math.floor(b / perBox), bt = b % perBox, p = []; if (bx) p.push(bx + ' กล่อง'); if (bt || !bx) p.push(bt + ' ขวด'); return s + p.join(' '); }
+function opts(list, valKey, labelKey, sel, blank) {
+  var h = blank !== undefined ? '<option value="">' + esc(blank) + '</option>' : '';
+  return h + (list || []).map(function (x) { var v = typeof x === 'object' ? x[valKey] : x, l = typeof x === 'object' ? (typeof labelKey === 'function' ? labelKey(x) : x[labelKey]) : x; return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('');
+}
+function $(sel, root) { return (root || document).querySelector(sel); }
+function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
+function badge(text, kind) { return '<span class="rt-badge' + (kind ? ' rt-badge--' + kind : '') + '">' + esc(text) + '</span>'; }
+function byId(list, key) { var m = {}; (list || []).forEach(function (x) { m[x[key]] = x; }); return m; }
+
+/* ---- feedback ---- */
+function loading(on) { $('#loading').classList.toggle('is-open', !!on); }
+function toast(type, title, text) {
+  var ic = { success: 'check', error: 'alert', warning: 'alert', info: 'info' }[type] || 'info';
+  var el = document.createElement('div');
+  el.className = 'rt-toast rt-toast--' + type;
+  el.innerHTML = '<span class="rt-toast__icon">' + icon(ic) + '</span><div><div class="rt-toast__title">' + esc(title) + '</div>' + (text ? '<div class="rt-toast__text">' + esc(text) + '</div>' : '') + '</div><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" aria-label="ปิด">' + icon('close', 'rt-icon--sm') + '</button>';
+  var kill = function () { el.classList.add('is-leaving'); setTimeout(function () { el.remove(); }, 200); };
+  el.querySelector('button').onclick = kill;
+  $('#toasts').appendChild(el);
+  setTimeout(kill, type === 'error' ? 7000 : 3500);
+}
+
+/* ---- modal ---- */
+/** opts: {title, sub, body, foot, width, closable(default true), onClose}. Returns the backdrop element; `.close()` closes it. */
+function modal(o) {
+  var bd = document.createElement('div');
+  bd.className = 'rt-backdrop is-open';
+  bd.setAttribute('role', 'presentation');
+  var closable = o.closable !== false;
+  bd.innerHTML = '<div class="rt-modal" role="dialog" aria-modal="true" style="max-width:' + (o.width || 640) + 'px">' +
+    '<div class="rt-modal__head"><div style="flex:1;min-width:0"><h2 class="rt-modal__title">' + esc(o.title) + '</h2>' + (o.sub ? '<div style="font-size:12px;color:var(--ink-muted)">' + o.sub + '</div>' : '') + '</div>' +
+    (closable ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-close aria-label="ปิด">' + icon('close') + '</button>' : '') + '</div>' +
+    '<div class="rt-modal__body">' + (o.body || '') + '</div>' + (o.foot ? '<div class="rt-modal__foot">' + o.foot + '</div>' : '') + '</div>';
+  bd.close = function () { bd.remove(); if (o.onClose) o.onClose(); };
+  if (closable) {
+    $$('[data-close]', bd).forEach(function (b) { b.onclick = bd.close; });
+    bd.addEventListener('mousedown', function (e) { if (e.target === bd) bd.close(); });
+  }
+  $('#modalRoot').appendChild(bd);
+  return bd;
+}
+function confirmBox(title, text, okLabel, danger) {
+  return new Promise(function (resolve) {
+    var bd = document.createElement('div');
+    bd.className = 'rt-backdrop is-open';
+    bd.style.alignItems = 'center';
+    bd.innerHTML = '<div class="rt-dialog"><div class="rt-dialog__icon rt-dialog__icon--' + (danger ? 'danger' : 'info') + '">' + icon(danger ? 'alert' : 'info') + '</div><h3 class="rt-dialog__title" style="text-align:center">' + esc(title) + '</h3><p class="rt-dialog__text" style="text-align:center">' + text + '</p><div class="rt-dialog__actions"><button class="rt-btn rt-btn--secondary" type="button" data-no>ยกเลิก</button><button class="rt-btn ' + (danger ? 'rt-btn--danger' : 'rt-btn--primary') + '" type="button" data-yes>' + esc(okLabel || 'ยืนยัน') + '</button></div></div>';
+    bd.querySelector('[data-no]').onclick = function () { bd.remove(); resolve(false); };
+    bd.querySelector('[data-yes]').onclick = function () { bd.remove(); resolve(true); };
+    $('#modalRoot').appendChild(bd);
+  });
+}
+function promptBox(title, label, value) {
+  return new Promise(function (resolve) {
+    var m = modal({ title: title, width: 440, body: '<div class="rt-field"><label class="rt-label">' + esc(label) + '</label><input class="rt-input" id="pbVal" value="' + esc(value || '') + '"></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" data-close type="button">ยกเลิก</button><button class="rt-btn rt-btn--primary" id="pbOk" type="button">ตกลง</button>', onClose: function () { resolve(null); } });
+    $('#pbVal', m).focus();
+    $('#pbOk', m).onclick = function () { var v = $('#pbVal', m).value.trim(); m.remove(); resolve(v); };
+  });
+}
+
+/* ---- master data ---- */
+function getMaster(force) {
+  if (State.master && !force) return Promise.resolve(State.master);
+  return api('getMaster').then(function (m) { State.master = m; return m; });
+}
+
+/* ---- CSV download ---- */
+function downloadText(filename, text, mime) {
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(new Blob([text], { type: mime || 'text/csv;charset=utf-8' }));
+  a.download = filename;
+  document.body.appendChild(a); a.click(); setTimeout(function () { URL.revokeObjectURL(a.href); a.remove(); }, 500);
+}
+
+/* ===== Login, shell, routing ===== */
+function showLogin(msg) {
+  State.token = ''; State.user = null; State.master = null;
+  localStorage.removeItem('fonerp_token');
+  $('#shellView').hidden = true; $('#loginView').hidden = false;
+  $('#modalRoot').innerHTML = '';
+  setLoginError(msg || '');
+}
+function setLoginError(msg) { $('#lgErr').hidden = !msg; $('#lgErrText').textContent = msg || ''; }
+
+function enterApp(user, mustChange) {
+  State.user = user;
+  $('#loginView').hidden = true; $('#shellView').hidden = false;
+  $('#roleLabel').textContent = ROLE_LABEL[user.role] || user.role;
+  $('#userName').textContent = user.name;
+  $('#userAvatar').textContent = String(user.name || '?').replace(/^คุณ/, '').slice(0, 2);
+  renderNav();
+  var start = (location.hash || '').slice(1);
+  var allowed = MENU.filter(function (m) { return m.page && m.show(user); }).map(function (m) { return m.page; });
+  go(allowed.indexOf(start) > -1 ? start : (user.role === 'staff' ? 'Sell' : 'Dashboard'));
+  if (mustChange) openChangePassword(true);
+}
+
+function renderNav() {
+  var html = '';
+  MENU.forEach(function (m, i) {
+    if (m.group) { var rest = MENU.slice(i + 1).filter(function (x) { return x.page && x.show(State.user); }); if (rest.length) html += '<div class="rt-nav__label">' + esc(m.group) + '</div>'; return; }
+    if (!m.show(State.user)) return;
+    html += '<a class="rt-nav__item" href="#' + m.page + '" data-page="' + m.page + '">' + icon(m.icon) + '<span>' + esc(m.label) + '</span><span class="rt-badge rt-badge--warning rt-badge--plain" data-badge="' + m.page + '" hidden></span></a>';
+  });
+  $('#nav').innerHTML = html;
+  $$('#nav [data-page]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); go(a.getAttribute('data-page')); toggleMenu(false); }; });
+}
+function setNavBadge(page, n) { var b = $('[data-badge="' + page + '"]'); if (b) { b.hidden = !n; b.textContent = n || ''; } }
+function toggleMenu(on) { var s = $('#shellView'); s.classList.toggle('is-menu-open', on === undefined ? !s.classList.contains('is-menu-open') : on); }
+
+function go(page) {
+  var m = MENU.filter(function (x) { return x.page === page; })[0];
+  if (!m || !m.show(State.user)) page = State.user.role === 'staff' ? 'Sell' : 'Dashboard', m = MENU.filter(function (x) { return x.page === page; })[0];
+  State.page = page;
+  history.replaceState(null, '', '#' + page);
+  $$('#nav [data-page]').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-page') === page); });
+  $('#topTitle').textContent = m.label;
+  var el = $('#content');
+  $('#modalRoot').innerHTML = '';
+  var p = Pages[page];
+  if (!p) { el.innerHTML = '<div class="rt-card"><div class="app-empty">หน้านี้กำลังพัฒนา</div></div>'; return; }
+  el.innerHTML = '';
+  try { p.render(el); } catch (e) { el.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(e.message) + '</div>'; }
+}
+
+function openChangePassword(forced) {
+  $('#userMenu').hidden = true;
+  var m = modal({ title: 'เปลี่ยนรหัสผ่าน', width: 460, closable: !forced,
+    sub: forced ? 'กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน' : '',
+    body: '<form id="cpForm" class="rt-stack" style="display:grid;gap:14px">' +
+      '<div class="rt-field"><label class="rt-label" for="cpOld">รหัสผ่านเดิม</label><input class="rt-input" type="password" id="cpOld" autocomplete="current-password" required></div>' +
+      '<div class="rt-field"><label class="rt-label" for="cpNew">รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</label><input class="rt-input" type="password" id="cpNew" autocomplete="new-password" minlength="8" required></div>' +
+      '<div class="rt-field"><label class="rt-label" for="cpNew2">ยืนยันรหัสผ่านใหม่</label><input class="rt-input" type="password" id="cpNew2" autocomplete="new-password" required></div>' +
+      '<div class="lg-err" id="cpErr" hidden></div></form>',
+    foot: (forced ? '<button class="rt-btn rt-btn--ghost" type="button" onclick="doLogout()">ออกจากระบบ</button>' : '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button>') +
+      '<button class="rt-btn rt-btn--primary" type="button" id="cpSave">บันทึก</button>' });
+  if (!forced) $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+  var err = function (t) { $('#cpErr', m).hidden = !t; $('#cpErr', m).textContent = t; };
+  $('#cpSave', m).onclick = function () {
+    var o = $('#cpOld', m).value, n = $('#cpNew', m).value, n2 = $('#cpNew2', m).value;
+    if (n.length < 8) return err('รหัสผ่านใหม่ต้องมีอย่างน้อย 8 ตัวอักษร');
+    if (n !== n2) return err('ยืนยันรหัสผ่านใหม่ไม่ตรงกัน');
+    loading(true);
+    api('changePassword', o, n).then(function () { loading(false); m.remove(); toast('success', 'เปลี่ยนรหัสผ่านแล้ว'); }, function (e) { loading(false); err(cleanErr(e)); });
+  };
+}
+
+function doLogout() {
+  $('#userMenu').hidden = true;
+  var t = State.token;
+  showLogin('');
+  if (t) google.script.run.logout(t);
+}
+
+function boot() {
+  $('#lgShow').onclick = function () { var p = $('#lgPass'); p.type = p.type === 'password' ? 'text' : 'password'; };
+  $('#loginForm').onsubmit = function (e) {
+    e.preventDefault();
+    setLoginError('');
+    $('#lgBtn').disabled = true;
+    api('login', $('#lgUser').value, $('#lgPass').value, $('#lgRemember').checked).then(function (r) {
+      $('#lgBtn').disabled = false;
+      if (!r.ok) return setLoginError(r.message);
+      State.token = r.token;
+      localStorage.setItem('fonerp_token', r.token);
+      $('#lgPass').value = '';
+      enterApp(r.user, r.mustChangePassword);
+    }, function (e2) { $('#lgBtn').disabled = false; setLoginError(cleanErr(e2)); });
+  };
+  $('#userBtn').onclick = function (e) {
+    e.stopPropagation();
+    var menu = $('#userMenu'), r = $('#userBtn').getBoundingClientRect();
+    menu.hidden = !menu.hidden;
+    menu.style.top = (r.bottom + 6) + 'px'; menu.style.right = (window.innerWidth - r.right) + 'px';
+  };
+  document.addEventListener('click', function () { $('#userMenu').hidden = true; });
+  if (!State.token) return showLogin('');
+  loading(true);
+  api('getCurrentUser').then(function (r) { loading(false); enterApp(r.user, r.mustChangePassword); }, function () { loading(false); showLogin(''); });
+}
+</script>

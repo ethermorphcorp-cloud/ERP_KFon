@@ -1,0 +1,32 @@
+// Pure: one entry per sheet, header order = column order. Columns are only ever appended.
+var SCHEMA = {
+  Users: ['UserID','Name','Username','PasswordHash','PasswordSalt','Role','CompanyAccess','MustChangePwd','FailCount','LockedUntil','Active'],
+  Settings: ['Key','Value'],
+  Counters: ['Key','LastSeq'],
+  Categories: ['ID','Name','Active'],
+  Brands: ['ID','Name','Active'],
+  ProductGroups: ['ID','Name','Active'],
+  ExpenseCategories: ['ID','Name','Active'],
+  Products: ['SKU','Name','CategoryID','BrandID','GroupID','BottlesPerBox','StockOwner','Active'],
+  Vendors: ['VendorID','Name','Phone','Active'],
+  Customers: ['CustomerID','Type','Name','DocName','Address','TaxID','Phone','SaleGroupID','AgentID','Active'],
+  Clinics: ['ClinicID','Name','Active'],
+  SaleGroups: ['GroupID','Name'],
+  SaleAgents: ['AgentID','Name','GroupID','Active'],
+  CoPrices: ['SKU','Unit','StdCost','KFon','R1','R3','R5','R10','R15','R20'],
+  FonCosts: ['SKU','Unit','OtherCost'],
+  FonPrices: ['Scope','SKU','Unit','T1','T3','T5','T10','T15','T20'],
+  CommissionRates: ['GroupID','Unit','T1','T3','T5','T10','T15','T20'],
+  PO: ['DocNo','Entity','VendorID','VendorBillNo','Date','ReceivedDate','VatIncluded','Total','Status','Note','CreatedBy'],
+  POLines: ['DocNo','LineNo','SKU','Unit','Qty','UnitCost','Expiry','LotID'],
+  Lots: ['LotID','Entity','SKU','ReceivedDate','SourceDoc','BottlesIn','BottlesLeft','CostPerBottle','Expiry'],
+  StockMoves: ['MoveID','Date','Entity','SKU','LotID','Bottles','Type','RefDoc'],
+  Adjustments: ['DocNo','Date','Entity','SKU','ReasonType','CountedBottles','Bottles','Note','By'],
+  Sales: ['DocNo','Type','Entity','Date','CustomerID','AgentID','GroupID','CreatedBy','Subtotal','Discount','Total','CostTotal','PayMethod','PayNote','Status','LinkedDoc','Note'],
+  SaleLines: ['DocNo','LineNo','Kind','SKU','Unit','Description','Qty','UnitPrice','Amount','UnitCost','CostTotal','Source','DeliveryDate','DeliveredAt','Note','ClinicBorrow','ClinicID','ReturnedAt','AllocJSON'],
+  Commissions: ['Date','DocNo','UserID','GroupID','Unit','Qty','PerUnit','Amount'],
+  Payments: ['PayID','DocNo','Date','Amount','Method','Note','By'],
+  Expenses: ['DocNo','Date','Entity','PayMethod','RefDoc','Total','By'],
+  ExpenseLines: ['DocNo','LineNo','CategoryID','Description','Amount','Note']
+};
+if (typeof module !== 'undefined') module.exports = SCHEMA;
