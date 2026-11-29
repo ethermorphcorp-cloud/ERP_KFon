@@ -32,7 +32,7 @@ function getDocHtml(token, docNo) {
   } else {
     var sale = getSale(token, docNo), h = sale.header, c = h.Customer || {};
     d.type = h.Type; d.header = h;
-    d.party = h.Type === 'CS' ? { label: 'ลูกค้า', name: 'คุณฝน', address: '', taxId: '', phone: '' }
+    d.party = h.Type === 'CS' ? { label: 'ลูกค้า', name: stockName_('FON'), address: '', taxId: '', phone: '' }
       : { label: 'ลูกค้า', name: c.DocName || c.Name || '–', address: c.Address || '', taxId: c.TaxID || '', phone: c.Phone || '' };
     d.lines = sale.lines.map(function (l) { return { name: l.Name, sku: l.Kind === 'product' ? l.SKU : '', unit: l.Unit ? (l.Unit === 'box' ? 'กล่อง' : 'ขวด') : '', qty: l.Qty, price: l.UnitPrice, amount: l.Amount, note: l.Note || '' }; });
     d.totals = Order.totals(d.lines.map(function (l) { return { Amount: l.amount }; }), h.Type === 'CS' ? 0 : h.Discount);

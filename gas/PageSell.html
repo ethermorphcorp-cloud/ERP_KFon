@@ -22,7 +22,7 @@ Pages.Sell = {
     var self = this, ents = visibleEntities();
     this.f = { Type: '', ym: thisYm() };
     el.innerHTML = '<div class="rt-page-head"><h1>รายการขาย</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
-      (ents.length > 1 ? '<div class="app-seg" id="slType"><button type="button" data-t="" class="is-active">ทั้งหมด</button><button type="button" data-t="SO">ร้าน (คุณฝน)</button><button type="button" data-t="CO">บริษัท</button></div>' : '') +
+      (ents.length > 1 ? '<div class="app-seg" id="slType"><button type="button" data-t="" class="is-active">ทั้งหมด</button><button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button><button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button></div>' : '') +
       '<button class="rt-btn rt-btn--primary" type="button" id="slNew">' + icon('plus') + 'สร้างรายการขาย</button></div></div>' +
       '<div class="app-tabs" role="tablist" id="slTabs"><button class="app-tab is-active" type="button" data-tab="bills">บิลขาย</button><button class="app-tab" type="button" data-tab="pending">รอส่ง <span class="rt-badge" id="slPendN">–</span></button></div>' +
       '<div id="slBody"></div>';
@@ -59,7 +59,7 @@ Pages.Sell = {
       list.map(function (r) {
         var cancelled = r.Status === 'CANCELLED', s = SALE_STATUS[r.Status] || [r.Status, ''];
         var del = cancelled ? badge('ยกเลิก', 'danger') : r.Pending ? badge('รอส่ง' + (r.Pending < r.Lines ? ' ' + r.Pending + ' รายการ' : ''), 'warning') : badge('ส่งครบ', 'success');
-        return '<tr class="is-click" data-d="' + esc(r.DocNo) + '"' + (cancelled ? ' style="opacity:.6"' : '') + '><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + fmtDate(r.Date) + '</td><td>' + (r.Type === 'SO' ? 'ร้าน (คุณฝน)' : 'บริษัท') + '</td>' +
+        return '<tr class="is-click" data-d="' + esc(r.DocNo) + '"' + (cancelled ? ' style="opacity:.6"' : '') + '><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + fmtDate(r.Date) + '</td><td>' + esc(r.Type === 'SO' ? ENTITY_LABEL.FON : ENTITY_LABEL.CO) + '</td>' +
           '<td class="cell-main">' + esc(r.CustomerName || '–') + (r.AgentName ? '<div class="cell-sub">' + esc(r.AgentName) + '</div>' : '') + '</td><td class="num">' + num(r.Total) + '</td><td>' + (cancelled ? '–' : payBadge(r.PayStatus)) + '</td><td>' + del + '</td></tr>';
       }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีบิลขายในเดือนนี้</div>';
     var live = list.filter(function (r) { return r.Status !== 'CANCELLED'; });
@@ -73,10 +73,10 @@ Pages.Sell = {
   /* read-only bill view; Task 10 adds deliver / pay / cancel actions through billActions */
   showBill: function (d, el) {
     var self = this, h = d.header, cost = seesCost(h.Entity);
-    var md = modal({ title: h.Type === 'CS' ? 'เอกสารขายบริษัท → คุณฝน' : 'บิลขาย', width: 1100,
+    var md = modal({ title: h.Type === 'CS' ? 'เอกสารขาย' + ENTITY_LABEL.CO + ' → ' + ENTITY_LABEL.FON : 'บิลขาย', width: 1100,
       sub: '<span class="rt-badge rt-badge--doc">' + esc(h.DocNo) + '</span> ' + badge((SALE_STATUS[h.Status] || [h.Status])[0], (SALE_STATUS[h.Status] || [, ''])[1]) + ' ' + (h.Status !== 'CANCELLED' ? payBadge(h.PayStatus) : ''),
       body: '<div class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px">' +
-          '<div><div class="rt-label">ลูกค้า</div><div>' + esc(h.CustomerName || (h.Type === 'CS' ? 'คุณฝน' : '–')) + '</div></div>' +
+          '<div><div class="rt-label">ลูกค้า</div><div>' + esc(h.CustomerName || (h.Type === 'CS' ? ENTITY_LABEL.FON : '–')) + '</div></div>' +
           (h.AgentName ? '<div><div class="rt-label">Sale</div><div>' + esc(h.AgentName) + '</div></div>' : '') +
           '<div><div class="rt-label">วันที่</div><div>' + fmtDate(h.Date) + '</div></div><div><div class="rt-label">วิธีชำระ</div><div>' + esc(PAY_LABEL[h.PayMethod] || '') + (h.PayNote ? ' · ' + esc(h.PayNote) : '') + '</div></div>' +
           '<div><div class="rt-label">ผู้ขาย (แอดมิน)</div><div>' + esc(h.CreatedBy) + '</div></div>' +
@@ -93,7 +93,7 @@ Pages.Sell = {
       return l.DeliveredAt ? badge('ส่งแล้ว', 'success') : badge('รอส่ง ' + fmtDate(l.DeliveryDate), 'warning');
     };
     $('#sbLines', md).innerHTML = d.lines.map(function (l) {
-      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + (l.Source === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + '</div></td>' +
+      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + '</div></td>' +
         '<td>' + (l.Unit ? UNIT_LABEL[l.Unit] : '–') + '</td><td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
         '<td>' + lineDel(l) + '</td><td>' + esc(l.Note || '') + '</td><td class="actions" data-la="' + l.LineNo + '"></td></tr>';
     }).join('');
@@ -118,7 +118,7 @@ Pages.Sell = {
       body: '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3></div><div class="rt-card__body">' +
           '<div class="rt-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
-            '<div class="rt-field"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">ร้าน (คุณฝน)</button>' : '') + (canCo ? '<button type="button" data-t="CO">บริษัท</button>' : '') + '</div></div>' +
+            '<div class="rt-field"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button>' : '') + (canCo ? '<button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button>' : '') + '</div></div>' +
             '<div class="rt-field span-2"><label class="rt-label" for="sCust">ลูกค้า<span class="req">*</span></label><div style="display:flex;gap:10px;align-items:center"><div style="flex:1" id="sCustBox"></div><label style="display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap">' + switchHtml('sNew', false, false, 'ลูกค้าใหม่') + 'ลูกค้าใหม่</label></div></div>' +
             '<div class="rt-field" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent">' + opts(agents, 'AgentID', 'Name', '', 'เลือก Sale') + '</select><span class="rt-help" id="sAgentHelp"></span></div>' +
             '<div class="rt-field"><label class="rt-label" for="sDate">วันที่ออกเอกสาร<span class="req">*</span></label><input class="rt-input" type="date" id="sDate" value="' + today() + '"><span class="rt-help">วันที่จัดส่งของทุกรายการตั้งต้นจากวันนี้</span></div>' +
@@ -207,7 +207,7 @@ Pages.Sell = {
         var p = products[l.SKU], cell;
         if (l.kind === 'other') cell = '<input class="rt-input" data-k="Description" value="' + esc(l.Description || '') + '" placeholder="ชื่อรายการ"><div class="sell-line-sub">' + badge('ไม่มีใน PriceList · กรอกเอง', '') + ' ไม่ตัดสต๊อก</div>';
         else cell = '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" data-k="pick" placeholder="พิมพ์ SKU หรือชื่อยา" value="' + esc(p ? p.Name : '') + '"></div>' +
-          (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' ' + badge('Stock owner: ' + (p.StockOwner === 'CO' ? 'บริษัท' : 'คุณฝน'), p.StockOwner === 'CO' ? 'info' : '') + '</div>' : '');
+          (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' ' + badge('Stock owner: ' + ENTITY_LABEL[p.StockOwner], p.StockOwner === 'CO' ? 'info' : '') + '</div>' : '');
         var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '><option value="box"' + (l.Unit === 'box' ? ' selected' : '') + '>กล่อง</option><option value="bottle"' + (l.Unit === 'bottle' ? ' selected' : '') + '>ขวด</option></select>';
         var price = l.kind === 'other' ? '<div style="display:flex;flex-direction:column;gap:4px"><input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '"><input class="rt-input rt-num" data-k="UnitCost" placeholder="ทุน *" value="' + esc(l.UnitCost === undefined ? '' : l.UnitCost) + '"></div>'
           : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–') + '</span>';
@@ -265,10 +265,10 @@ Pages.Sell = {
       }
       var custName = st.newCust ? ($('#sCust', md) ? $('#sCust', md).value.trim() : '') : '';
       $('#sSumL', md).innerHTML =
-        (st.type === 'SO' && co.length ? '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">เมื่อบันทึก ระบบจะออกเอกสาร <b>CS-…</b> (บริษัท → คุณฝน) ให้อัตโนมัติ สำหรับรายการที่ Stock owner เป็นบริษัท</div></div>' : '') +
+        (st.type === 'SO' && co.length ? '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">เมื่อบันทึก ระบบจะออกเอกสาร <b>CS-…</b> (' + esc(ENTITY_LABEL.CO) + ' → ' + esc(ENTITY_LABEL.FON) + ') ให้อัตโนมัติ สำหรับรายการที่ Stock owner เป็น' + esc(ENTITY_LABEL.CO) + '</div></div>' : '') +
         (custName ? '<div class="rt-banner rt-banner--info" style="margin-top:8px"><div class="rt-banner__body">จะเพิ่ม <b>' + esc(custName) + '</b> เข้าหน้าลูกค้า</div></div>' : '') +
-        '<div class="sell-notes">' + (co.length ? '<div class="n"><span>ตัดสต๊อกบริษัท (FIFO)</span><span>' + co.length + ' รายการ · ' + qtyTxt(co) + '</span></div>' : '') +
-        (fon.length ? '<div class="n"><span>ตัดสต๊อกคุณฝน (FIFO)</span><span>' + fon.length + ' รายการ · ' + qtyTxt(fon) + '</span></div>' : '') +
+        '<div class="sell-notes">' + (co.length ? '<div class="n"><span>ตัดสต๊อก' + esc(ENTITY_LABEL.CO) + ' (FIFO)</span><span>' + co.length + ' รายการ · ' + qtyTxt(co) + '</span></div>' : '') +
+        (fon.length ? '<div class="n"><span>ตัดสต๊อก' + esc(ENTITY_LABEL.FON) + ' (FIFO)</span><span>' + fon.length + ' รายการ · ' + qtyTxt(fon) + '</span></div>' : '') +
         (bor.length ? '<div class="n"><span>ยืมคลินิก</span><span>' + bor.length + ' รายการ</span></div>' : '') +
         '<div style="font-size:12px;color:var(--ink-muted)">สต๊อกถูกจองตั้งแต่บันทึก · ราคาที่แสดงเป็นตัวอย่าง ระบบคำนวณราคาจริงอีกครั้งตอนบันทึก</div></div>';
       var keepDisc = $('#sDisc', md) ? $('#sDisc', md).value : '';
@@ -340,7 +340,7 @@ Object.assign(Pages.Sell, {
       $('#pdTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>กำหนดส่ง</th><th>เลขที่</th><th>ลูกค้า</th><th>รายการ</th><th class="num">จำนวน</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody>' +
         rows.map(function (r) {
           return '<tr' + (r.Overdue ? ' class="app-row-over"' : '') + '><td>' + fmtDate(r.DeliveryDate) + (r.Overdue ? ' ' + badge('เลยกำหนด', 'danger') : '') + '</td><td class="rt-mono"><a href="#" data-open="' + esc(r.DocNo) + '">' + esc(r.DocNo) + '</a></td><td>' + esc(r.Customer || '–') + '</td>' +
-            '<td class="cell-main">' + esc(r.Name) + (r.SKU ? '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · ' + (r.Source === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + '</div>' : '') + '</td><td class="num">' + esc(r.Display) + '</td><td>' + esc(r.Note || '') + '</td>' +
+            '<td class="cell-main">' + esc(r.Name) + (r.SKU ? '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[r.Source]) + '</div>' : '') + '</td><td class="num">' + esc(r.Display) + '</td><td>' + esc(r.Note || '') + '</td>' +
             '<td class="actions"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-dl="' + esc(r.DocNo) + '|' + r.LineNo + '">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button></td></tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีรายการรอส่ง</div>';
       $('#pdFoot', body).innerHTML = '<span>รอส่ง ' + rows.length + ' รายการ · เลยกำหนด ' + rows.filter(function (r) { return r.Overdue; }).length + ' รายการ</span><span>ไม่รวมรายการยืมคลินิก</span>';

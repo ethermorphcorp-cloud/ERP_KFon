@@ -11,7 +11,7 @@ function validatePO_(s, o) {
   return lines.map(function (l, i) {
     var p = products[l.SKU];
     if (!p) throw new Error('แถว ' + (i + 1) + ': ไม่พบสินค้า');
-    if (p.StockOwner !== o.Entity) throw new Error(l.SKU + ' เป็นสินค้าของ' + (p.StockOwner === 'CO' ? 'บริษัท' : 'คุณฝน') + ' ซื้อเข้าฝั่งนี้ไม่ได้');
+    if (p.StockOwner !== o.Entity) throw new Error(l.SKU + ' เป็นสินค้าของ' + stockName_(p.StockOwner) + ' ซื้อเข้าฝั่งนี้ไม่ได้');
     checkUnit_(l.Unit);
     var qty = Number(l.Qty), cost = Number(l.UnitCost);
     if (!(qty > 0)) throw new Error(l.SKU + ': จำนวนต้องมากกว่า 0');

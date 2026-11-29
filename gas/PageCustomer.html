@@ -8,7 +8,7 @@ function customerFields() {
   return [
     { key: 'Name', label: 'ชื่อลูกค้า', req: true },
     { key: 'Type', label: 'ประเภท', type: 'select', dflt: 'ปลีก', options: CUSTOMER_TYPES.map(function (t) { return { v: t, l: t }; }) },
-    { key: 'AgentID', label: 'Sale ประจำ (คุณฝน)', type: 'select', blank: '– ไม่มี –', options: function () { return activeOpts(m.saleAgents, 'AgentID').map(function (o) { var a = m.saleAgents.filter(function (x) { return x.AgentID === o.v; })[0]; return { v: o.v, l: o.l + ' · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) }; }); }, help: 'ใช้เป็นค่าเริ่มต้นของบิลใหม่ เปลี่ยนรายบิลได้' },
+    { key: 'AgentID', label: 'Sale ประจำ (' + ENTITY_LABEL.FON + ')', type: 'select', blank: '– ไม่มี –', options: function () { return activeOpts(m.saleAgents, 'AgentID').map(function (o) { var a = m.saleAgents.filter(function (x) { return x.AgentID === o.v; })[0]; return { v: o.v, l: o.l + ' · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) }; }); }, help: 'ใช้เป็นค่าเริ่มต้นของบิลใหม่ เปลี่ยนรายบิลได้' },
     { key: 'SaleGroupID', label: 'Sale group', type: 'select', blank: '–', readonly: true, options: function () { return (m.saleGroups || []).map(function (g) { return { v: g.GroupID, l: g.Name }; }); }, help: 'ตาม Sale ที่เลือก' },
     { key: 'Phone', label: 'เบอร์โทรศัพท์' },
     { key: 'TaxID', label: 'เลขประจำตัวผู้เสียภาษี' },
@@ -92,7 +92,7 @@ Pages.Customer = {
         (s.history.length ? '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่</th><th>ขายในนาม</th><th class="num">ยอดสุทธิ</th><th>ชำระ</th><th>จัดส่ง</th></tr></thead><tbody>' +
           s.history.map(function (h) {
             var cancelled = h.Status === 'CANCELLED', ps = PAYSTATUS_BADGE[h.PayStatus] || ['–', ''];
-            return '<tr><td>' + fmtDate(h.Date) + '</td><td class="rt-mono">' + esc(h.DocNo) + '</td><td>' + (h.Entity === 'FON' ? 'ร้าน (คุณฝน)' : 'บริษัท') + '</td><td class="num">' + num(h.Total) + '</td><td>' + (cancelled ? badge('ยกเลิก', 'danger') : badge(ps[0], ps[1])) + '</td><td>' + (cancelled ? badge('–') : h.Pending ? badge('รอส่ง ' + h.Pending + ' รายการ', 'warning') : badge('ส่งครบ', 'success')) + '</td></tr>';
+            return '<tr><td>' + fmtDate(h.Date) + '</td><td class="rt-mono">' + esc(h.DocNo) + '</td><td>' + ENTITY_LABEL[h.Entity] + '</td><td class="num">' + num(h.Total) + '</td><td>' + (cancelled ? badge('ยกเลิก', 'danger') : badge(ps[0], ps[1])) + '</td><td>' + (cancelled ? badge('–') : h.Pending ? badge('รอส่ง ' + h.Pending + ' รายการ', 'warning') : badge('ส่งครบ', 'success')) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<div class="app-empty">ยังไม่มีประวัติการซื้อ</div>') + '</div>';
     }, function (e) { var sm = $('#cuSummary', m); if (sm) sm.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   }

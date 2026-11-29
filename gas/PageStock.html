@@ -5,8 +5,8 @@ var ADJ_LABEL = { COUNT: 'นับจริง', DAMAGE: 'ของเสีย
 Pages.Stock = {
   render: function (el) {
     var self = this, tabs = [];
-    if (canSee('CO')) tabs.push({ k: 'CO', l: 'Company stock' });
-    if (canSee('FON')) tabs.push({ k: 'FON', l: 'Private stock' });
+    if (canSee('CO')) tabs.push({ k: 'CO', l: 'สต๊อก' + ENTITY_LABEL.CO });
+    if (canSee('FON')) tabs.push({ k: 'FON', l: 'สต๊อก' + ENTITY_LABEL.FON });
     tabs.push({ k: 'RES', l: 'Reserved stock' });
     var canEdit = State.user.role === 'super' || State.user.role === 'company';
     var canAdj = seesCost('CO') || seesCost('FON');
@@ -56,7 +56,7 @@ Pages.Stock = {
       var b = $('#stResN', el); if (b) b.textContent = rows.length;
       $('#rsTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>สต๊อก</th><th>สินค้า</th><th class="num">จำนวน</th><th>กำหนดส่ง</th><th>ยืมคลินิก</th></tr></thead><tbody>' +
         rows.map(function (r) {
-          return '<tr><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Customer || '–') + '</td><td>' + (r.Entity === 'CO' ? 'บริษัท' : 'คุณฝน') + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td class="num">' + esc(r.Display) + '</td><td>' + fmtDate(r.DeliveryDate) + '</td><td>' + (r.ClinicBorrow ? badge(nameOf(m.clinics, 'ClinicID', r.ClinicID), 'info') : '–') + '</td></tr>';
+          return '<tr><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Customer || '–') + '</td><td>' + esc(ENTITY_LABEL[r.Entity]) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td class="num">' + esc(r.Display) + '</td><td>' + fmtDate(r.DeliveryDate) + '</td><td>' + (r.ClinicBorrow ? badge(nameOf(m.clinics, 'ClinicID', r.ClinicID), 'info') : '–') + '</td></tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีสต๊อกที่ถูกจอง</div>';
       $('#rsFoot', body).innerHTML = '<span>จองจากบิลที่ยังไม่ส่ง ' + rows.length + ' รายการ</span><span>ส่งแล้วจะหายจากรายการนี้</span>';
     }, function (e) { $('#rsTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
@@ -65,7 +65,7 @@ Pages.Stock = {
     var self = this, row = (this.rows || []).filter(function (r) { return r.SKU === sku; })[0] || {}, cost = seesCost(ent), per = row.BottlesPerBox || 1;
     call('getLots', ent, sku).then(function (lots) {
       var live = lots.filter(function (l) { return l.BottlesLeft > 0; }), empty = lots.length - live.length, first = true;
-      var md = modal({ title: 'Lot ของ ' + sku + ' ' + (row.Name || ''), width: 960, sub: (ent === 'CO' ? 'Company stock' : 'Private stock') + ' · เรียงตามลำดับที่ระบบจะตัด (FIFO)',
+      var md = modal({ title: 'Lot ของ ' + sku + ' ' + (row.Name || ''), width: 960, sub: 'สต๊อก' + esc(ENTITY_LABEL[ent]) + ' · เรียงตามลำดับที่ระบบจะตัด (FIFO)',
         body: '<div class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px">' +
             '<div class="rt-card rt-kpi"><span class="rt-kpi__label">คงเหลือ</span><span class="rt-kpi__value">' + unitDisplay(row.OnHand, per) + '</span></div>' +
             '<div class="rt-card rt-kpi"><span class="rt-kpi__label">จองแล้ว (รอส่ง)</span><span class="rt-kpi__value">' + unitDisplay(row.Reserved, per) + '</span></div>' +
@@ -86,7 +86,7 @@ Pages.Stock = {
     if (!ent || ents.indexOf(ent) < 0) ent = ents[0];
     var md = modal({ title: 'ปรับสต๊อก', width: 600,
       body: '<div class="rt-form-grid">' +
-        '<div class="rt-field"><label class="rt-label" for="ajEnt">สต๊อก</label><select class="rt-select" id="ajEnt">' + ents.map(function (e) { return '<option value="' + e + '"' + (e === ent ? ' selected' : '') + '>' + (e === 'CO' ? 'Company stock' : 'Private stock') + '</option>'; }).join('') + '</select></div>' +
+        '<div class="rt-field"><label class="rt-label" for="ajEnt">สต๊อก</label><select class="rt-select" id="ajEnt">' + ents.map(function (e) { return '<option value="' + e + '"' + (e === ent ? ' selected' : '') + '>' + 'สต๊อก' + esc(ENTITY_LABEL[e]) + '</option>'; }).join('') + '</select></div>' +
         '<div class="rt-field"><label class="rt-label" for="ajSku">สินค้า<span class="req">*</span></label><select class="rt-select" id="ajSku"></select></div>' +
         '<div class="rt-field span-2"><span class="rt-label">เหตุผล<span class="req">*</span></span><div class="app-seg" id="ajWhy"><button type="button" data-r="COUNT" class="is-active">นับจริง</button><button type="button" data-r="DAMAGE">ของเสีย</button><button type="button" data-r="OTHER">อื่นๆ</button></div></div>' +
         '<div class="span-2" id="ajFields"></div>' +

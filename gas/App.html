@@ -54,6 +54,8 @@ var MENU = [
 ];
 var ROLE_LABEL = { super: 'Super admin', company: 'Company admin', staff: 'Staff' };
 var ENTITY_LABEL = { CO: 'บริษัท', FON: 'คุณฝน' };
+/** Stock names sit inside Thai phrases ("สต๊อก" + name): pad a Latin/digit edge with a space; HTML drops it at line edges. */
+function joinName(n) { n = String(n || '').trim(); return (/^[A-Za-z0-9]/.test(n) ? ' ' : '') + n + (/[A-Za-z0-9.)]$/.test(n) ? ' ' : ''); }
 var UNIT_LABEL = { box: 'กล่อง', bottle: 'ขวด' };
 var PAY_LABEL = { TRANSFER: 'โอน', CASH: 'เงินสด', CREDIT: 'เครดิต', OTHER: 'อื่นๆ' };
 var TIERS = [1, 3, 5, 10, 15, 20];
@@ -219,7 +221,7 @@ function productPicker(input, list, onPick, extraItem) {
     var r = input.getBoundingClientRect();
     menu.style.top = (r.bottom + 4) + 'px'; menu.style.left = r.left + 'px'; menu.style.minWidth = Math.max(r.width, 280) + 'px'; menu.style.maxWidth = '420px';
     var gname = function (id) { return State.master ? nameOf(State.master.groups, 'ID', id) : id; };
-    menu.innerHTML = items.map(function (p, i) { return '<button class="rt-menu__item" type="button" data-i="' + i + '"><div><div>' + esc(p.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(gname(p.GroupID)) + ' · ' + (p.StockOwner === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + '</div></div></button>'; }).join('') +
+    menu.innerHTML = items.map(function (p, i) { return '<button class="rt-menu__item" type="button" data-i="' + i + '"><div><div>' + esc(p.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(gname(p.GroupID)) + ' · ' + 'สต๊อก' + esc(ENTITY_LABEL[p.StockOwner]) + '</div></div></button>'; }).join('') +
       (!items.length ? '<div class="rt-menu__label">ไม่พบสินค้า</div>' : '') +
       (extraItem && q ? '<div class="rt-menu__sep"></div><button class="rt-menu__item" type="button" data-x>' + esc(extraItem.label(input.value.trim())) + '</button>' : '');
     menu.addEventListener('mousedown', function (e) {
@@ -270,7 +272,7 @@ function payBadge(ps) { var b = PAY_STATUS[ps] || ['–', '']; return badge(b[0]
 /* ---- master data ---- */
 function getMaster(force) {
   if (State.master && !force) return Promise.resolve(State.master);
-  return api('getMaster').then(function (m) { State.master = m; return m; });
+  return api('getMaster').then(function (m) { State.master = m; if (m && m.stockNames) { ENTITY_LABEL.CO = joinName(m.stockNames.CO); ENTITY_LABEL.FON = joinName(m.stockNames.FON); } return m; });
 }
 
 /* ---- CSV download ---- */
@@ -300,7 +302,9 @@ function enterApp(user, mustChange) {
   renderNav();
   var start = (location.hash || '').slice(1);
   var allowed = MENU.filter(function (m) { return m.page && m.show(user); }).map(function (m) { return m.page; });
-  go(allowed.indexOf(start) > -1 ? start : (user.role === 'staff' ? 'Sell' : 'Dashboard'));
+  var first = allowed.indexOf(start) > -1 ? start : (user.role === 'staff' ? 'Sell' : 'Dashboard');
+  loading(true);
+  getMaster(true).then(function () { loading(false); go(first); }, function () { loading(false); go(first); });
   if (mustChange) openChangePassword(true);
 }
 

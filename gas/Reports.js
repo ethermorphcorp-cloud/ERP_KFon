@@ -28,7 +28,7 @@ function getDashboard(token, o) {
   o = o || {};
   Perm.assert(s.role !== 'staff', 'Dashboard มีข้อมูลต้นทุน');
   var view = o.view || 'CO', ym = o.ym || ymNow_();
-  if (s.role === 'company') Perm.assert(view === 'CO', 'Company admin ดูได้เฉพาะฝั่งบริษัท');
+  if (s.role === 'company') Perm.assert(view === 'CO', 'Company admin ดูได้เฉพาะฝั่ง' + stockName_('CO'));
   var ents = view === 'ALL' ? ['CO', 'FON'] : [view];
   ents.forEach(function (e) { Perm.assert(Perm.canSee(s, e) && Perm.seesCost(s, e), 'ไม่มีสิทธิ์ดูข้อมูลฝั่งนี้'); });
   var sales = getRows_('Sales').filter(function (d) { return ents.indexOf(d.Entity) > -1; });
@@ -89,7 +89,7 @@ function getReport(token, name, f) {
   var ent = f.Entity;
   Perm.assert(CONFIG.ENTITIES.indexOf(ent) > -1 && Perm.canSee(s, ent), 'ไม่มีสิทธิ์ดูรายงานฝั่งนี้');
   if (def.cost) Perm.assert(Perm.seesCost(s, ent), 'รายงานนี้มีข้อมูลต้นทุน');
-  if (def.fonOnly && ent !== 'FON') throw new Error('รายงานนี้มีเฉพาะฝั่งคุณฝน');
+  if (def.fonOnly && ent !== 'FON') throw new Error('รายงานนี้มีเฉพาะฝั่ง' + stockName_('FON'));
   var from = f.from || '', to = f.to || '';
   var out = REPORT_BUILDERS_[name](s, ent, from, to);
   out.title = def.title;
@@ -108,7 +108,7 @@ var REPORT_BUILDERS_ = {
     var docs = saleDocsFor_(s, ent, from, to).sort(function (a, b) { return a.Date === b.Date ? (a.DocNo < b.DocNo ? -1 : 1) : (a.Date < b.Date ? -1 : 1); });
     var rows = docs.map(function (d) {
       var c = d.Status === 'CANCELLED';
-      return { DocNo: d.DocNo, Date: d.Date, Customer: d.Type === 'CS' ? 'คุณฝน' : (cust[d.CustomerID] ? cust[d.CustomerID].Name : ''), Agent: ag[d.AgentID] ? ag[d.AgentID].Name : '',
+      return { DocNo: d.DocNo, Date: d.Date, Customer: d.Type === 'CS' ? stockName_('FON') : (cust[d.CustomerID] ? cust[d.CustomerID].Name : ''), Agent: ag[d.AgentID] ? ag[d.AgentID].Name : '',
         Total: d.Total, Paid: paid[d.DocNo] || 0, Outstanding: c ? 0 : round2_(d.Total - (paid[d.DocNo] || 0)), Status: c ? 'ยกเลิก' : d.Status === 'DELIVERED' ? 'ส่งครบ' : 'รอส่ง', neg: c };
     });
     var act = rows.filter(function (r) { return !r.neg; });
@@ -122,7 +122,7 @@ var REPORT_BUILDERS_ = {
     var count = {};
     docs.forEach(function (d) { count[d.CustomerID || '-'] = (count[d.CustomerID || '-'] || 0) + 1; });
     var rows = ReportCalc.sumBy(docs, function (d) { return d.CustomerID || '-'; }, function (d) { return d.Total; }).map(function (r) {
-      return { Customer: r.key === '-' ? 'คุณฝน (CS)' : (cust[r.key] ? cust[r.key].Name : r.key), Bills: count[r.key], Total: r.value };
+      return { Customer: r.key === '-' ? stockName_('FON') + ' (CS)' : (cust[r.key] ? cust[r.key].Name : r.key), Bills: count[r.key], Total: r.value };
     });
     return { headers: [{ key: 'Customer', label: 'ลูกค้า' }, { key: 'Bills', label: 'จำนวนบิล', num: true }, { key: 'Total', label: 'ยอดขาย', num: true }], rows: rows,
       totals: { Bills: docs.length, Total: round2_(docs.reduce(function (a, d) { return a + d.Total; }, 0)) } };
@@ -187,7 +187,7 @@ var REPORT_BUILDERS_ = {
     if (ent === 'FON') getRows_('Sales').forEach(function (d) {   // ค้างจ่ายบริษัท = outstanding on CS documents
       if (d.Type !== 'CS' || d.Status === 'CANCELLED' || !inRange_(d.Date, from, to)) return;
       var out = round2_(d.Total - (paid[d.DocNo] || 0));
-      if (out > 0) rows.push({ DocNo: d.DocNo, Date: d.Date, Creditor: 'บริษัท (ค้างจ่ายบริษัท)', Total: d.Total, Paid: paid[d.DocNo] || 0, Outstanding: out });
+      if (out > 0) rows.push({ DocNo: d.DocNo, Date: d.Date, Creditor: stockName_('CO') + ' (ค้างจ่าย' + stockName_('CO') + ')', Total: d.Total, Paid: paid[d.DocNo] || 0, Outstanding: out });
     });
     rows.sort(function (a, b) { return a.Date < b.Date ? -1 : a.Date > b.Date ? 1 : 0; });
     return { headers: [{ key: 'DocNo', label: 'เอกสาร' }, { key: 'Date', label: 'วันที่' }, { key: 'Creditor', label: 'เจ้าหนี้' }, { key: 'Total', label: 'ยอดรวม', num: true },

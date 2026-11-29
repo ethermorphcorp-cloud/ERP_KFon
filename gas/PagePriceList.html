@@ -62,7 +62,7 @@ Pages.PriceList = {
     var owners = visibleEntities();
     this.st = { owner: owners.indexOf('FON') > -1 ? 'FON' : 'CO', type: 'sell', group: '', agent: '', unit: 'box', q: '', counts: {} };
     el.innerHTML = '<div class="rt-card pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div class="pl-actions">' +
-      (owners.length > 1 ? '<div class="app-seg" role="radiogroup" aria-label="เจ้าของราคา" id="plOwner">' + owners.map(function (o) { return '<button type="button" data-o="' + o + '">' + (o === 'CO' ? 'บริษัท' : 'K.Fon') + '</button>'; }).join('') + '</div>' : '') +
+      (owners.length > 1 ? '<div class="app-seg" role="radiogroup" aria-label="เจ้าของราคา" id="plOwner">' + owners.map(function (o) { return '<button type="button" data-o="' + o + '">' + esc(ENTITY_LABEL[o]) + '</button>'; }).join('') + '</div>' : '') +
       '<button class="rt-btn rt-btn--primary" type="button" id="plSave">' + icon('check') + 'บันทึก</button></div></div>' +
       '<div class="pl-top" id="plSide"></div>' +
       '<div class="rt-card pl-tablecard"><div class="rt-filterbar"><form class="pl-search" id="plSearch" role="search"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="plQ" placeholder="ค้นหา SKU / ชื่อสินค้า / Brand / Product group" aria-label="ค้นหาสินค้า"></div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="submit">ค้นหา</button></form>' +
@@ -115,9 +115,9 @@ Pages.PriceList = {
           : '<div class="app-empty" style="padding:12px">เลือกหรือสร้าง Sale group ก่อน</div>') + '</section>';
     } else {
       var info = {
-        'CO:cost': ['ราคาทุนบริษัท', 'ราคาทุนใช้อ้างอิงกำไร และ "ขาย K.Fon" คือราคาที่บริษัทขายให้คุณฝน (เท่ากับต้นทุนคุณฝนจากบริษัท)', 'coins'],
-        'CO:sell': ['ราคาขายปลีกบริษัท', 'ราคาขั้นบันได 1+ ถึง 20+ นับจากจำนวนรวมของ Product group และหน่วยเดียวกันในบิล', 'price'],
-        'FON:cost': ['ต้นทุนคุณฝน', 'ต้นทุนจากบริษัทดึงจาก "ขาย K.Fon" อัตโนมัติ ส่วนสินค้าจากผู้ขายอื่นกรอกต้นทุนเองได้ที่นี่', 'coins'],
+        'CO:cost': ['ราคาทุน' + ENTITY_LABEL.CO, 'ราคาทุนใช้อ้างอิงกำไร และ "ขาย' + ENTITY_LABEL.FON + '" คือราคาที่' + ENTITY_LABEL.CO + 'ขายให้' + ENTITY_LABEL.FON + ' (เท่ากับต้นทุน' + ENTITY_LABEL.FON + 'จาก' + ENTITY_LABEL.CO + ')', 'coins'],
+        'CO:sell': ['ราคาขายปลีก' + ENTITY_LABEL.CO, 'ราคาขั้นบันได 1+ ถึง 20+ นับจากจำนวนรวมของ Product group และหน่วยเดียวกันในบิล', 'price'],
+        'FON:cost': ['ต้นทุน' + ENTITY_LABEL.FON, 'ต้นทุนจาก' + ENTITY_LABEL.CO + 'ดึงจาก "ขาย' + ENTITY_LABEL.FON + '" อัตโนมัติ ส่วนสินค้าจากผู้ขายอื่นกรอกต้นทุนเองได้ที่นี่', 'coins'],
         'FON:comm': ['ค่าคอมแอดมิน', 'บาทต่อหน่วยตามขั้นจำนวนของ Product group ในบิล จ่ายให้แอดมินที่สร้างบิล', 'percent']
       }[st.owner + ':' + st.type] || ['ราคา', '', 'price'];
       html += '<div class="rt-card pl-info"><span class="ic">' + icon(info[2]) + '</span><div><h3>' + esc(info[0]) + '</h3><p>' + esc(info[1]) + '</p></div></div>';
@@ -133,7 +133,7 @@ Pages.PriceList = {
   },
   crumb: function () {
     var st = this.st, m = State.master, t = { cost: 'ราคาทุน', sell: 'ราคาขาย', comm: 'ค่าคอมแอดมิน' }[st.type];
-    var parts = [st.owner === 'CO' ? 'บริษัท' : 'K.Fon', t];
+    var parts = [ENTITY_LABEL[st.owner], t];
     if (st.owner === 'FON' && st.type === 'sell' && st.group) { parts.push(nameOf(m.saleGroups, 'GroupID', st.group)); parts.push(st.agent ? nameOf(m.saleAgents, 'AgentID', st.agent) : 'Sale ทุกคน'); }
     return parts.join(' › ');
   },
@@ -169,15 +169,15 @@ Pages.PriceList = {
     if (!rows.length) { $('#plTable', el).innerHTML = '<div class="app-empty">ไม่พบสินค้า</div>'; $('#plFoot', el).innerHTML = ''; return; }
     if (st.owner === 'FON' && st.type === 'sell') {
       html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th>' + tierHead + '</tr></thead><tbody>' + rows.map(function (r, i) {
-        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + ' · ' + (r.StockOwner === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + '</div></td>' + TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.own[c], st.agent ? r.inherited[c] : null, c, editable, r.SKU + ' ราคา ' + t + '+') + '</td>'; }).join('') + '</tr>';
+        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + ' · ' + 'สต๊อก' + esc(ENTITY_LABEL[r.StockOwner]) + '</div></td>' + TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.own[c], st.agent ? r.inherited[c] : null, c, editable, r.SKU + ' ราคา ' + t + '+') + '</td>'; }).join('') + '</tr>';
       }).join('') + '</tbody></table>';
       legend = st.agent ? '<span class="pl-legend"><span><i></i>ตั้งเฉพาะ ' + esc(nameOf(m.saleAgents, 'AgentID', st.agent)) + '</span><span><i class="inh"></i>ใช้ราคากลาง ' + esc(nameOf(m.saleGroups, 'GroupID', st.group)) + '</span></span>' : '';
       foot = '<span>ขั้นราคานับจากจำนวนรวมของ Product group เดียวกันและหน่วยเดียวกันในออเดอร์</span><span>' + (st.agent ? 'ช่องว่าง = ใช้ราคากลาง ' + esc(nameOf(m.saleGroups, 'GroupID', st.group)) : 'ช่องว่าง = ใช้ขั้นต่ำกว่าที่มีราคา') + '</span>';
     } else if (st.owner === 'FON' && st.type === 'cost') {
-      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th><th>หน่วย</th><th class="num">จากบริษัท (ขาย K.Fon)</th><th class="num">จากผู้ขายอื่น</th></tr></thead><tbody>' + rows.map(function (r, i) {
+      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th><th>หน่วย</th><th class="num">จาก' + esc(ENTITY_LABEL.CO) + ' (ขาย' + esc(ENTITY_LABEL.FON) + ')</th><th class="num">จากผู้ขายอื่น</th></tr></thead><tbody>' + rows.map(function (r, i) {
         return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td>' + UNIT_LABEL[r.Unit] + '</td><td class="num">' + (r.KFon === null ? '–' : num(r.KFon)) + '</td><td class="num">' + self.inp(r.OtherCost, null, 'other', editable) + '</td></tr>';
       }).join('') + '</tbody></table>';
-      foot = '<span>"จากบริษัท" แก้ที่ บริษัท › ราคาขาย (คอลัมน์ ขาย K.Fon)</span><span>ราคาต่อหน่วย</span>';
+      foot = '<span>"จาก' + esc(ENTITY_LABEL.CO) + '" แก้ที่ ' + esc(ENTITY_LABEL.CO) + ' › ราคาขาย (คอลัมน์ ขาย' + esc(ENTITY_LABEL.FON) + ')</span><span>ราคาต่อหน่วย</span>';
     } else if (st.owner === 'FON' && st.type === 'comm') {
       html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th>' + tierHead + '</tr></thead><tbody>' + rows.map(function (r, i) {
         return '<tr data-i="' + i + '"><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.GroupID) + '</div></td>' + TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.cells[c], null, c, editable) + '</td>'; }).join('') + '</tr>';
@@ -185,12 +185,12 @@ Pages.PriceList = {
       foot = '<span>บาทต่อ' + UNIT_LABEL[st.unit] + ' · ขั้นนับจากจำนวนรวมของ Product group และหน่วยเดียวกันในบิล</span><span>ค่าคอมเข้าผู้สร้างบิล</span>';
     } else {
       var costView = st.type === 'cost', hasCost = seesCost('CO');
-      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th>' + (costView ? '<th class="num">ราคาทุน</th><th class="num">ขาย K.Fon</th>' : tierHead + (hasCost ? '<th class="num">ขาย K.Fon</th>' : '')) + '</tr></thead><tbody>' + rows.map(function (r, i) {
+      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th>' + (costView ? '<th class="num">ราคาทุน</th><th class="num">ขาย' + esc(ENTITY_LABEL.FON) + '</th>' : tierHead + (hasCost ? '<th class="num">ขาย' + esc(ENTITY_LABEL.FON) + '</th>' : '')) + '</tr></thead><tbody>' + rows.map(function (r, i) {
         return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td>' +
           (costView ? '<td class="num">' + self.inp(r.StdCost, null, 'std', editable) + '</td><td class="num">' + self.inp(r.KFon, null, 'kfon', editable) + '</td>'
             : TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.retail[c], null, c, editable) + '</td>'; }).join('') + (hasCost ? '<td class="num">' + self.inp(r.KFon, null, 'kfon', editable) + '</td>' : '')) + '</tr>';
       }).join('') + '</tbody></table>';
-      foot = costView ? '<span>ราคาทุนใช้อ้างอิง · ขาย K.Fon = ราคาที่บริษัทขายให้คุณฝน (= ต้นทุนคุณฝนจากบริษัท)</span><span>ราคาต่อ' + UNIT_LABEL[st.unit] + '</span>' : '<span>ขายปลีกบริษัทแบบขั้นบันได นับจาก Product group และหน่วยเดียวกันในบิล</span><span>ราคาต่อ' + UNIT_LABEL[st.unit] + '</span>';
+      foot = costView ? '<span>ราคาทุนใช้อ้างอิง · ขาย' + esc(ENTITY_LABEL.FON) + ' = ราคาที่' + esc(ENTITY_LABEL.CO) + 'ขายให้' + esc(ENTITY_LABEL.FON) + '</span><span>ราคาต่อ' + UNIT_LABEL[st.unit] + '</span>' : '<span>ขายปลีก' + esc(ENTITY_LABEL.CO) + 'แบบขั้นบันได นับจาก Product group และหน่วยเดียวกันในบิล</span><span>ราคาต่อ' + UNIT_LABEL[st.unit] + '</span>';
     }
     $('#plTable', el).innerHTML = html;
     $('#plLegend', el).innerHTML = legend;

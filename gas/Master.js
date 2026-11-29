@@ -42,6 +42,7 @@ function getMaster(token) {
         MustChangePwd: u.MustChangePwd, Active: u.Active, Locked: (u.LockedUntil || 0) > Date.now() };
     });
   }
+  m.stockNames = stockNames_();
   return Perm.stripCost(m, s);
 }
 
@@ -179,13 +180,19 @@ function prefix_(type) {
   return v ? String(v) : type;
 }
 
-var SETTING_KEYS_ = ['CO_NAME', 'CO_ADDRESS', 'CO_TAXID', 'CO_PHONE', 'CO_LOGO'];
+var SETTING_KEYS_ = ['CO_NAME', 'CO_ADDRESS', 'CO_TAXID', 'CO_PHONE', 'CO_LOGO', 'STOCK_NAME_CO', 'STOCK_NAME_FON'];
+
+var STOCK_NAME_DEFAULT_ = { CO: 'บริษัท', FON: 'คุณฝน' };
+/** Display name of a stock owner (Settings STOCK_NAME_<entity>), e.g. บริษัท / คุณฝน. */
+function stockName_(e) { return String(settingsMap_()['STOCK_NAME_' + e] || '').trim() || STOCK_NAME_DEFAULT_[e] || e; }
+function stockNames_() { return { CO: stockName_('CO'), FON: stockName_('FON') }; }
 
 function getSettings(token) {
   var s = requireAuth_(token);
   Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
   var m = settingsMap_(), out = {};
   SETTING_KEYS_.forEach(function (k) { out[k] = m[k] || ''; });
+  out.STOCK_NAME_CO = stockName_('CO'); out.STOCK_NAME_FON = stockName_('FON');
   CONFIG.DOC_TYPES.forEach(function (t) { out['PREFIX_' + t] = m['PREFIX_' + t] || t; });
   return out;
 }
@@ -196,6 +203,14 @@ function saveSettings(token, kv) {
   kv = kv || {};
   var out = {}, current = settingsMap_();
   SETTING_KEYS_.forEach(function (k) { if (kv[k] !== undefined) out[k] = String(kv[k]).trim(); });
+  ['CO', 'FON'].forEach(function (e) {
+    var k = 'STOCK_NAME_' + e;
+    if (out[k] === undefined) return;
+    if (!out[k]) throw new Error('กรุณาตั้งชื่อสต๊อก ' + e);
+    if (out[k].length > 30) throw new Error('ชื่อสต๊อกยาวได้ไม่เกิน 30 ตัวอักษร');
+  });
+  var nCo = out.STOCK_NAME_CO !== undefined ? out.STOCK_NAME_CO : stockName_('CO'), nFon = out.STOCK_NAME_FON !== undefined ? out.STOCK_NAME_FON : stockName_('FON');
+  if (nCo === nFon) throw new Error('ชื่อสต๊อกทั้ง 2 ต้องไม่ซ้ำกัน');
   var prefixes = {};
   CONFIG.DOC_TYPES.forEach(function (t) {
     var k = 'PREFIX_' + t;

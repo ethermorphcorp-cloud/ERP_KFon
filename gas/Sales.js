@@ -33,7 +33,7 @@ function createSale(token, o) {
       var p = products[l.SKU];
       if (!p) throw new Error('ไม่พบสินค้า: ' + l.SKU);
       l.Source = p.StockOwner;
-      if (type === 'CO' && p.StockOwner !== 'CO') throw new Error(l.SKU + ' เป็นสินค้าสต๊อกคุณฝน ขายในบิลบริษัทไม่ได้');
+      if (type === 'CO' && p.StockOwner !== 'CO') throw new Error(l.SKU + ' เป็นสินค้าสต๊อก' + stockName_('FON') + ' ขายในบิล' + stockName_('CO') + 'ไม่ได้');
     });
     if (o.CustomerID && !getRows_('Customers').some(function (c) { return c.CustomerID === o.CustomerID; })) throw new Error('ไม่พบลูกค้า');
 
@@ -66,7 +66,7 @@ function createSale(token, o) {
       var bottles = Units.toBottles(l.Qty, l.Unit, Number(p.BottlesPerBox) || 1);
       var res;
       try { res = Fifo.allocate(pools[k], bottles); }
-      catch (e) { throw new Error('สต๊อกไม่พอ: ' + l.SKU + ' (' + (l.Source === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + ')'); }
+      catch (e) { throw new Error('สต๊อกไม่พอ: ' + l.SKU + ' (' + 'สต๊อก' + stockName_(l.Source) + ')'); }
       pools[k] = res.lots;
       res.lots.forEach(function (x) { touched[x.LotID] = x; });
       l.Alloc = res.allocations;
@@ -181,7 +181,7 @@ function listSales(token, f) {
     return true;
   }).map(function (d) {
     var r = clean_(d), pd = paid[d.DocNo] || 0;
-    r.CustomerName = cust[d.CustomerID] ? cust[d.CustomerID].Name : (d.Type === 'CS' ? 'คุณฝน' : '');
+    r.CustomerName = cust[d.CustomerID] ? cust[d.CustomerID].Name : (d.Type === 'CS' ? stockName_('FON') : '');
     r.AgentName = agents[d.AgentID] ? agents[d.AgentID].Name : '';
     r.Paid = pd;
     r.Outstanding = d.Status === 'CANCELLED' ? 0 : round2_((d.Total || 0) - pd);
