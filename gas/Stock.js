@@ -20,7 +20,7 @@ function getStock(token, entity) {
     var r = sum[p.SKU] || { Available: 0, Reserved: 0, OnHand: 0, Value: 0 }, per = Number(p.BottlesPerBox) || 1;
     return { SKU: p.SKU, Name: p.Name, CategoryID: p.CategoryID, BrandID: p.BrandID, GroupID: p.GroupID, BottlesPerBox: per, Active: p.Active,
       Available: r.Available, Reserved: r.Reserved, OnHand: r.OnHand, Value: r.Value, NextLot: next[p.SKU] || '',
-      Status: r.OnHand <= 0 ? 'OUT' : r.Available < per * 5 ? 'LOW' : 'OK' };
+      MinStock: Number(p.MinStock) > 0 ? Number(p.MinStock) : null, Status: StockCalc.status(r, per, p.MinStock) };
   }).sort(function (a, b) { return String(a.GroupID).localeCompare(String(b.GroupID)) || a.SKU.localeCompare(b.SKU); });
   return Perm.stripCost(rows, s);
 }

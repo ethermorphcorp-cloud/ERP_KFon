@@ -24,6 +24,7 @@ var MASTER_UI = {
         { key: 'BrandID', label: 'Brand', type: 'select', blank: '–', options: function () { return activeOpts(m.brands, 'ID'); } },
         { key: 'GroupID', label: 'Product group', type: 'select', req: true, blank: 'เลือก', options: function () { return activeOpts(m.groups, 'ID'); }, help: 'ใช้นับขั้นราคาและค่าคอม' },
         { key: 'BottlesPerBox', label: 'จำนวนขวดต่อกล่อง', type: 'number', req: true, dflt: 1 },
+        { key: 'MinStock', label: 'สต๊อกขั้นต่ำ (ขวด)', type: 'number', help: 'เตือน "ใกล้หมด" เมื่อพร้อมขายเหลือไม่เกินจำนวนนี้ · เว้นว่าง = เตือนเมื่อต่ำกว่า 5 กล่อง' },
         { key: 'StockOwner', label: 'เจ้าของสต๊อก', type: 'select', req: true, options: function () { return (State.user.role === 'company' ? ['CO'] : ['CO', 'FON']).map(function (e) { return { v: e, l: ENTITY_LABEL[e] + ' (' + e + ')' }; }); }, help: 'บรรทัดขายจะตัดสต๊อกจากเจ้าของนี้' },
         { key: 'Active', label: 'ใช้งาน', type: 'bool' }];
     } }
@@ -194,12 +195,30 @@ Pages.Setting = {
         (groups.length ? groups.map(function (g, gi) {
           var mine = agents.filter(function (a) { return a.GroupID === g.GroupID; });
           return '<div class="rt-card" style="margin-bottom:12px;overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">' + esc(g.Name) + ' <span class="rt-mono" style="color:var(--ink-muted)">' + esc(g.GroupID) + '</span></h3><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-g="' + gi + '">' + icon('edit', 'rt-icon--sm') + 'แก้ชื่อ</button></div>' +
-            (mine.length ? '<table class="rt-table"><tbody>' + mine.map(function (a) { return '<tr class="is-click" data-a="' + esc(a.AgentID) + '"><td class="rt-mono" style="width:110px">' + esc(a.AgentID) + '</td><td class="cell-main">' + esc(a.Name) + '</td><td>' + (a.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="app-empty" style="padding:16px">ยังไม่มี Sale ในกลุ่มนี้</div>') + '</div>';
+            (mine.length ? '<table class="rt-table sg-agents"><thead><tr><th>รหัส</th><th>ชื่อ Sale</th><th>สถานะ</th><th class="sg-manage">จัดการ</th></tr></thead><tbody>' + mine.map(function (a) {
+              var others = groups.filter(function (x) { return x.GroupID !== g.GroupID; });
+              return '<tr class="is-click" data-a="' + esc(a.AgentID) + '"><td class="rt-mono" style="width:110px">' + esc(a.AgentID) + '</td><td class="cell-main">' + esc(a.Name) + '</td><td>' + (a.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td>' +
+                '<td class="sg-manage"><div class="sg-acts">' + (others.length ? '<select class="rt-select rt-select--sm" data-move="' + esc(a.AgentID) + '" aria-label="ย้าย ' + esc(a.Name) + ' ไป Sale group อื่น"><option value="">ย้ายไปกลุ่ม…</option>' + others.map(function (x) { return '<option value="' + esc(x.GroupID) + '">' + esc(x.Name) + '</option>'; }).join('') + '</select>' : '') +
+                '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-edit-a="' + esc(a.AgentID) + '" aria-label="แก้ไข ' + esc(a.Name) + '">' + icon('edit', 'rt-icon--sm') + '</button></div></td></tr>';
+            }).join('') + '</tbody></table>' : '<div class="app-empty" style="padding:16px">ยังไม่มี Sale ในกลุ่มนี้</div>') + '</div>';
         }).join('') : '<div class="app-empty">ยังไม่มี Sale group</div>');
       $('#sgAddG', m).onclick = function () { openRecordForm('SaleGroups', null, draw); };
       $('#sgAddA', m).onclick = function () { openRecordForm('SaleAgents', null, draw); };
       $$('[data-g]', m).forEach(function (b) { b.onclick = function () { openRecordForm('SaleGroups', groups[Number(b.getAttribute('data-g'))], draw); }; });
-      $$('[data-a]', m).forEach(function (tr) { tr.onclick = function () { openRecordForm('SaleAgents', agents.filter(function (a) { return a.AgentID === tr.getAttribute('data-a'); })[0], draw); }; });
+      var agentById = function (id) { return agents.filter(function (a) { return a.AgentID === id; })[0]; };
+      $$('[data-a]', m).forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('.sg-acts')) return; openRecordForm('SaleAgents', agentById(tr.getAttribute('data-a')), draw); }; });
+      $$('[data-edit-a]', m).forEach(function (b) { b.onclick = function () { openRecordForm('SaleAgents', agentById(b.getAttribute('data-edit-a')), draw); }; });
+      $$('[data-move]', m).forEach(function (sel) {
+        sel.onchange = function () {
+          var a = agentById(sel.getAttribute('data-move')), to = sel.value;
+          if (!a || !to) return;
+          sel.disabled = true;
+          call('saveMaster', 'SaleAgents', { AgentID: a.AgentID, Name: a.Name, GroupID: to, Active: a.Active !== false }).then(function () {
+            toast('success', 'ย้ายแล้ว', a.Name + ' → ' + nameOf(groups, 'GroupID', to));
+            return getMaster(true).then(function () { draw(); if (done) done(); });
+          }, function () { sel.disabled = false; sel.value = ''; });
+        };
+      });
     };
     draw();
   },
@@ -224,15 +243,35 @@ Pages.Setting = {
         { key: 'CO_NAME', label: 'ชื่อบริษัท (หัวเอกสาร)', req: true, span: true },
         { key: 'CO_ADDRESS', label: 'ที่อยู่', type: 'textarea', span: true },
         { key: 'CO_TAXID', label: 'เลขประจำตัวผู้เสียภาษี' },
-        { key: 'CO_PHONE', label: 'เบอร์โทร' },
-        { key: 'CO_LOGO', label: 'ลิงก์รูปโลโก้ (URL)', span: true, help: 'วางลิงก์รูปภาพที่เปิดได้สาธารณะ เว้นว่างได้' }];
-      var m = modal({ inline: target, title: 'ข้อมูลกิจการ', sub: 'ใช้เป็นหัวเอกสาร SO / CO / CS / PO (หัวบริษัทเท่านั้น)', width: 680, body: formHtml(fields, st),
+        { key: 'CO_PHONE', label: 'เบอร์โทร' }];
+      var logo = st.CO_LOGO || '';
+      var m = modal({ inline: target, title: 'ข้อมูลกิจการ', sub: 'ใช้เป็นหัวเอกสาร SO / CO / CS / PO (หัวบริษัทเท่านั้น)', width: 680, body: '<div class="lg-pick"><div class="lg-pick__img" id="biLogoImg"></div><div class="lg-pick__txt"><div class="rt-label" style="margin:0">โลโก้บริษัท</div>' +
+          '<div class="rt-help" style="margin:2px 0 10px">ใช้ที่หัวเอกสารและแถบเมนูด้านซ้าย · PNG / JPG / WebP ไม่เกิน 5 MB (ระบบย่อให้อัตโนมัติ)</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="biLogoBtn">' + icon('cloud', 'rt-icon--sm') + '<span id="biLogoUp">อัปโหลดรูป</span></button><input type="file" id="biLogoFile" accept="image/png,image/jpeg,image/webp" hidden>' +
+          '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="biLogoDel">' + icon('trash', 'rt-icon--sm') + 'ลบรูป</button></div></div></div>' + formHtml(fields, st),
         foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="biSave">บันทึก</button>' });
+      var showLogo = function () {
+        $('#biLogoImg', m).innerHTML = logo ? '<img src="' + esc(logo) + '" alt="โลโก้บริษัท">' : icon('building');
+        $('#biLogoImg', m).classList.toggle('is-empty', !logo);
+        $('#biLogoUp', m).textContent = logo ? 'เปลี่ยนรูป' : 'อัปโหลดรูป';
+        $('#biLogoDel', m).hidden = !logo;
+      };
+      showLogo();
+      $('#biLogoFile', m).onchange = function () {
+        var f = this.files && this.files[0]; this.value = '';
+        if (!f) return;
+        if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return toast('error', 'รองรับเฉพาะ PNG / JPG / WebP');
+        if (f.size > 5 * 1024 * 1024) return toast('error', 'ไฟล์ใหญ่เกิน 5 MB');
+        logoDataUrl(f).then(function (d) { logo = d; showLogo(); }, function (e) { toast('error', e.message || 'อ่านรูปไม่สำเร็จ'); });
+      };
+      $('#biLogoBtn', m).onclick = function () { $('#biLogoFile', m).click(); };
+      $('#biLogoDel', m).onclick = function () { logo = ''; showLogo(); };
       $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
       $('#biSave', m).onclick = function () {
         var o = readForm(fields, m), miss = missingReq(fields, o);
         if (miss) return toast('error', miss);
-        call('saveSettings', o).then(function () { m.remove(); toast('success', 'บันทึกข้อมูลกิจการแล้ว'); });
+        o.CO_LOGO = logo;
+        call('saveSettings', o).then(function () { toast('success', 'บันทึกข้อมูลกิจการแล้ว'); return getMaster(true); });
       };
     });
   },

@@ -7,7 +7,7 @@ var SCHEMA = {
   Brands: ['ID','Name','Active'],
   ProductGroups: ['ID','Name','Active'],
   ExpenseCategories: ['ID','Name','Active'],
-  Products: ['SKU','Name','CategoryID','BrandID','GroupID','BottlesPerBox','StockOwner','Active'],
+  Products: ['SKU','Name','CategoryID','BrandID','GroupID','BottlesPerBox','StockOwner','Active','MinStock'],
   Vendors: ['VendorID','Name','Phone','Active'],
   Customers: ['CustomerID','Type','Name','DocName','Address','TaxID','Phone','SaleGroupID','AgentID','Active'],
   Clinics: ['ClinicID','Name','Active'],

@@ -270,9 +270,41 @@ var PAY_STATUS = { PAID: ['ชำระแล้ว', 'success'], PARTIAL: ['ช
 function payBadge(ps) { var b = PAY_STATUS[ps] || ['–', '']; return badge(b[0], b[1]); }
 
 /* ---- master data ---- */
+/** Resize an image file to fit 320px and return a data URL small enough for one Settings cell. */
+function logoDataUrl(file) {
+  return new Promise(function (resolve, reject) {
+    var rd = new FileReader();
+    rd.onerror = function () { reject(new Error('อ่านไฟล์ไม่สำเร็จ')); };
+    rd.onload = function () {
+      var img = new Image();
+      img.onerror = function () { reject(new Error('ไฟล์นี้ไม่ใช่รูปภาพ')); };
+      img.onload = function () {
+        var tries = [[320, 'image/png'], [320, 'image/webp', .9], [256, 'image/webp', .8], [200, 'image/webp', .7], [160, 'image/jpeg', .8]];
+        for (var i = 0; i < tries.length; i++) {
+          var t = tries[i], k = Math.min(1, t[0] / Math.max(img.width, img.height)), c = document.createElement('canvas');
+          c.width = Math.max(1, Math.round(img.width * k)); c.height = Math.max(1, Math.round(img.height * k));
+          var g = c.getContext('2d');
+          if (t[1] === 'image/jpeg') { g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); }
+          g.drawImage(img, 0, 0, c.width, c.height);
+          var d = c.toDataURL(t[1], t[2]);
+          if (d.indexOf('data:' + t[1]) === 0 && d.length <= 45000) return resolve(d);
+        }
+        reject(new Error('รูปซับซ้อนเกินไป ลองใช้รูปที่เรียบง่ายกว่านี้'));
+      };
+      img.src = rd.result;
+    };
+    rd.readAsDataURL(file);
+  });
+}
+/** Sidebar brand mark: the company logo when one is set, otherwise the letter mark. */
+function applyBrandLogo(src) {
+  var el = document.querySelector('.rt-brand__logo'); if (!el) return;
+  el.classList.toggle('has-img', !!src);
+  el.innerHTML = src ? '<img src="' + esc(src) + '" alt="">' : 'ฝ';
+}
 function getMaster(force) {
   if (State.master && !force) return Promise.resolve(State.master);
-  return api('getMaster').then(function (m) { State.master = m; if (m && m.stockNames) { ENTITY_LABEL.CO = joinName(m.stockNames.CO); ENTITY_LABEL.FON = joinName(m.stockNames.FON); } return m; });
+  return api('getMaster').then(function (m) { State.master = m; if (m && m.stockNames) { ENTITY_LABEL.CO = joinName(m.stockNames.CO); ENTITY_LABEL.FON = joinName(m.stockNames.FON); } if (m) applyBrandLogo(m.logo || ''); return m; });
 }
 
 /* ---- CSV download ---- */

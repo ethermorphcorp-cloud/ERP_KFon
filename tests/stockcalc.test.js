@@ -9,3 +9,10 @@ test('summary row', () => {
   assert.equal(r.Available, 339); assert.equal(r.Reserved, 24); assert.equal(r.OnHand, 363);
   assert.equal(r.Value, 99*125 + 240*140); assert.equal(r.Display, '42 กล่อง 3 ขวด');
 });
+test('status uses the product minimum when set', () => {
+  assert.equal(S.status({ OnHand: 0, Available: 0 }, 8, 20), 'OUT');
+  assert.equal(S.status({ OnHand: 30, Available: 20 }, 8, 20), 'LOW');   // at the minimum
+  assert.equal(S.status({ OnHand: 30, Available: 21 }, 8, 20), 'OK');
+  assert.equal(S.status({ OnHand: 30, Available: 30 }, 8, null), 'LOW'); // no minimum → old rule (< 5 boxes)
+  assert.equal(S.status({ OnHand: 40, Available: 40 }, 8, 0), 'OK');
+});

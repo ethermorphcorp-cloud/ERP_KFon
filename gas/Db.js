@@ -2,7 +2,7 @@
 // Columns in NUM_COLS_ are numbers ('' reads as null), BOOL_COLS_ are booleans,
 // everything else is stored as plain text ('@'), so dates stay 'yyyy-MM-dd' strings
 // and phone / tax / hash values never lose leading zeros.
-var NUM_COLS_ = ['BottlesPerBox','StdCost','KFon','R1','R3','R5','R10','R15','R20','OtherCost','T1','T3','T5','T10','T15','T20',
+var NUM_COLS_ = ['BottlesPerBox','MinStock','StdCost','KFon','R1','R3','R5','R10','R15','R20','OtherCost','T1','T3','T5','T10','T15','T20',
   'Total','Qty','UnitCost','BottlesIn','BottlesLeft','CostPerBottle','Bottles','CountedBottles','Subtotal','Discount','CostTotal',
   'UnitPrice','Amount','PerUnit','LineNo','FailCount','LockedUntil','LastSeq'];
 var BOOL_COLS_ = ['Active','CompanyAccess','MustChangePwd','VatIncluded','ClinicBorrow'];

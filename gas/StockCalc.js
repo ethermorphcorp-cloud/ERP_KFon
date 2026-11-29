@@ -24,6 +24,13 @@ var StockCalc = (function () {
     });
   }
 
-  return { summary: summary };
+  /** OUT when nothing on hand; LOW when available ≤ the product minimum (bottles), or < 5 boxes when no minimum is set. */
+  function status(r, perBox, minBottles) {
+    if (!(r.OnHand > 0)) return "OUT";
+    var min = Number(minBottles) || 0;
+    return (min > 0 ? r.Available <= min : r.Available < (Number(perBox) || 1) * 5) ? "LOW" : "OK";
+  }
+
+  return { summary: summary, status: status };
 })();
 if (typeof module !== 'undefined') module.exports = StockCalc;

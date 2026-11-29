@@ -43,6 +43,7 @@ function getMaster(token) {
     });
   }
   m.stockNames = stockNames_();
+  m.logo = String(settingsMap_().CO_LOGO || '');
   return Perm.stripCost(m, s);
 }
 
@@ -77,6 +78,8 @@ function saveMaster(token, table, record) {
       rec.BottlesPerBox = Number(rec.BottlesPerBox);
       if (!(rec.BottlesPerBox >= 1) || Math.floor(rec.BottlesPerBox) !== rec.BottlesPerBox) throw new Error('จำนวนขวดต่อกล่องต้องเป็นจำนวนเต็มตั้งแต่ 1');
       if (CONFIG.ENTITIES.indexOf(rec.StockOwner) < 0) throw new Error('กรุณาเลือกเจ้าของสต๊อก');
+      if (rec.MinStock === '' || rec.MinStock === null) rec.MinStock = '';
+      else if (rec.MinStock !== undefined) { rec.MinStock = Number(rec.MinStock); if (!(rec.MinStock >= 0) || Math.floor(rec.MinStock) !== rec.MinStock) throw new Error('สต๊อกขั้นต่ำต้องเป็นจำนวนเต็มตั้งแต่ 0'); }
       var old = rows.filter(function (r) { return r.SKU === rec.SKU; })[0];
       if (s.role === 'company') Perm.assert(rec.StockOwner === 'CO' && (!old || old.StockOwner === 'CO'), 'Company admin แก้ได้เฉพาะสินค้าของบริษัท');
       if (old && old.StockOwner !== rec.StockOwner && getRows_('Lots').some(function (l) { return l.SKU === rec.SKU; })) {
@@ -93,7 +96,13 @@ function saveMaster(token, table, record) {
       }
       var id = rec[t.id];
       var existing = id ? rows.filter(function (r) { return String(r[t.id]) === String(id); })[0] : null;
+      var movedGroup = table === 'SaleAgents' && existing && rec.GroupID && rec.GroupID !== existing.GroupID;
       if (existing) { Object.assign(existing, rec); writeRows_(table, [existing]); rec = existing; }
+      if (movedGroup) { // customers of this Sale follow the Sale's group
+        var cs = getRows_('Customers').filter(function (c) { return c.AgentID === rec.AgentID && c.SaleGroupID !== rec.GroupID; });
+        cs.forEach(function (c) { c.SaleGroupID = rec.GroupID; });
+        if (cs.length) writeRows_('Customers', cs);
+      }
       else { rec[t.id] = nextMasterId_(table); appendRows_(table, [rec]); }
     }
     invalidateMaster_();
@@ -156,7 +165,7 @@ function settingsMap_() {
   if (hit) return JSON.parse(hit);
   var m = {};
   getRows_('Settings').forEach(function (r) { m[r.Key] = r.Value; });
-  cache.put(CONFIG.CACHE.SETTINGS, JSON.stringify(m), CONFIG.CACHE.SETTINGS_TTL);
+  try { cache.put(CONFIG.CACHE.SETTINGS, JSON.stringify(m), CONFIG.CACHE.SETTINGS_TTL); } catch (e) { /* too large to cache */ }
   return m;
 }
 
@@ -182,6 +191,7 @@ function prefix_(type) {
 
 var SETTING_KEYS_ = ['CO_NAME', 'CO_ADDRESS', 'CO_TAXID', 'CO_PHONE', 'CO_LOGO', 'STOCK_NAME_CO', 'STOCK_NAME_FON'];
 
+var LOGO_MAX_CHARS_ = 45000; // one Sheets cell holds 50,000 characters
 var STOCK_NAME_DEFAULT_ = { CO: 'บริษัท', FON: 'คุณฝน' };
 /** Display name of a stock owner (Settings STOCK_NAME_<entity>), e.g. บริษัท / คุณฝน. */
 function stockName_(e) { return String(settingsMap_()['STOCK_NAME_' + e] || '').trim() || STOCK_NAME_DEFAULT_[e] || e; }
@@ -209,6 +219,10 @@ function saveSettings(token, kv) {
     if (!out[k]) throw new Error('กรุณาตั้งชื่อสต๊อก ' + e);
     if (out[k].length > 30) throw new Error('ชื่อสต๊อกยาวได้ไม่เกิน 30 ตัวอักษร');
   });
+  if (out.CO_LOGO) {
+    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(out.CO_LOGO) && !/^https:\/\/\S+$/.test(out.CO_LOGO)) throw new Error('รูปโลโก้ไม่ถูกต้อง');
+    if (out.CO_LOGO.length > LOGO_MAX_CHARS_) throw new Error('รูปโลโก้ใหญ่เกินไป');
+  }
   var nCo = out.STOCK_NAME_CO !== undefined ? out.STOCK_NAME_CO : stockName_('CO'), nFon = out.STOCK_NAME_FON !== undefined ? out.STOCK_NAME_FON : stockName_('FON');
   if (nCo === nFon) throw new Error('ชื่อสต๊อกทั้ง 2 ต้องไม่ซ้ำกัน');
   var prefixes = {};
