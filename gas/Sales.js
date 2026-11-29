@@ -192,3 +192,116 @@ function listSales(token, f) {
   }).sort(function (a, b) { return a.Date === b.Date ? (a.DocNo < b.DocNo ? 1 : -1) : (a.Date < b.Date ? 1 : -1); });
   return Perm.stripCost(rows, s);
 }
+
+/* ---------- delivery, clinic return, cancel (Task 10) ---------- */
+
+/** Marks the bill DELIVERED once every line has DeliveredAt. Call inside withLock_. */
+function refreshDelivered_(docNo) {
+  var head = saleHead_(docNo);
+  if (!head || head.Status !== 'OPEN') return;
+  var lines = getRows_('SaleLines').filter(function (l) { return l.DocNo === docNo; });
+  if (lines.length && lines.every(function (l) { return l.DeliveredAt; })) { head.Status = 'DELIVERED'; writeRows_('Sales', [head]); }
+}
+
+function openSaleForWrite_(s, docNo) {
+  var head = saleHead_(docNo);
+  if (!head) throw new Error('ไม่พบเอกสาร ' + docNo);
+  Perm.assert(canOpenSale_(s, head), 'ไม่มีสิทธิ์แก้เอกสารนี้');
+  if (head.Type === 'CS') throw new Error('ยกเลิกที่ใบขาย SO');
+  if (head.Status === 'CANCELLED') throw new Error('บิลนี้ถูกยกเลิกแล้ว');
+  return head;
+}
+
+function deliverLines(token, docNo, lineNos) {
+  var s = requireAuth_(token);
+  lineNos = (lineNos || []).map(Number);
+  if (!lineNos.length) throw new Error('กรุณาเลือกรายการ');
+  return withLock_(function () {
+    openSaleForWrite_(s, docNo);
+    var lines = getRows_('SaleLines').filter(function (l) { return l.DocNo === docNo && lineNos.indexOf(Number(l.LineNo)) > -1; });
+    if (lines.length !== lineNos.length) throw new Error('ไม่พบรายการ');
+    lines.forEach(function (l) { if (l.ClinicBorrow) throw new Error('ใช้ปุ่มคืนแล้วในรายงานยืมยา'); });
+    var now = nowBkk_();
+    lines.forEach(function (l) { if (!l.DeliveredAt) l.DeliveredAt = now; });
+    writeRows_('SaleLines', lines);
+    refreshDelivered_(docNo);
+    return { delivered: lines.length, Status: saleHead_(docNo).Status };
+  });
+}
+
+function markClinicReturned(token, docNo, lineNo) {
+  var s = requireAuth_(token);
+  return withLock_(function () {
+    openSaleForWrite_(s, docNo);
+    var l = getRows_('SaleLines').filter(function (x) { return x.DocNo === docNo && Number(x.LineNo) === Number(lineNo); })[0];
+    if (!l) throw new Error('ไม่พบรายการ');
+    if (!l.ClinicBorrow) throw new Error('รายการนี้ไม่ได้ยืมจากคลินิก');
+    if (l.ReturnedAt) throw new Error('คืนแล้ว');
+    var now = nowBkk_();
+    l.ReturnedAt = now;
+    if (!l.DeliveredAt) l.DeliveredAt = now;
+    writeRows_('SaleLines', [l]);
+    refreshDelivered_(docNo);
+    return { ok: true };
+  });
+}
+
+function cancelSale(token, docNo, reason) {
+  var s = requireAuth_(token);
+  reason = String(reason || '').trim();
+  if (!reason) throw new Error('กรุณาระบุเหตุผลที่ยกเลิก');
+  return withLock_(function () {
+    var head = openSaleForWrite_(s, docNo);
+    var lines = getRows_('SaleLines').filter(function (l) { return l.DocNo === docNo; });
+    var lots = getRows_('Lots'), touchedIds = {}, moves = [], allocs = [];
+    lines.forEach(function (l) {
+      if (!l.AllocJSON) return;
+      JSON.parse(l.AllocJSON).forEach(function (a) {
+        allocs.push(a);
+        touchedIds[a.LotID] = 1;
+        moves.push({ Entity: l.Source, SKU: l.SKU, LotID: a.LotID, Bottles: Number(a.Bottles), Type: 'CANCEL_RETURN', RefDoc: docNo });
+      });
+    });
+    var released = Fifo.release(lots.filter(function (x) { return touchedIds[x.LotID]; }), allocs);
+    writeRows_('Lots', released);
+    addMoves_(moves);
+    var heads = [head];
+    if (head.LinkedDoc) { var cs = saleHead_(head.LinkedDoc); if (cs) heads.push(cs); }
+    heads.forEach(function (h) { h.Status = 'CANCELLED'; h.Note = (h.Note ? h.Note + ' · ' : '') + 'ยกเลิก: ' + reason + ' (' + s.name + ')'; });
+    writeRows_('Sales', heads);
+    var comm = getRows_('Commissions').filter(function (c) { return c.DocNo === docNo; }).map(clean_);
+    var today = todayBkk_();
+    appendRows_('Commissions', Commission.negate(comm).map(function (c) { c.Date = today; return c; }));
+    return { DocNo: docNo, LinkedDoc: head.LinkedDoc || null, returned: allocs.length };
+  });
+}
+
+function listPendingLines(token, f) {
+  var s = requireAuth_(token);
+  f = f || {};
+  var today = todayBkk_(), heads = {}, cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), products = byKeyOf_(getRows_('Products'), 'SKU');
+  getRows_('Sales').forEach(function (d) {
+    if (d.Status === 'CANCELLED' || (d.Type !== 'SO' && d.Type !== 'CO') || !Perm.canSee(s, d.Entity)) return;
+    if (f.Entity && d.Entity !== f.Entity) return;
+    heads[d.DocNo] = d;
+  });
+  return getRows_('SaleLines').filter(function (l) { return heads[l.DocNo] && !l.DeliveredAt && !l.ClinicBorrow; }).map(function (l) {
+    var d = heads[l.DocNo], p = products[l.SKU] || {};
+    return { DocNo: l.DocNo, LineNo: l.LineNo, Date: d.Date, Type: d.Type, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '', SKU: l.SKU,
+      Name: l.Kind === 'other' ? l.Description : (p.Name || l.SKU),
+      Display: l.Kind === 'other' ? l.Qty + ' รายการ' : l.Qty + ' ' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด'),
+      Source: l.Source, DeliveryDate: l.DeliveryDate, Note: l.Note, Overdue: !!l.DeliveryDate && l.DeliveryDate < today };
+  }).sort(function (a, b) { return a.DeliveryDate === b.DeliveryDate ? (a.DocNo < b.DocNo ? -1 : 1) : (a.DeliveryDate < b.DeliveryDate ? -1 : 1); });
+}
+
+/** Bottles reserved by undelivered lines of non-cancelled bills, for one stock entity: [{SKU, Bottles}]. */
+function listOpenLines_(entity) {
+  var live = {};
+  getRows_('Sales').forEach(function (d) { if (d.Status !== 'CANCELLED' && (d.Type === 'SO' || d.Type === 'CO')) live[d.DocNo] = 1; });
+  var by = {};
+  getRows_('SaleLines').forEach(function (l) {
+    if (!live[l.DocNo] || l.DeliveredAt || l.Kind !== 'product' || l.Source !== entity || !l.AllocJSON) return;
+    by[l.SKU] = (by[l.SKU] || 0) + JSON.parse(l.AllocJSON).reduce(function (a, x) { return a + Number(x.Bottles); }, 0);
+  });
+  return Object.keys(by).map(function (k) { return { SKU: k, Bottles: by[k] }; });
+}

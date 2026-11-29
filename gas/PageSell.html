@@ -323,3 +323,57 @@ Pages.Sell = {
   }
 };
 </script>
+<script>
+/* Task 10: pending-delivery tab and bill actions */
+Object.assign(Pages.Sell, {
+  countPending: function (el) {
+    api('listPendingLines', {}).then(function (rows) { var b = $('#slPendN', el); if (b) { b.textContent = rows.length; b.className = 'rt-badge' + (rows.some(function (r) { return r.Overdue; }) ? ' rt-badge--danger' : rows.length ? ' rt-badge--warning' : ''); } });
+  },
+  drawPending: function (el, body) {
+    var self = this;
+    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="pdTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="pdFoot"></div></div>';
+    api('listPendingLines', {}).then(function (rows) {
+      var b = $('#slPendN', el); if (b) b.textContent = rows.length;
+      $('#pdTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>กำหนดส่ง</th><th>เลขที่</th><th>ลูกค้า</th><th>รายการ</th><th class="num">จำนวน</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr' + (r.Overdue ? ' class="app-row-over"' : '') + '><td>' + fmtDate(r.DeliveryDate) + (r.Overdue ? ' ' + badge('เลยกำหนด', 'danger') : '') + '</td><td class="rt-mono"><a href="#" data-open="' + esc(r.DocNo) + '">' + esc(r.DocNo) + '</a></td><td>' + esc(r.Customer || '–') + '</td>' +
+            '<td class="cell-main">' + esc(r.Name) + (r.SKU ? '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · ' + (r.Source === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + '</div>' : '') + '</td><td class="num">' + esc(r.Display) + '</td><td>' + esc(r.Note || '') + '</td>' +
+            '<td class="actions"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-dl="' + esc(r.DocNo) + '|' + r.LineNo + '">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button></td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีรายการรอส่ง</div>';
+      $('#pdFoot', body).innerHTML = '<span>รอส่ง ' + rows.length + ' รายการ · เลยกำหนด ' + rows.filter(function (r) { return r.Overdue; }).length + ' รายการ</span><span>ไม่รวมรายการยืมคลินิก</span>';
+      $$('[data-dl]', body).forEach(function (btn) { btn.onclick = function () { var p = btn.getAttribute('data-dl').split('|'); call('deliverLines', p[0], [Number(p[1])]).then(function (r) { toast('success', 'ส่งแล้ว', p[0] + (r.Status === 'DELIVERED' ? ' · ส่งครบทั้งบิล' : '')); self.drawPending(el, body); }); }; });
+      $$('[data-open]', body).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); self.openBill(a.getAttribute('data-open'), el); }; });
+    }, function (e) { $('#pdTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  billActions: function (d, md, el) {
+    var self = this, h = d.header;
+    var reopen = function () { md.remove(); self.openBill(h.DocNo, el); if (self.tab === 'pending') self.drawTab(el); else self.load(el); };
+    if (h.Type === 'CS' || h.Status === 'CANCELLED') return;
+    d.lines.forEach(function (l) {
+      var cell = $('[data-la="' + l.LineNo + '"]', md);
+      if (!cell) return;
+      if (l.ClinicBorrow && !l.ReturnedAt) cell.innerHTML = '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button">คืนแล้ว</button>';
+      else if (!l.ClinicBorrow && !l.DeliveredAt) cell.innerHTML = '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button">ส่งแล้ว</button>';
+      var b = $('button', cell);
+      if (b) b.onclick = function () {
+        (l.ClinicBorrow ? call('markClinicReturned', h.DocNo, l.LineNo) : call('deliverLines', h.DocNo, [l.LineNo])).then(function () { toast('success', l.ClinicBorrow ? 'บันทึกคืนคลินิกแล้ว' : 'ส่งแล้ว', h.DocNo + ' · แถว ' + l.LineNo); reopen(); });
+      };
+    });
+    var acts = $('#sbActs', md);
+    acts.innerHTML = '<button class="rt-btn rt-btn--danger" type="button" id="sbCancel">ยกเลิกทั้งบิล</button>' +
+      (h.Outstanding > 0 ? '<button class="rt-btn rt-btn--primary" type="button" id="sbPayBtn">รับชำระ</button>' : '');
+    var pb = $('#sbPayBtn', md);
+    if (pb) pb.onclick = function () { openPaymentModal(h.DocNo, h.Outstanding, reopen, 'รับชำระ'); };
+    $('#sbCancel', md).onclick = function () {
+      promptBox('ยกเลิกทั้งบิล ' + h.DocNo, 'เหตุผลที่ยกเลิก', '').then(function (reason) {
+        if (reason === null || reason === undefined) return;
+        if (!String(reason).trim()) return toast('error', 'กรุณาระบุเหตุผลที่ยกเลิก');
+        confirmBox('ยืนยันยกเลิกทั้งบิล', 'สินค้าทุกแถวจะคืนเข้าล็อตเดิม' + (h.LinkedDoc ? ', เอกสาร <b>' + esc(h.LinkedDoc) + '</b> ถูกยกเลิกด้วย' : '') + (h.Type === 'SO' ? ' และหักค่าคอมคืน' : '') + '<br>ยกเลิกแล้วย้อนกลับไม่ได้', 'ยกเลิกบิล', true).then(function (ok) {
+          if (!ok) return;
+          call('cancelSale', h.DocNo, reason).then(function () { toast('success', 'ยกเลิกบิลแล้ว', h.DocNo); reopen(); });
+        });
+      });
+    };
+  }
+});
+</script>
