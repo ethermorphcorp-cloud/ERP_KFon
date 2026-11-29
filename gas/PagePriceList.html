@@ -1,0 +1,187 @@
+<style>
+.pl-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
+.pl-side{display:flex;flex-direction:column;gap:12px}
+.pl-side .rt-card{padding:12px}
+.pl-side h3{margin:0;font-size:14px;font-weight:600}
+.pl-side .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.pl-item{all:unset;box-sizing:border-box;display:block;width:100%;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px}
+.pl-item span{display:block;font-size:12px;color:var(--ink-muted)}
+.pl-item:hover{background:var(--surface-hover)}
+.pl-item[aria-pressed="true"]{background:var(--primary-soft);color:var(--primary);font-weight:600}
+.pl-table input.rt-input{height:32px;width:96px;text-align:right;padding:0 8px}
+.pl-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 20px}
+.pl-head h1{margin:0;font-size:22px}
+.pl-crumb{font-size:13px;color:var(--ink-muted)}
+.pl-legend{display:flex;gap:14px;font-size:12px;color:var(--ink-muted);align-items:center}
+.pl-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--control-border)}
+.pl-legend i.inh{border-style:dashed;background:var(--surface-sunken)}
+@media (max-width:900px){.pl-layout{grid-template-columns:1fr}}
+</style>
+<script>
+Pages.PriceList = {
+  st: null,
+  render: function (el) {
+    var self = this, u = State.user;
+    var owners = visibleEntities();
+    this.st = { owner: owners.indexOf('FON') > -1 ? 'FON' : 'CO', type: 'sell', group: '', agent: '', unit: 'box', q: '', counts: {} };
+    el.innerHTML = '<div class="rt-card pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div style="display:flex;gap:12px;align-items:center">' +
+      (owners.length > 1 ? '<div class="app-seg" role="radiogroup" aria-label="เจ้าของราคา" id="plOwner">' + owners.map(function (o) { return '<button type="button" data-o="' + o + '">' + (o === 'CO' ? 'บริษัท' : 'K.Fon') + '</button>'; }).join('') + '</div>' : '') +
+      '<button class="rt-btn rt-btn--primary" type="button" id="plSave">' + icon('check') + 'บันทึก</button></div></div>' +
+      '<div class="pl-layout" style="margin-top:16px"><div class="pl-side" id="plSide"></div><div class="rt-card" style="overflow:hidden">' +
+      '<div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="plQ" placeholder="ค้นหา SKU / ชื่อสินค้า" aria-label="ค้นหาสินค้า"></div>' +
+      '<div class="app-seg" role="radiogroup" aria-label="หน่วย" id="plUnit"><button type="button" data-u="box">กล่อง</button><button type="button" data-u="bottle">ขวด</button></div>' +
+      '<span class="rt-filterbar__spacer"></span><span id="plLegend"></span><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="plCopy" hidden>' + icon('copy', 'rt-icon--sm') + 'คัดลอกจาก Sale อื่น</button></div>' +
+      '<div class="rt-table-wrap" id="plTable"></div><div class="rt-table-foot" id="plFoot"></div></div></div>';
+    $$('#plOwner [data-o]', el).forEach(function (b) { b.onclick = function () { self.st.owner = b.getAttribute('data-o'); self.st.type = 'sell'; self.drawSide(el); self.load(el); }; });
+    $$('#plUnit [data-u]', el).forEach(function (b) { b.onclick = function () { self.st.unit = b.getAttribute('data-u'); self.load(el); }; });
+    var t; $('#plQ', el).oninput = function () { clearTimeout(t); t = setTimeout(function () { self.st.q = $('#plQ', el).value; self.load(el); }, 300); };
+    $('#plSave', el).onclick = function () { self.save(el); };
+    $('#plCopy', el).onclick = function () { self.copyFrom(el); };
+    loading(true);
+    Promise.all([getMaster(true), api('getFonPriceCounts')]).then(function (r) {
+      loading(false);
+      self.st.counts = r[1] || {};
+      var g = (State.master.saleGroups || [])[0];
+      self.st.group = g ? g.GroupID : '';
+      self.drawSide(el); self.load(el);
+    }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
+  },
+  canEdit: function () { return seesCost(this.st.owner); },
+  types: function () {
+    var o = this.st.owner, t = [];
+    if (seesCost(o)) t.push(['cost', 'ราคาทุน']);
+    t.push(['sell', 'ราคาขาย']);
+    if (o === 'FON' && State.user.role === 'super') t.push(['comm', 'ค่าคอมแอดมิน']);
+    return t;
+  },
+  drawSide: function (el) {
+    var self = this, st = this.st, m = State.master, sup = State.user.role === 'super';
+    $$('#plOwner [data-o]', el).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-o') === st.owner); b.setAttribute('aria-checked', b.getAttribute('data-o') === st.owner); });
+    var html = '<nav class="rt-card" aria-label="ประเภทราคา"><div class="hd"><h3>ประเภทราคา</h3></div>' + this.types().map(function (t) { return '<button class="pl-item" type="button" data-t="' + t[0] + '" aria-pressed="' + (st.type === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</nav>';
+    if (st.owner === 'FON' && st.type === 'sell') {
+      var groups = m.saleGroups || [], agents = (m.saleAgents || []).filter(function (a) { return a.GroupID === st.group && a.Active !== false; });
+      var gname = nameOf(groups, 'GroupID', st.group);
+      html += '<section class="rt-card" aria-label="Sale Group"><div class="hd"><h3>Sale Group</h3>' + (sup ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddG" aria-label="เพิ่ม Sale Group">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div>' +
+        (groups.length ? groups.map(function (g) { var n = (m.saleAgents || []).filter(function (a) { return a.GroupID === g.GroupID; }).length; return '<button class="pl-item" type="button" data-g="' + esc(g.GroupID) + '" aria-pressed="' + (st.group === g.GroupID) + '">' + esc(g.Name) + '<span>' + n + ' Sale</span></button>'; }).join('') : '<div class="app-empty" style="padding:12px">ยังไม่มี Sale group</div>') + '</section>';
+      if (st.group) html += '<section class="rt-card" aria-label="Sale Agent"><div class="hd"><div><h3>Sale Agent</h3><span style="font-size:12px;color:var(--ink-muted)">ใน ' + esc(gname) + '</span></div>' + (sup ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddA" aria-label="เพิ่ม Sale Agent">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div>' +
+        '<button class="pl-item" type="button" data-a="" aria-pressed="' + (!st.agent) + '">ราคากลาง ' + esc(gname) + '<span>ใช้เมื่อ Sale ไม่ได้ตั้งราคาเอง</span></button>' +
+        agents.map(function (a) { var n = st.counts['A:' + a.AgentID] || 0; return '<button class="pl-item" type="button" data-a="' + esc(a.AgentID) + '" aria-pressed="' + (st.agent === a.AgentID) + '">' + esc(a.Name) + '<span>' + (n ? 'ตั้งเอง ' + n + ' สินค้า' : 'ใช้ราคากลางทั้งหมด') + '</span></button>'; }).join('') + '</section>';
+    }
+    $('#plSide', el).innerHTML = html;
+    $$('[data-t]', el).forEach(function (b) { b.onclick = function () { st.type = b.getAttribute('data-t'); self.drawSide(el); self.load(el); }; });
+    $$('[data-g]', el).forEach(function (b) { b.onclick = function () { st.group = b.getAttribute('data-g'); st.agent = ''; self.drawSide(el); self.load(el); }; });
+    $$('[data-a]', el).forEach(function (b) { b.onclick = function () { st.agent = b.getAttribute('data-a'); self.drawSide(el); self.load(el); }; });
+    var addG = $('#plAddG', el), addA = $('#plAddA', el);
+    if (addG) addG.onclick = function () { openRecordForm('SaleGroups', null, function (g) { st.group = g.GroupID; st.agent = ''; self.drawSide(el); self.load(el); }); };
+    if (addA) addA.onclick = function () { openRecordForm('SaleAgents', { GroupID: st.group, Active: true }, function (a) { st.agent = a.AgentID; self.drawSide(el); self.load(el); }); };
+  },
+  crumb: function () {
+    var st = this.st, m = State.master, t = { cost: 'ราคาทุน', sell: 'ราคาขาย', comm: 'ค่าคอมแอดมิน' }[st.type];
+    var parts = [st.owner === 'CO' ? 'บริษัท' : 'K.Fon', t];
+    if (st.owner === 'FON' && st.type === 'sell' && st.group) { parts.push(nameOf(m.saleGroups, 'GroupID', st.group)); parts.push(st.agent ? nameOf(m.saleAgents, 'AgentID', st.agent) : 'ราคากลาง'); }
+    return parts.join(' › ');
+  },
+  load: function (el) {
+    var self = this, st = this.st;
+    $$('#plUnit [data-u]', el).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-u') === st.unit); });
+    $('#plCrumb', el).textContent = this.crumb();
+    var editable = this.canEdit() && (st.owner === 'CO' || State.user.role === 'super');
+    $('#plSave', el).hidden = !editable;
+    $('#plCopy', el).hidden = !(editable && st.owner === 'FON' && st.type === 'sell' && st.group);
+    $('#plUnit', el).style.display = st.owner === 'FON' && st.type === 'cost' ? 'none' : '';
+    var p;
+    if (st.owner === 'FON' && st.type === 'sell') {
+      if (!st.group) { $('#plTable', el).innerHTML = '<div class="app-empty">สร้าง Sale group ก่อนตั้งราคา</div>'; return; }
+      p = api('getFonPriceMatrix', { groupId: st.group, agentId: st.agent || null, unit: st.unit, q: st.q });
+    } else if (st.owner === 'FON' && st.type === 'cost') p = api('getFonCosts', st.q);
+    else if (st.owner === 'FON' && st.type === 'comm') p = api('getCommissionRates', st.unit);
+    else if (st.owner === 'CO' && seesCost('CO')) p = api('getCoPrices', st.q, st.unit);
+    else p = api('getRetailPrices', st.unit).then(function (rows) { var q = st.q.toLowerCase(); return rows.filter(function (r) { return !q || (r.SKU + ' ' + r.Name).toLowerCase().indexOf(q) > -1; }); });
+    $('#plTable', el).innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
+    p.then(function (rows) { self.rows = rows; self.drawTable(el, editable); }, function (e) { $('#plTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  inp: function (val, ph, key, editable, label) {
+    var v = val === null || val === undefined ? '' : val;
+    return '<input class="rt-input rt-num' + (ph !== null && ph !== undefined && v === '' ? ' app-inherit' : '') + '" inputmode="decimal" data-k="' + key + '" value="' + esc(v) + '"' + (ph !== null && ph !== undefined ? ' placeholder="' + esc(num(ph, ph % 1 ? 2 : 0)) + '"' : '') + (editable ? '' : ' disabled') + (label ? ' aria-label="' + esc(label) + '"' : '') + '>';
+  },
+  drawTable: function (el, editable) {
+    var st = this.st, rows = this.rows || [], self = this, m = State.master, html = '', foot = '', legend = '';
+    var tierHead = TIERS.map(function (t) { return '<th class="num">' + t + '+</th>'; }).join('');
+    var gname = function (id) { return nameOf(m.groups, 'ID', id); };
+    var groupCell = function (r, i) { if (i > 0 && rows[i - 1].GroupID === r.GroupID) return ''; var n = 1; while (rows[i + n] && rows[i + n].GroupID === r.GroupID) n++; return '<td rowspan="' + n + '">' + esc(gname(r.GroupID)) + '</td>'; };
+    if (!rows.length) { $('#plTable', el).innerHTML = '<div class="app-empty">ไม่พบสินค้า</div>'; $('#plFoot', el).innerHTML = ''; return; }
+    if (st.owner === 'FON' && st.type === 'sell') {
+      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th>' + tierHead + '</tr></thead><tbody>' + rows.map(function (r, i) {
+        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + ' · ' + (r.StockOwner === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + '</div></td>' + TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.own[c], st.agent ? r.inherited[c] : null, c, editable, r.SKU + ' ราคา ' + t + '+') + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+      legend = st.agent ? '<span class="pl-legend"><span><i></i>ตั้งเฉพาะ ' + esc(nameOf(m.saleAgents, 'AgentID', st.agent)) + '</span><span><i class="inh"></i>ใช้ราคากลาง ' + esc(nameOf(m.saleGroups, 'GroupID', st.group)) + '</span></span>' : '';
+      foot = '<span>ขั้นราคานับจากจำนวนรวมของ Product group เดียวกันและหน่วยเดียวกันในออเดอร์</span><span>' + (st.agent ? 'ช่องว่าง = ใช้ราคากลาง ' + esc(nameOf(m.saleGroups, 'GroupID', st.group)) : 'ช่องว่าง = ใช้ขั้นต่ำกว่าที่มีราคา') + '</span>';
+    } else if (st.owner === 'FON' && st.type === 'cost') {
+      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th><th>หน่วย</th><th class="num">จากบริษัท (ขาย K.Fon)</th><th class="num">จากผู้ขายอื่น</th></tr></thead><tbody>' + rows.map(function (r, i) {
+        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td>' + UNIT_LABEL[r.Unit] + '</td><td class="num">' + (r.KFon === null ? '–' : num(r.KFon)) + '</td><td class="num">' + self.inp(r.OtherCost, null, 'other', editable) + '</td></tr>';
+      }).join('') + '</tbody></table>';
+      foot = '<span>"จากบริษัท" แก้ที่ บริษัท › ราคาขาย (คอลัมน์ ขาย K.Fon)</span><span>ราคาต่อหน่วย</span>';
+    } else if (st.owner === 'FON' && st.type === 'comm') {
+      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th>' + tierHead + '</tr></thead><tbody>' + rows.map(function (r, i) {
+        return '<tr data-i="' + i + '"><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.GroupID) + '</div></td>' + TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.cells[c], null, c, editable) + '</td>'; }).join('') + '</tr>';
+      }).join('') + '</tbody></table>';
+      foot = '<span>บาทต่อ' + UNIT_LABEL[st.unit] + ' · ขั้นนับจากจำนวนรวมของ Product group และหน่วยเดียวกันในบิล</span><span>ค่าคอมเข้าผู้สร้างบิล</span>';
+    } else {
+      var costView = st.type === 'cost', hasCost = seesCost('CO');
+      html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th>' + (costView ? '<th class="num">ราคาทุน</th><th class="num">ขาย K.Fon</th>' : tierHead + (hasCost ? '<th class="num">ขาย K.Fon</th>' : '')) + '</tr></thead><tbody>' + rows.map(function (r, i) {
+        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td>' +
+          (costView ? '<td class="num">' + self.inp(r.StdCost, null, 'std', editable) + '</td><td class="num">' + self.inp(r.KFon, null, 'kfon', editable) + '</td>'
+            : TIERS.map(function (t, c) { return '<td class="num">' + self.inp(r.retail[c], null, c, editable) + '</td>'; }).join('') + (hasCost ? '<td class="num">' + self.inp(r.KFon, null, 'kfon', editable) + '</td>' : '')) + '</tr>';
+      }).join('') + '</tbody></table>';
+      foot = costView ? '<span>ราคาทุนใช้อ้างอิง · ขาย K.Fon = ราคาที่บริษัทขายให้คุณฝน (= ต้นทุนคุณฝนจากบริษัท)</span><span>ราคาต่อ' + UNIT_LABEL[st.unit] + '</span>' : '<span>ขายปลีกบริษัทแบบขั้นบันได นับจาก Product group และหน่วยเดียวกันในบิล</span><span>ราคาต่อ' + UNIT_LABEL[st.unit] + '</span>';
+    }
+    $('#plTable', el).innerHTML = html;
+    $('#plLegend', el).innerHTML = legend;
+    $('#plFoot', el).innerHTML = foot + (editable ? '' : '<span>' + badge('อ่านอย่างเดียว') + '</span>');
+  },
+  readCells: function (tr) { return TIERS.map(function (t, c) { var v = $('[data-k="' + c + '"]', tr).value.replace(/,/g, '').trim(); return v === '' ? null : Number(v); }); },
+  val: function (tr, k) { var e = $('[data-k="' + k + '"]', tr); if (!e) return undefined; var v = e.value.replace(/,/g, '').trim(); return v === '' ? null : Number(v); },
+  save: function (el) {
+    var st = this.st, rows = this.rows || [], self = this, out = [], bad = false;
+    $$('#plTable tr[data-i]', el).forEach(function (tr) {
+      $$('input', tr).forEach(function (i) { var v = i.value.replace(/,/g, '').trim(); if (v !== '' && !(Number(v) >= 0)) bad = true; });
+    });
+    if (bad) return toast('error', 'ราคาต้องเป็นตัวเลขไม่ติดลบ');
+    var trs = $$('#plTable tr[data-i]', el), p;
+    if (st.owner === 'FON' && st.type === 'sell') {
+      trs.forEach(function (tr) { out.push({ SKU: rows[Number(tr.getAttribute('data-i'))].SKU, cells: self.readCells(tr) }); });
+      p = call('saveFonPrices', { scope: st.agent ? 'A:' + st.agent : 'G:' + st.group, unit: st.unit, rows: out });
+    } else if (st.owner === 'FON' && st.type === 'cost') {
+      trs.forEach(function (tr) { var r = rows[Number(tr.getAttribute('data-i'))]; out.push({ SKU: r.SKU, Unit: r.Unit, OtherCost: self.val(tr, 'other') }); });
+      p = call('saveFonCosts', out);
+    } else if (st.owner === 'FON' && st.type === 'comm') {
+      trs.forEach(function (tr) { out.push({ GroupID: rows[Number(tr.getAttribute('data-i'))].GroupID, cells: self.readCells(tr) }); });
+      p = call('saveCommissionRates', st.unit, out);
+    } else {
+      trs.forEach(function (tr) {
+        var r = rows[Number(tr.getAttribute('data-i'))], o = { SKU: r.SKU, Unit: r.Unit };
+        if (st.type === 'cost') { o.StdCost = self.val(tr, 'std'); o.KFon = self.val(tr, 'kfon'); }
+        else { o.retail = self.readCells(tr); var k = self.val(tr, 'kfon'); if (k !== undefined) o.KFon = k; }
+        out.push(o);
+      });
+      p = call('saveCoPrices', out);
+    }
+    p.then(function () { toast('success', 'บันทึกราคาแล้ว', self.crumb()); return api('getFonPriceCounts'); }).then(function (c) { st.counts = c || st.counts; self.drawSide(el); self.load(el); });
+  },
+  copyFrom: function (el) {
+    var st = this.st, m = State.master, self = this, to = st.agent ? 'A:' + st.agent : 'G:' + st.group;
+    var choices = [];
+    (m.saleGroups || []).forEach(function (g) {
+      choices.push({ v: 'G:' + g.GroupID, l: 'ราคากลาง ' + g.Name });
+      (m.saleAgents || []).filter(function (a) { return a.GroupID === g.GroupID; }).forEach(function (a) { choices.push({ v: 'A:' + a.AgentID, l: '   ' + a.Name + ' (' + g.Name + ')' }); });
+    });
+    choices = choices.filter(function (c) { return c.v !== to; });
+    var md = modal({ title: 'คัดลอกจาก Sale อื่น', width: 480, sub: 'ราคาหน่วย' + UNIT_LABEL[st.unit] + ' ของ "' + esc(this.crumb()) + '" จะถูกแทนที่ทั้งหมด',
+      body: '<div class="rt-field"><label class="rt-label" for="cpFrom">คัดลอกจาก</label><select class="rt-select" id="cpFrom">' + choices.map(function (c) { return '<option value="' + esc(c.v) + '">' + esc(c.l) + '</option>'; }).join('') + '</select></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="cpGo">คัดลอก</button>' });
+    $('#cpGo', md).onclick = function () {
+      call('copyFonPrices', $('#cpFrom', md).value, to, st.unit).then(function (r) { md.remove(); toast('success', 'คัดลอกแล้ว ' + r.copied + ' สินค้า'); return api('getFonPriceCounts'); }).then(function (c) { st.counts = c || st.counts; self.drawSide(el); self.load(el); });
+    };
+  }
+};
+</script>

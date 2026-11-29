@@ -1,0 +1,251 @@
+// Price storage: CO cost / retail tiers / ขาย K.Fon, FON other-vendor cost, FON tiered sale prices, admin commission.
+var T_COLS_ = ['T1', 'T3', 'T5', 'T10', 'T15', 'T20'];
+var R_COLS_ = ['R1', 'R3', 'R5', 'R10', 'R15', 'R20'];
+
+function cells_(row, cols) { return cols.map(function (c) { return row && row[c] !== null && row[c] !== undefined && row[c] !== '' ? Number(row[c]) : null; }); }
+function setCells_(row, cols, cells) { cols.forEach(function (c, i) { var v = cells ? cells[i] : null; row[c] = v === null || v === undefined || v === '' || isNaN(Number(v)) ? '' : Number(v); }); }
+function allEmpty_(cells) { return !cells || cells.every(function (v) { return v === null || v === undefined || v === '' || isNaN(Number(v)); }); }
+function checkUnit_(u) { if (u !== 'box' && u !== 'bottle') throw new Error('หน่วยไม่ถูกต้อง'); }
+function checkCells_(cells) {
+  (cells || []).forEach(function (v) { if (v !== null && v !== undefined && v !== '' && !(Number(v) >= 0)) throw new Error('ราคาต้องเป็นตัวเลขไม่ติดลบ'); });
+}
+function matchQ_(p, q) { q = String(q || '').trim().toLowerCase(); return !q || (p.SKU + ' ' + p.Name).toLowerCase().indexOf(q) > -1; }
+function activeProducts_(owner) {
+  return getRows_('Products').filter(function (p) { return p.Active !== false && (!owner || p.StockOwner === owner); })
+    .sort(function (a, b) { return String(a.GroupID).localeCompare(String(b.GroupID)) || a.SKU.localeCompare(b.SKU); });
+}
+
+/* ---------- CO ---------- */
+function getCoPrices(token, q, unit) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.seesCost(s, 'CO'), 'ไม่มีสิทธิ์ดูราคาทุนบริษัท');
+  var byKey = {};
+  getRows_('CoPrices').forEach(function (r) { byKey[r.SKU + '|' + r.Unit] = r; });
+  var out = [];
+  activeProducts_('CO').filter(function (p) { return matchQ_(p, q); }).forEach(function (p) {
+    (unit ? [unit] : ['box', 'bottle']).forEach(function (u) {
+      var r = byKey[p.SKU + '|' + u] || {};
+      out.push({ SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, Unit: u, StdCost: r.StdCost === undefined ? null : r.StdCost,
+        KFon: r.KFon === undefined ? null : r.KFon, retail: cells_(r, R_COLS_) });
+    });
+  });
+  return out;
+}
+
+function getRetailPrices(token, unit) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canSee(s, 'CO'), 'ไม่มีสิทธิ์ดูราคาบริษัท');
+  var byKey = {};
+  getRows_('CoPrices').forEach(function (r) { byKey[r.SKU + '|' + r.Unit] = r; });
+  var out = [];
+  activeProducts_('CO').forEach(function (p) {
+    (unit ? [unit] : ['box', 'bottle']).forEach(function (u) {
+      out.push({ SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, Unit: u, retail: cells_(byKey[p.SKU + '|' + u], R_COLS_) });
+    });
+  });
+  return out;
+}
+
+function saveCoPrices(token, rows) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canEditPrices(s, 'CO'), 'ไม่มีสิทธิ์ตั้งราคาบริษัท');
+  var owner = byKeyOf_(getRows_('Products'), 'SKU');
+  (rows || []).forEach(function (r) {
+    checkUnit_(r.Unit);
+    if (!owner[r.SKU] || owner[r.SKU].StockOwner !== 'CO') throw new Error('สินค้า ' + r.SKU + ' ไม่ใช่สินค้าบริษัท');
+    checkCells_([r.StdCost, r.KFon].concat(r.retail || []));
+  });
+  return withLock_(function () {
+    var existing = {}, upd = [], add = [];
+    getRows_('CoPrices').forEach(function (r) { existing[r.SKU + '|' + r.Unit] = r; });
+    (rows || []).forEach(function (r) {
+      var row = existing[r.SKU + '|' + r.Unit] || { SKU: r.SKU, Unit: r.Unit };
+      if (r.StdCost !== undefined) row.StdCost = r.StdCost === null || r.StdCost === '' ? '' : Number(r.StdCost);
+      if (r.KFon !== undefined) row.KFon = r.KFon === null || r.KFon === '' ? '' : Number(r.KFon);
+      if (r.retail !== undefined) setCells_(row, R_COLS_, r.retail);
+      (row._row ? upd : add).push(row);
+    });
+    writeRows_('CoPrices', upd);
+    appendRows_('CoPrices', add);
+    return { saved: upd.length + add.length };
+  });
+}
+
+/* ---------- FON sale prices ---------- */
+function getFonPriceMatrix(token, o) {
+  requireAuth_(token);
+  o = o || {};
+  checkUnit_(o.unit);
+  if (!o.groupId) throw new Error('กรุณาเลือก Sale group');
+  var mine = {}, grp = {};
+  var own = o.agentId ? 'A:' + o.agentId : 'G:' + o.groupId;
+  getRows_('FonPrices').forEach(function (r) {
+    if (r.Unit !== o.unit) return;
+    if (r.Scope === own) mine[r.SKU] = r;
+    if (o.agentId && r.Scope === 'G:' + o.groupId) grp[r.SKU] = r;
+  });
+  return activeProducts_(null).filter(function (p) { return matchQ_(p, o.q); }).map(function (p) {
+    return { SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, StockOwner: p.StockOwner,
+      own: cells_(mine[p.SKU], T_COLS_), inherited: o.agentId ? cells_(grp[p.SKU], T_COLS_) : [null, null, null, null, null, null] };
+  });
+}
+
+/** Counts of products with their own prices per scope, for the Sale lists. */
+function getFonPriceCounts(token) {
+  requireAuth_(token);
+  var out = {}, seen = {};
+  getRows_('FonPrices').forEach(function (r) {
+    var k = r.Scope + '|' + r.SKU;
+    if (seen[k]) return;
+    seen[k] = 1;
+    out[r.Scope] = (out[r.Scope] || 0) + 1;
+  });
+  return out;
+}
+
+function checkScope_(scope) {
+  var m = String(scope || '').match(/^([GA]):(.+)$/);
+  if (!m) throw new Error('scope ไม่ถูกต้อง');
+  var ok = m[1] === 'G' ? getRows_('SaleGroups').some(function (g) { return g.GroupID === m[2]; })
+    : getRows_('SaleAgents').some(function (a) { return a.AgentID === m[2]; });
+  if (!ok) throw new Error('ไม่พบ ' + (m[1] === 'G' ? 'Sale group' : 'Sale') + ' ' + m[2]);
+}
+
+function saveFonPrices(token, o) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canEditPrices(s, 'FON'), 'เฉพาะ Super admin ตั้งราคาคุณฝนได้');
+  o = o || {};
+  checkUnit_(o.unit);
+  checkScope_(o.scope);
+  (o.rows || []).forEach(function (r) { checkCells_(r.cells); });
+  return withLock_(function () {
+    var existing = {};
+    getRows_('FonPrices').forEach(function (r) { if (r.Scope === o.scope && r.Unit === o.unit) existing[r.SKU] = r; });
+    var upd = [], add = [], del = {};
+    (o.rows || []).forEach(function (r) {
+      var row = existing[r.SKU];
+      if (allEmpty_(r.cells)) { if (row) del[r.SKU] = 1; return; }
+      row = row || { Scope: o.scope, SKU: r.SKU, Unit: o.unit };
+      setCells_(row, T_COLS_, r.cells);
+      (row._row ? upd : add).push(row);
+    });
+    writeRows_('FonPrices', upd);
+    appendRows_('FonPrices', add);
+    var removed = Object.keys(del).length ? deleteWhere_('FonPrices', function (r) { return r.Scope === o.scope && r.Unit === o.unit && del[r.SKU]; }) : 0;
+    return { saved: upd.length + add.length, removed: removed };
+  });
+}
+
+/** Replaces toScope's rows for this unit with a copy of fromScope's. */
+function copyFonPrices(token, fromScope, toScope, unit) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canEditPrices(s, 'FON'), 'เฉพาะ Super admin ตั้งราคาคุณฝนได้');
+  checkUnit_(unit); checkScope_(fromScope); checkScope_(toScope);
+  if (fromScope === toScope) throw new Error('เลือกแหล่งที่ต่างจากปลายทาง');
+  return withLock_(function () {
+    var src = getRows_('FonPrices').filter(function (r) { return r.Scope === fromScope && r.Unit === unit; });
+    deleteWhere_('FonPrices', function (r) { return r.Scope === toScope && r.Unit === unit; });
+    appendRows_('FonPrices', src.map(function (r) { var c = clean_(r); c.Scope = toScope; return c; }));
+    return { copied: src.length };
+  });
+}
+
+/* ---------- FON costs ---------- */
+function getFonCosts(token, q) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.seesCost(s, 'FON'), 'ไม่มีสิทธิ์ดูต้นทุนคุณฝน');
+  var kfon = {}, other = {};
+  getRows_('CoPrices').forEach(function (r) { kfon[r.SKU + '|' + r.Unit] = r.KFon; });
+  getRows_('FonCosts').forEach(function (r) { other[r.SKU + '|' + r.Unit] = r.OtherCost; });
+  var out = [];
+  activeProducts_(null).filter(function (p) { return matchQ_(p, q); }).forEach(function (p) {
+    ['box', 'bottle'].forEach(function (u) {
+      var k = p.SKU + '|' + u;
+      out.push({ SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, StockOwner: p.StockOwner, Unit: u,
+        KFon: kfon[k] === undefined ? null : kfon[k], OtherCost: other[k] === undefined ? null : other[k] });
+    });
+  });
+  return out;
+}
+
+function saveFonCosts(token, rows) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canEditPrices(s, 'FON'), 'เฉพาะ Super admin');
+  (rows || []).forEach(function (r) { checkUnit_(r.Unit); checkCells_([r.OtherCost]); });
+  return withLock_(function () {
+    var existing = {}, upd = [], add = [];
+    getRows_('FonCosts').forEach(function (r) { existing[r.SKU + '|' + r.Unit] = r; });
+    (rows || []).forEach(function (r) {
+      var row = existing[r.SKU + '|' + r.Unit] || { SKU: r.SKU, Unit: r.Unit };
+      row.OtherCost = r.OtherCost === null || r.OtherCost === '' ? '' : Number(r.OtherCost);
+      (row._row ? upd : add).push(row);
+    });
+    writeRows_('FonCosts', upd);
+    appendRows_('FonCosts', add);
+    return { saved: upd.length + add.length };
+  });
+}
+
+/* ---------- Commission rates ---------- */
+function getCommissionRates(token, unit) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
+  checkUnit_(unit);
+  var by = {};
+  getRows_('CommissionRates').forEach(function (r) { if (r.Unit === unit) by[r.GroupID] = r; });
+  return getRows_('ProductGroups').filter(function (g) { return g.Active !== false; })
+    .map(function (g) { return { GroupID: g.ID, Name: g.Name, cells: cells_(by[g.ID], T_COLS_) }; });
+}
+
+function saveCommissionRates(token, unit, rows) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
+  checkUnit_(unit);
+  (rows || []).forEach(function (r) { checkCells_(r.cells); });
+  return withLock_(function () {
+    var existing = {}, upd = [], add = [], del = {};
+    getRows_('CommissionRates').forEach(function (r) { if (r.Unit === unit) existing[r.GroupID] = r; });
+    (rows || []).forEach(function (r) {
+      var row = existing[r.GroupID];
+      if (allEmpty_(r.cells)) { if (row) del[r.GroupID] = 1; return; }
+      row = row || { GroupID: r.GroupID, Unit: unit };
+      setCells_(row, T_COLS_, r.cells);
+      (row._row ? upd : add).push(row);
+    });
+    writeRows_('CommissionRates', upd);
+    appendRows_('CommissionRates', add);
+    if (Object.keys(del).length) deleteWhere_('CommissionRates', function (r) { return r.Unit === unit && del[r.GroupID]; });
+    return { saved: upd.length + add.length };
+  });
+}
+
+/* ---------- contexts used by Sales ---------- */
+/** {agentRows, groupRows} keyed sku|unit → cells[6]. */
+function loadPriceCtx_(groupId, agentId) {
+  var agentRows = {}, groupRows = {};
+  getRows_('FonPrices').forEach(function (r) {
+    if (agentId && r.Scope === 'A:' + agentId) agentRows[r.SKU + '|' + r.Unit] = cells_(r, T_COLS_);
+    if (groupId && r.Scope === 'G:' + groupId) groupRows[r.SKU + '|' + r.Unit] = cells_(r, T_COLS_);
+  });
+  return { agentRows: agentRows, groupRows: groupRows };
+}
+/** CO retail tiers keyed sku|unit → cells[6]. */
+function loadRetailRows_() {
+  var out = {};
+  getRows_('CoPrices').forEach(function (r) { out[r.SKU + '|' + r.Unit] = cells_(r, R_COLS_); });
+  return out;
+}
+/** ขาย K.Fon keyed sku|unit. */
+function loadKFon_() {
+  var out = {};
+  getRows_('CoPrices').forEach(function (r) { if (r.KFon !== null && r.KFon !== '') out[r.SKU + '|' + r.Unit] = Number(r.KFon); });
+  return out;
+}
+/** Commission rates keyed groupId|unit → cells[6]. */
+function loadCommissionRates_() {
+  var out = {};
+  getRows_('CommissionRates').forEach(function (r) { out[r.GroupID + '|' + r.Unit] = cells_(r, T_COLS_); });
+  return out;
+}
+
+function byKeyOf_(rows, key) { var m = {}; rows.forEach(function (r) { m[r[key]] = r; }); return m; }
