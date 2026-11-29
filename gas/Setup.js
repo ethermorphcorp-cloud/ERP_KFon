@@ -85,3 +85,100 @@ function seedDemoData() {
   Logger.log(log.join('\n'));
   return log.join('\n');
 }
+
+/* ---------- 3-month demo data (Task 17) ---------- */
+var DEMO_TX_TABLES_ = ['PO', 'POLines', 'Lots', 'StockMoves', 'Adjustments', 'Sales', 'SaleLines', 'Commissions', 'Payments', 'Expenses', 'ExpenseLines'];
+var DEMO_MASTER_TABLES_ = ['Categories', 'Brands', 'ProductGroups', 'Products', 'Vendors', 'Customers', 'Clinics', 'SaleGroups', 'SaleAgents',
+  'CoPrices', 'FonCosts', 'FonPrices', 'CommissionRates'];
+var DEMO_USERNAMES_ = ['co_admin', 'staff1', 'staff2', 'staff3'];
+
+/**
+ * Run from the editor on a COPY of the spreadsheet (or before go-live), after setupProject.
+ * Loads 3 months of demo data (2026-09-01 … 2026-11-28) so every report and the Dashboard have rows.
+ * Refuses when transactions or demo master data already exist. New users get temporary passwords (see the log).
+ */
+function seedDemoData3m(seed) {
+  assertOwner_();
+  _rowsCache_ = {};
+  var busy = DEMO_TX_TABLES_.concat(DEMO_MASTER_TABLES_).filter(function (n) { return getRows_(n).length; });
+  if (busy.length) throw new Error('มีข้อมูลอยู่แล้วใน: ' + busy.join(', ') + ' · รัน clearDemoData() ก่อน');
+  var existing = getRows_('Users');
+  if (!existing.some(function (u) { return u.Role === 'super'; })) throw new Error('รัน setupProject() ก่อน');
+
+  var prefix = {};
+  CONFIG.DOC_TYPES.forEach(function (t) { prefix[t] = prefix_(t); });
+  var out = SeedGen.build({ seed: typeof seed === 'number' ? seed : 42, from: '2026-09-01', to: '2026-11-28', prefix: prefix });
+  var errs = SeedGen.check(out.tables);
+  if (errs.length) throw new Error('ข้อมูลตัวอย่างไม่ผ่านการตรวจ: ' + errs.slice(0, 5).join(' | '));
+  var t = out.tables, log = [];
+
+  // users: keep the existing ones (fon), add the rest with temporary passwords
+  var userId = {}, byName = {}, byId = {};
+  existing.forEach(function (u) { byName[u.Username.toLowerCase()] = u; byId[u.UserID] = u; });
+  var newUsers = [];
+  t.Users.forEach(function (u) {
+    var have = byName[u.Username.toLowerCase()];
+    if (have) { userId[u.UserID] = have.UserID; return; }
+    if (byId[u.UserID]) throw new Error('UserID ' + u.UserID + ' ถูกใช้แล้วโดย ' + byId[u.UserID].Username);
+    var pw = 'Demo-' + Utilities.getUuid().slice(0, 8), salt = Utilities.getUuid();
+    u.PasswordHash = hashPassword_(pw, salt);
+    u.PasswordSalt = salt;
+    userId[u.UserID] = u.UserID;
+    newUsers.push(u);
+    log.push('ผู้ใช้ ' + u.Username + (u.Active ? '' : ' (ปิดใช้)') + ' รหัสผ่านชั่วคราว: ' + pw);
+  });
+  t.Commissions.forEach(function (c) { c.UserID = userId[c.UserID] || c.UserID; });
+
+  // expense categories: match by name, add the missing ones
+  var cats = getRows_('ExpenseCategories'), catByName = {}, catId = {}, maxCat = 0, newCats = [];
+  cats.forEach(function (c) { catByName[c.Name] = c; maxCat = Math.max(maxCat, Number(String(c.ID).replace(/\D/g, '')) || 0); });
+  t.ExpenseCategories.forEach(function (c) {
+    if (catByName[c.Name]) { catId[c.ID] = catByName[c.Name].ID; return; }
+    var id = 'EC-' + DocNo.pad(++maxCat, 2);
+    catId[c.ID] = id;
+    newCats.push({ ID: id, Name: c.Name, Active: true });
+  });
+  t.ExpenseLines.forEach(function (l) { l.CategoryID = catId[l.CategoryID] || l.CategoryID; });
+
+  appendRows_('Users', newUsers);
+  appendRows_('ExpenseCategories', newCats);
+  DEMO_MASTER_TABLES_.concat(DEMO_TX_TABLES_).forEach(function (n) { appendRows_(n, t[n]); log.push(n + ': +' + t[n].length); });
+
+  // running numbers continue after the seeded documents
+  var counters = getRows_('Counters'), have = {};
+  counters.forEach(function (r) { have[r.Key] = r; });
+  var changed = [], added = [];
+  Object.keys(out.seq).forEach(function (k) {
+    if (have[k]) { have[k].LastSeq = out.seq[k]; changed.push(have[k]); } else added.push({ Key: k, LastSeq: out.seq[k] });
+  });
+  writeRows_('Counters', changed);
+  appendRows_('Counters', added);
+
+  _rowsCache_ = {};
+  CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  Logger.log(log.join('\n'));
+  return log.join('\n');
+}
+
+/**
+ * Run from the editor before go-live. Takes a backup copy first (stops if the copy fails), then empties every
+ * transaction sheet and the demo master data, removes the demo users and resets the running numbers.
+ * Kept: Settings, expense categories and users other than the demo ones (fon).
+ */
+function clearDemoData() {
+  assertOwner_();
+  var backup = runBackup();
+  _rowsCache_ = {};
+  var log = ['สำรองก่อนล้าง: ' + backup.name];
+  DEMO_TX_TABLES_.concat(DEMO_MASTER_TABLES_, ['Counters']).forEach(function (n) {
+    var sh = getSheet_(n), last = sh.getLastRow();
+    if (last >= 2) { sh.getRange(2, 1, last - 1, SCHEMA[n].length).clearContent(); log.push(n + ': −' + (last - 1)); }
+  });
+  _rowsCache_ = {};
+  var gone = deleteWhere_('Users', function (u) { return DEMO_USERNAMES_.indexOf(String(u.Username).toLowerCase()) > -1; });
+  if (gone) log.push('Users: −' + gone);
+  _rowsCache_ = {};
+  CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  Logger.log(log.join('\n'));
+  return log.join('\n');
+}
