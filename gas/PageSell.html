@@ -83,7 +83,10 @@ Pages.Sell = {
           (d.linked ? '<div><div class="rt-label">เอกสารที่เกี่ยวข้อง</div><div class="rt-mono"><a href="#" data-link="' + esc(d.linked.DocNo) + '">' + esc(d.linked.DocNo) + '</a></div></div>' : '') + '</div>' +
         '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>หน่วย</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงิน</th>' + (cost ? '<th class="num">ต้นทุน</th>' : '') + '<th>จัดส่ง</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="sbLines"></tbody></table></div></div>' +
         '<div class="doc-sum" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:16px"><div id="sbPay"></div><div class="tot" id="sbTot"></div></div>',
-      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><span id="sbActs" style="display:contents"></span>' });
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--ghost" type="button" id="sbPrint">' + icon('print') + 'พิมพ์</button>' +
+        (d.linked && d.linked.Type === 'CS' ? '<button class="rt-btn rt-btn--ghost" type="button" id="sbPrintCs">' + icon('print') + 'พิมพ์ ' + esc(d.linked.DocNo) + '</button>' : '') + '<span id="sbActs" style="display:contents"></span>' });
+    $('#sbPrint', md).onclick = function () { printDoc(h.DocNo); };
+    if ($('#sbPrintCs', md)) $('#sbPrintCs', md).onclick = function () { printDoc(d.linked.DocNo); };
     var lineDel = function (l) {
       if (h.Type === 'CS') return '–';
       if (l.ClinicBorrow) return l.ReturnedAt ? badge('คืนแล้ว', 'success') : badge('ยืมคลินิก', 'info');

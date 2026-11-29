@@ -214,6 +214,18 @@ function productPicker(input, list, onPick, extraItem) {
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (items[0]) { var p = items[0]; close(); onPick(p); } } if (e.key === 'Escape') close(); });
 }
 
+/* ---- print a document: open the window first (popup blockers allow only direct clicks), then fill it ---- */
+function printDoc(docNo) {
+  var w = window.open('', '_blank');
+  if (!w) return toast('error', 'เบราว์เซอร์บล็อกหน้าต่างใหม่', 'อนุญาต pop-up แล้วลองอีกครั้ง');
+  w.document.write('<p style="font-family:sans-serif;padding:24px">กำลังเตรียมเอกสาร ' + esc(docNo) + '…</p>');
+  api('getDocHtml', docNo).then(function (html) {
+    w.document.open(); w.document.write(html); w.document.close();
+    var go = function () { w.focus(); w.print(); };
+    if (w.document.fonts && w.document.fonts.ready) w.document.fonts.ready.then(function () { setTimeout(go, 150); }); else setTimeout(go, 600);
+  }, function (e) { w.close(); toast('error', cleanErr(e)); });
+}
+
 /* ---- record a payment ---- */
 function openPaymentModal(docNo, outstanding, onDone, title) {
   var m = modal({ title: title || 'บันทึกการชำระ', sub: esc(docNo) + ' · ค้าง ' + money(outstanding), width: 520,
