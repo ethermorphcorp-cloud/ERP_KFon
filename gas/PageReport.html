@@ -15,6 +15,19 @@ tr.neg td{color:var(--danger)}
 @media print{body *{visibility:hidden}#rpPrint,#rpPrint *{visibility:visible}#rpPrint{position:absolute;left:0;top:0;width:100%}#rpPrint .rt-table-wrap{overflow:visible}#rpPrint button{display:none}}
 </style>
 <script>
+var REPORT_PAGE_SIZE = 20;
+/** Page buttons: ‹ 1 … 4 5 6 … 12 › */
+function reportPager(page, pages) {
+  if (pages <= 1) return '';
+  var nums = [], i;
+  for (i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
+  var out = '<nav class="rt-pager" aria-label="เลือกหน้า"><button type="button" data-pg="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + ' aria-label="หน้าก่อน">‹</button>';
+  nums.forEach(function (n, k) {
+    if (k && n - nums[k - 1] > 1) out += '<span class="gap">…</span>';
+    out += '<button type="button" data-pg="' + n + '"' + (n === page ? ' aria-current="page"' : '') + ' aria-label="หน้า ' + n + '">' + n + '</button>';
+  });
+  return out + '<button type="button" data-pg="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + ' aria-label="หน้าถัดไป">›</button></nav>';
+}
 function reportList() { return {
   FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่าย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
     ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อก', 1]],
@@ -47,14 +60,15 @@ Pages.Report = {
   },
   load: function (el) {
     var self = this, c = this.cur, asOf = c.r === 'stock_value';
+    this.page = 1;
     $('#rpMain', el).innerHTML = '<div class="rt-card" style="overflow:hidden" id="rpPrint"><div class="rt-card__head"><div><h3 class="rt-card__title">' + esc(c.label) + '</h3><div class="rt-help" id="rpDesc"></div></div>' +
       '<div style="display:flex;gap:8px"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpCsv">' + icon('download', 'rt-icon--sm') + 'Excel</button><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpPdf">' + icon('print', 'rt-icon--sm') + 'พิมพ์ PDF</button></div></div>' +
       (asOf ? '' : '<div class="rt-filterbar"><label class="rt-label" for="rpFrom" style="margin:0">ตั้งแต่</label><input class="rt-input" type="date" id="rpFrom" value="' + this.f.from + '" style="max-width:170px"><label class="rt-label" for="rpTo" style="margin:0">ถึง</label><input class="rt-input" type="date" id="rpTo" value="' + this.f.to + '" style="max-width:170px">' +
         (c.r === 'clinic_borrow' ? '<select class="rt-select" id="rpSt" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option value="ค้างคืน">ค้างคืน</option><option value="คืนแล้ว">คืนแล้ว</option></select>' : '') + '</div>') +
       '<div id="rpSub" style="padding:0 16px"></div><div class="rt-table-wrap" id="rpTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="rpFoot"></div></div>';
     ['#rpFrom', '#rpTo'].forEach(function (s) { var i = $(s, el); if (i) i.onchange = function () { self.f.from = $('#rpFrom', el).value; self.f.to = $('#rpTo', el).value; self.load(el); }; });
-    var st = $('#rpSt', el); if (st) st.onchange = function () { self.draw(el); };
-    $('#rpPdf', el).onclick = function () { window.print(); };
+    var st = $('#rpSt', el); if (st) st.onchange = function () { self.page = 1; self.draw(el); };
+    $('#rpPdf', el).onclick = function () { if (!self.data) return window.print(); self.printAll = true; self.draw(el); window.print(); self.printAll = false; self.draw(el); };
     $('#rpCsv', el).onclick = function () { if (self.data) downloadText(c.r + '-' + c.e + '-' + (asOf ? today() : self.f.from + '_' + self.f.to) + '.csv', self.data.csv, 'text/csv'); };
     api('getReport', c.r, { Entity: c.e, from: asOf ? '' : this.f.from, to: asOf ? '' : this.f.to }).then(function (d) { self.data = d; self.draw(el); }, function (e) { $('#rpTable', el).innerHTML = '<div class="rt-banner rt-banner--danger" style="margin:16px">' + esc(cleanErr(e)) + '</div>'; });
   },
@@ -64,13 +78,17 @@ Pages.Report = {
     var fmt = function (h, v) { return typeof v === 'number' && h.num ? (Number.isInteger(v) && /Bills|Qty/.test(h.key) ? String(v) : num(v)) : esc(v === null || v === undefined ? '' : v); };
     $('#rpDesc', el).textContent = c.r === 'stock_value' ? 'ณ วันนี้ · มูลค่าตามต้นทุน Lot' : c.r === 'clinic_borrow' ? 'รายการในบิลขายที่เปิด "ยืมยาจากคลินิก" ไว้' : c.r === 'commission_by_admin' ? 'รวมแถวติดลบจากบิลที่ยกเลิก (สีแดง) หักในยอดรวม' : fmtDate(this.f.from) + ' – ' + fmtDate(this.f.to);
     $('#rpSub', el).innerHTML = d.byAdmin && d.byAdmin.length ? '<div class="rp-sub" style="padding-top:12px">' + d.byAdmin.map(function (a) { return '<span class="rp-admin">' + esc(a.Admin) + ' <b' + (a.Amount < 0 ? ' style="color:var(--danger)"' : '') + '>' + money(a.Amount) + '</b></span>'; }).join('') + '</div>' : '';
-    var act = c.r === 'clinic_borrow';
+    var act = c.r === 'clinic_borrow', size = REPORT_PAGE_SIZE, pages = Math.max(1, Math.ceil(rows.length / size));
+    this.page = Math.min(Math.max(1, this.page || 1), pages);
+    var first = (this.page - 1) * size, shown = this.printAll ? rows : rows.slice(first, first + size);
     $('#rpTable', el).innerHTML = rows.length ? '<table class="rt-table"><thead><tr>' + d.headers.map(function (h) { return '<th' + (h.num ? ' class="num"' : '') + '>' + esc(h.label) + '</th>'; }).join('') + (act ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' +
-      rows.map(function (r) { return '<tr' + (r.neg ? ' class="neg"' : '') + '>' + d.headers.map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.key === 'Status' && act ? badge(r.Status, r.open ? 'warning' : 'success') : fmt(h, r[h.key])) + '</td>'; }).join('') +
+      shown.map(function (r) { return '<tr' + (r.neg ? ' class="neg"' : '') + '>' + d.headers.map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.key === 'Status' && act ? badge(r.Status, r.open ? 'warning' : 'success') : fmt(h, r[h.key])) + '</td>'; }).join('') +
         (act ? '<td class="actions">' + (r.open ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-ret="' + esc(r.DocNo) + '|' + r.LineNo + '">คืนแล้ว</button>' : '') + '</td>' : '') + '</tr>'; }).join('') +
-      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:700' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? 'รวม' : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
+      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:700' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? (pages > 1 && !self.printAll ? 'รวมทั้งหมด' : 'รวม') : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
       : '<div class="app-empty">ไม่มีข้อมูลในช่วงนี้</div>';
-    $('#rpFoot', el).innerHTML = '<span>' + rows.length + ' รายการ</span>' + (act ? '<span>ค้างคืน ' + d.totals.open + ' รายการ · กด "คืนแล้ว" เพื่อปิดรายการ</span>' : '');
+    $('#rpFoot', el).innerHTML = '<span>' + (pages > 1 && !this.printAll ? 'แสดง ' + (first + 1) + '–' + (first + shown.length) + ' จาก ' + rows.length + ' รายการ' : rows.length + ' รายการ') + (act ? ' · ค้างคืน ' + d.totals.open + ' รายการ · กด "คืนแล้ว" เพื่อปิดรายการ' : '') + '</span>' +
+      (this.printAll ? '' : reportPager(this.page, pages));
+    $$('#rpFoot [data-pg]', el).forEach(function (b) { b.onclick = function () { self.page = Number(b.getAttribute('data-pg')); self.draw(el); var t = $('#rpPrint', el); if (t && t.getBoundingClientRect().top < 0) t.scrollIntoView({ block: 'start' }); var cur = $('#rpFoot [aria-current]', el); if (cur) cur.focus(); }; });
     $$('[data-ret]', el).forEach(function (b) {
       b.onclick = function () {
         var p = b.getAttribute('data-ret').split('|'), r = rows.filter(function (x) { return x.DocNo === p[0] && String(x.LineNo) === p[1]; })[0];
