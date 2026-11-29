@@ -116,16 +116,16 @@ Pages.Sell = {
     var agents = (m.saleAgents || []).filter(function (a) { return a.Active !== false; });
     var md = modal({ title: 'สร้างรายการขาย', width: 1240, sub: 'บิลใหม่',
       body: '<div style="display:flex;flex-direction:column;gap:16px">' +
-        '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3></div><div class="rt-card__body">' +
-          '<div class="rt-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
-            '<div class="rt-field"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button>' : '') + (canCo ? '<button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button>' : '') + '</div></div>' +
-            '<div class="rt-field span-2"><label class="rt-label" for="sCust">ลูกค้า<span class="req">*</span></label><div style="display:flex;gap:10px;align-items:center"><div style="flex:1" id="sCustBox"></div><label style="display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap">' + switchHtml('sNew', false, false, 'ลูกค้าใหม่') + 'ลูกค้าใหม่</label></div></div>' +
-            '<div class="rt-field" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent">' + opts(agents, 'AgentID', 'Name', '', 'เลือก Sale') + '</select><span class="rt-help" id="sAgentHelp"></span></div>' +
-            '<div class="rt-field"><label class="rt-label" for="sDate">วันที่ออกเอกสาร<span class="req">*</span></label><input class="rt-input" type="date" id="sDate" value="' + today() + '"><span class="rt-help">วันที่จัดส่งของทุกรายการตั้งต้นจากวันนี้</span></div>' +
-            '<div class="rt-field"><span class="rt-label">แอดมินผู้ขาย (รับค่าคอม)</span><div style="height:40px;display:flex;align-items:center">' + esc(State.user.name) + '</div></div>' +
-            '<div class="rt-field"><label class="rt-label" for="sMethod">วิธีชำระ<span class="req">*</span></label><select class="rt-select" id="sMethod">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '">' + PAY_LABEL[k] + (k === 'OTHER' ? ' (ระบุ)' : '') + '</option>'; }).join('') + '</select><input class="rt-input" id="sPayNote" placeholder="ระบุวิธีชำระ" style="margin-top:6px;display:none"></div>' +
-            '<div class="rt-field"><span class="rt-label">สถานะชำระ</span><label style="display:flex;gap:8px;align-items:center;height:40px">' + switchHtml('sPaid', true, false, 'ชำระแล้ว') + '<span id="sPaidLbl">ชำระแล้ว</span></label></div>' +
-            '<div class="rt-field span-2"><label class="rt-label" for="sNote">หมายเหตุบิล</label><input class="rt-input" id="sNote" placeholder="ไม่บังคับ"></div>' +
+        '<section class="rt-card doc-sec sell-hdcard"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3>' +
+          '<div class="sell-meta"><span class="sell-chip" id="sAgentHelp"></span><span class="sell-chip" title="แอดมินผู้ขาย รับค่าคอมของบิลนี้">' + icon('user', 'rt-icon--sm') + 'แอดมิน ' + esc(State.user.name) + ' · รับค่าคอม</span></div></div><div class="rt-card__body">' +
+          '<div class="sell-hd" id="sHd">' +
+            '<div class="rt-field c4"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button>' : '') + (canCo ? '<button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button>' : '') + '</div></div>' +
+            '<div class="rt-field c5 c-cust"><label class="rt-label" for="sCust">ลูกค้า<span class="req">*</span></label><div class="sell-inline"><div style="flex:1;min-width:0" id="sCustBox"></div><label class="sell-new">' + switchHtml('sNew', false, false, 'ลูกค้าใหม่') + 'ลูกค้าใหม่</label></div></div>' +
+            '<div class="rt-field c3" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent">' + opts(agents, 'AgentID', 'Name', '', 'เลือก Sale') + '</select></div>' +
+            '<div class="rt-field c2"><label class="rt-label" for="sDate">วันที่ออกเอกสาร<span class="req">*</span></label><input class="rt-input" type="date" id="sDate" value="' + today() + '" title="วันที่จัดส่งของทุกรายการตั้งต้นจากวันนี้"></div>' +
+            '<div class="rt-field c3"><label class="rt-label" for="sMethod">วิธีชำระ<span class="req">*</span></label><select class="rt-select" id="sMethod">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '">' + PAY_LABEL[k] + (k === 'OTHER' ? ' (ระบุ)' : '') + '</option>'; }).join('') + '</select><input class="rt-input" id="sPayNote" placeholder="ระบุวิธีชำระ" style="margin-top:6px;display:none"></div>' +
+            '<div class="rt-field c2"><span class="rt-label">สถานะชำระ</span><label class="sell-inline">' + switchHtml('sPaid', true, false, 'ชำระแล้ว') + '<span id="sPaidLbl">ชำระแล้ว</span></label></div>' +
+            '<div class="rt-field c5 c-note"><label class="rt-label" for="sNote">หมายเหตุบิล</label><input class="rt-input" id="sNote" placeholder="ไม่บังคับ"></div>' +
           '</div>' +
           '<div class="sell-nc" id="sNc" style="display:none"><div style="font-weight:500;margin-bottom:4px">ข้อมูลลูกค้าใหม่</div><div style="font-size:13px;color:var(--ink-muted);margin-bottom:10px">จะบันทึกเข้าหน้าลูกค้าอัตโนมัติเมื่อบันทึกบิล</div><div class="rt-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
             '<div class="rt-field"><label class="rt-label" for="ncType">ประเภทลูกค้า<span class="req">*</span></label><select class="rt-select" id="ncType">' + CUSTOMER_TYPES.map(function (t) { return '<option' + (t === 'ปลีก' ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
@@ -159,10 +159,12 @@ Pages.Sell = {
       st.type = t;
       $$('#sType [data-t]', md).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-t') === t); });
       $('#sAgentF', md).style.display = t === 'SO' ? '' : 'none';
+      $('#sHd', md).classList.toggle('no-agent', t !== 'SO');
+      $('#sAgentHelp', md).style.display = t === 'SO' ? '' : 'none';
       loadPrices();
     };
     var agentOf = function () { var id = $('#sAgent', md).value; return agents.filter(function (a) { return a.AgentID === id; })[0] || null; };
-    var onAgent = function () { var a = agentOf(); $('#sAgentHelp', md).textContent = a ? 'ใช้ราคาขั้นบันไดของ ' + a.Name + ' · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) : ''; loadPrices(); };
+    var onAgent = function () { var a = agentOf(); $('#sAgentHelp', md).textContent = a ? 'ราคาขั้นบันได · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) : ''; loadPrices(); };
 
     /* price preview data: SO → getFonPriceMatrix (box + bottle) for the chosen Sale; CO → getRetailPrices */
     var loadPrices = function () {
