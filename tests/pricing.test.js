@@ -11,3 +11,5 @@ test('mockup order prices', () => {
 });
 test('missing price is refused', () => assert.throws(() => P.priceOrder([{kind:'product', SKU:'BY-203', Unit:'box', Qty:1}], {productsBySku:products, agentRows, groupRows}), /ยังไม่ได้ตั้งราคา: BY-203 \(กล่อง\)/));
 test('input lines are not mutated', () => { P.priceOrder(lines, {productsBySku:products, agentRows, groupRows}); assert.equal(lines[0].UnitPrice, undefined); });
+test('a 0 agent cell falls back to the group (never a ฿0 price)', () => assert.deepEqual(P.mergeRow([0,null,null,null,null,null], [1900,null,null,null,null,null]), [1900,null,null,null,null,null]));
+test('a 0 or negative price is refused like a missing one', () => assert.throws(() => P.priceOrder([{kind:'product', SKU:'BY-203', Unit:'box', Qty:1}], {productsBySku:products, agentRows:{}, groupRows:{'BY-203|box':[0,null,null,null,null,null]}}), /ยังไม่ได้ตั้งราคา: BY-203/));

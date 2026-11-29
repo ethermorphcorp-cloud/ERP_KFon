@@ -10,7 +10,7 @@ var Pricing = (function () {
     var out = [];
     for (var i = 0; i < TIERS.length; i++) {
       var a = agentCells ? agentCells[i] : null, g = groupCells ? groupCells[i] : null;
-      out.push(cellOk_(a) ? Number(a) : cellOk_(g) ? Number(g) : null);
+      out.push(cellOk_(a) && Number(a) > 0 ? Number(a) : cellOk_(g) && Number(g) > 0 ? Number(g) : null);
     }
     return out;
   }
@@ -48,7 +48,7 @@ var Pricing = (function () {
         var key = l.SKU + '|' + l.Unit;
         var row = mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null);
         var price = pickTier(row, tq[ctx.productsBySku[l.SKU].GroupID + '|' + l.Unit]);
-        if (price === null) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (UNIT_TH[l.Unit] || l.Unit) + ')');
+        if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (UNIT_TH[l.Unit] || l.Unit) + ')');
         c.UnitPrice = price;
       } else {
         c.UnitPrice = Number(l.UnitPrice);

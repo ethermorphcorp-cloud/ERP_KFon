@@ -20,7 +20,18 @@ var CONFIG = {
   SESSION_REMEMBER_MS: 30 * 86400000 // 30 days with "จำฉัน"
 };
 
+/**
+ * Editor / trigger entry points have no trailing underscore, so the browser can call them too.
+ * The web app runs as the owner for anonymous visitors, where getActiveUser() is blank; in the
+ * editor and in the owner's installable triggers it equals the effective (owner) account.
+ */
+function assertOwner_() {
+  var active = Session.getActiveUser().getEmail();
+  if (!active || active !== Session.getEffectiveUser().getEmail()) throw new Error('PERM: ใช้ได้จาก Apps Script editor เท่านั้น');
+}
+
 // Run once from the editor to authorize and confirm the sheet link.
 function checkSetup() {
+  assertOwner_();
   Logger.log('Connected to: ' + getSS_().getName());
 }

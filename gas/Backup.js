@@ -17,8 +17,13 @@ function backupFiles_(folder) {
   return out;
 }
 
-/** Trigger entry point (no token). */
+/** Trigger / editor entry point (no token): owner only. */
 function runBackup() {
+  assertOwner_();
+  return doBackup_();
+}
+
+function doBackup_() {
   try {
     var folder = backupFolder_(), copy;
     var lock = LockService.getScriptLock();
@@ -52,7 +57,7 @@ function assertSuper_(token) {
 
 function backupNow(token) {
   assertSuper_(token);
-  return runBackup();
+  return doBackup_();
 }
 
 function backupTriggers_() { return ScriptApp.getProjectTriggers().filter(function (t) { return t.getHandlerFunction() === 'runBackup'; }); }

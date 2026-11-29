@@ -36,6 +36,7 @@ var Order = (function () {
         if (!l.SKU || (l.Unit !== 'box' && l.Unit !== 'bottle')) throw new Error(row + 'กรุณาเลือกสินค้าและหน่วย');
       } else throw new Error(row + 'ชนิดรายการไม่ถูกต้อง');
       if (!(Number(l.Qty) > 0)) throw new Error(row + 'จำนวนต้องมากกว่า 0');
+      if (l.kind === 'product' && Math.floor(Number(l.Qty)) !== Number(l.Qty)) throw new Error(row + 'จำนวนต้องเป็นจำนวนเต็ม');
       if (l.ClinicBorrow && !l.ClinicID) throw new Error(row + 'กรุณาเลือกคลินิกที่ยืม');
     });
   }

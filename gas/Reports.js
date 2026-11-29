@@ -31,7 +31,12 @@ function getDashboard(token, o) {
   if (s.role === 'company') Perm.assert(view === 'CO', 'Company admin ดูได้เฉพาะฝั่งบริษัท');
   var ents = view === 'ALL' ? ['CO', 'FON'] : [view];
   ents.forEach(function (e) { Perm.assert(Perm.canSee(s, e) && Perm.seesCost(s, e), 'ไม่มีสิทธิ์ดูข้อมูลฝั่งนี้'); });
-  var all = ReportCalc.activeDocs(getRows_('Sales').filter(function (d) { return ents.indexOf(d.Entity) > -1; }), { excludeCS: view === 'ALL' });
+  var sales = getRows_('Sales').filter(function (d) { return ents.indexOf(d.Entity) > -1; });
+  var all = ReportCalc.activeDocs(sales, { excludeCS: view === 'ALL' });
+  if (view === 'ALL') {   // swap the SO's ขาย K.Fon cost of company-stock lines for the CS's FIFO cost
+    var cs = byKeyOf_(sales.filter(function (d) { return d.Type === 'CS' && d.Status !== 'CANCELLED'; }), 'LinkedDoc');
+    all = all.map(function (d) { var c = cs[d.DocNo]; if (c) d.CostTotal = round2_((d.CostTotal || 0) - (c.Total || 0) + (c.CostTotal || 0)); return d; });
+  }
   var month = all.filter(function (d) { return inYm_(d.Date, ym); });
   var exHeads = {};
   getRows_('Expenses').forEach(function (e) { if (ents.indexOf(e.Entity) > -1) exHeads[e.DocNo] = e; });

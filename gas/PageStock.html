@@ -97,13 +97,13 @@ Pages.Stock = {
     var loadStock = function () {
       var e = $('#ajEnt', md).value;
       $('#ajSku', md).innerHTML = opts((m.products || []).filter(function (p) { return p.StockOwner === e && p.Active !== false; }).map(function (p) { return { SKU: p.SKU, L: p.SKU + ' · ' + p.Name }; }), 'SKU', 'L', sku || '', 'เลือกสินค้า');
-      api('getStock', e).then(function (rows) { stock = {}; rows.forEach(function (r) { stock[r.SKU] = r.Available; }); fields(); });
+      api('getStock', e).then(function (rows) { stock = {}; rows.forEach(function (r) { stock[r.SKU] = r.OnHand; }); fields(); });
     };
     var preview = function () {
       var p = prod(), out = $('#ajPrev', md); if (!out || !p) return;
       var per = Number(p.BottlesPerBox) || 1, sys = stock[p.SKU] || 0;
       var counted = (Number($('#ajBox', md).value) || 0) * per + (Number($('#ajBt', md).value) || 0), d = counted - sys;
-      out.innerHTML = 'ระบบ ' + sys + ' → นับได้ ' + counted + ' = <b style="color:' + (d < 0 ? 'var(--danger)' : d > 0 ? 'var(--success)' : 'inherit') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' ขวด</b>' + (d === 0 ? ' (ไม่มีการเปลี่ยนแปลง)' : d > 0 ? ' · สร้าง Lot ใหม่ที่ต้นทุนล่าสุด' : ' · ตัดตาม FIFO');
+      out.innerHTML = 'ระบบ (รวมที่จองแล้ว) ' + sys + ' → นับได้ ' + counted + ' = <b style="color:' + (d < 0 ? 'var(--danger)' : d > 0 ? 'var(--success)' : 'inherit') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' ขวด</b>' + (d === 0 ? ' (ไม่มีการเปลี่ยนแปลง)' : d > 0 ? ' · สร้าง Lot ใหม่ที่ต้นทุนล่าสุด' : ' · ตัดตาม FIFO');
     };
     var fields = function () {
       var p = prod(), per = p ? Number(p.BottlesPerBox) || 1 : 1;

@@ -63,8 +63,9 @@ function adjustStock(token, o) {
     if (p.StockOwner !== o.Entity) throw new Error(o.SKU + ' ไม่ใช่สินค้าของสต๊อกนี้');
     var lots = getRows_('Lots').filter(function (l) { return l.Entity === o.Entity && l.SKU === o.SKU; });
     var system = lots.reduce(function (a, l) { return a + (Number(l.BottlesLeft) || 0); }, 0);
-    var delta = o.ReasonType === 'COUNT' ? Number(o.CountedBottles) - system : o.ReasonType === 'DAMAGE' ? -Number(o.Bottles) : Number(o.Bottles);
-    if (delta === 0) return { delta: 0, system: system };
+    var reserved = listOpenLines_(o.Entity).reduce(function (a, x) { return x.SKU === o.SKU ? a + x.Bottles : a; }, 0);
+    var delta = o.ReasonType === 'COUNT' ? Number(o.CountedBottles) - (system + reserved) : o.ReasonType === 'DAMAGE' ? -Number(o.Bottles) : Number(o.Bottles);
+    if (delta === 0) return { delta: 0, system: system, reserved: reserved };
     var ym = ymNow_(), docNo = DocNo.format(prefix_('ADJ'), ym, nextSeq_('ADJ' + ym));
     if (delta > 0) {
       var latest = lots.slice().sort(fifoOrder_).pop();
@@ -76,7 +77,7 @@ function adjustStock(token, o) {
     } else {
       var res;
       try { res = Fifo.allocate(lots.filter(function (l) { return Number(l.BottlesLeft) > 0; }), -delta); }
-      catch (e) { throw new Error('สต๊อกไม่พอ (มี ' + system + ' ขวด)'); }
+      catch (e) { throw new Error('ลดได้ไม่เกินของที่ยังไม่ถูกจอง (' + system + ' ขวด) · จองไว้ ' + reserved + ' ขวด'); }
       writeRows_('Lots', res.lots);
       addMoves_(res.allocations.map(function (a) { return { Entity: o.Entity, SKU: o.SKU, LotID: a.LotID, Bottles: -a.Bottles, Type: 'ADJ_OUT', RefDoc: docNo }; }));
     }

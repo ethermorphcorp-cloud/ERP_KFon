@@ -4,7 +4,7 @@ var SALE_CUSTOMER_TYPES_ = ['Sale', 'ตัวแทน', 'ปลีก', 'ค�
 function saleHead_(docNo) { return getRows_('Sales').filter(function (d) { return d.DocNo === docNo; })[0]; }
 
 /** Who may open a sale document: SO/CO need canSee; CS (company → คุณฝน, carries her cost) needs seesCost. */
-function canOpenSale_(s, d) { return d.Type === 'CS' ? Perm.seesCost(s, 'FON') && Perm.canSee(s, 'CO') : Perm.canSee(s, d.Entity); }
+function canOpenSale_(s, d) { return d.Type === 'CS' ? Perm.seesCost(s, 'CO') : Perm.canSee(s, d.Entity); }
 
 function createSale(token, o) {
   var s = requireAuth_(token);

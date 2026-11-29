@@ -6,6 +6,7 @@
  * to the execution log, and `fon` must change it at first login.
  */
 function setupProject(password) {
+  assertOwner_();
   var ss = SpreadsheetApp.openById(CONFIG.SPREADSHEET_ID);
   PropertiesService.getScriptProperties().setProperty(CONFIG.PROPS.SPREADSHEET_ID, ss.getId());
   _ss_ = ss; _sheets_ = {}; _rowsCache_ = {};
@@ -17,7 +18,7 @@ function setupProject(password) {
   });
 
   var log = ['ตั้งค่าเสร็จ: ' + ss.getName()];
-  if (!getRows_('Users').some(function (u) { return u.Username === 'fon'; })) {
+  if (!getRows_('Users').length) {   // first run only: never adds a second super user
     var temp = !password;
     var pw = password || ('Fon-' + Utilities.getUuid().slice(0, 8));
     var salt = Utilities.getUuid();
@@ -50,6 +51,7 @@ function setupProject(password) {
  * Skips any table that already has rows. Remove from use after acceptance.
  */
 function seedDemoData() {
+  assertOwner_();
   _rowsCache_ = {};
   var log = [];
   var seed = function (table, rows) {

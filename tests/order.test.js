@@ -12,3 +12,4 @@ test('product line needs qty', () => assert.throws(() => O.validateLines([{kind:
 test('valid lines pass', () => O.validateLines([{kind:'product', SKU:'BX-001', Unit:'box', Qty:1}, {kind:'other', Description:'x', Qty:1, UnitPrice:300, UnitCost:0}]));
 test('pay status', () => { assert.equal(O.payStatus(10000, 0), 'UNPAID'); assert.equal(O.payStatus(10000, 4000), 'PARTIAL'); assert.equal(O.payStatus(10000, 10000), 'PAID'); });
 test('other pay method needs a note', () => { assert.throws(() => O.validatePay({PayMethod:'OTHER'}), /ระบุวิธีชำระ/); assert.throws(() => O.validatePay({PayMethod:'CREDIT', Paid:true})); assert.throws(() => O.validatePay({PayMethod:'BITCOIN'})); O.validatePay({PayMethod:'TRANSFER', Paid:true}); });
+test('product quantity must be a whole number', () => assert.throws(() => O.validateLines([{kind:'product', SKU:'BX-001', Unit:'bottle', Qty:1.5}]), /จำนวนเต็ม/));

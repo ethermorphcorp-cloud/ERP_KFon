@@ -15,6 +15,7 @@ function validatePO_(s, o) {
     checkUnit_(l.Unit);
     var qty = Number(l.Qty), cost = Number(l.UnitCost);
     if (!(qty > 0)) throw new Error(l.SKU + ': จำนวนต้องมากกว่า 0');
+    if (Math.floor(qty) !== qty) throw new Error(l.SKU + ': จำนวนต้องเป็นจำนวนเต็ม');
     if (!(cost >= 0) || l.UnitCost === '' || l.UnitCost === null) throw new Error(l.SKU + ': กรุณากรอกต้นทุนต่อหน่วย');
     return { LineNo: i + 1, SKU: l.SKU, Unit: l.Unit, Qty: qty, UnitCost: cost, Expiry: String(l.Expiry || '').trim(), LotID: '' };
   });
