@@ -10,7 +10,7 @@ Pages.Purchase = {
       (ents.length > 1 ? '<div class="app-seg" id="poEnt"><button type="button" data-e="" class="is-active">ทั้งหมด</button>' + ents.map(function (e) { return '<button type="button" data-e="' + e + '">' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div>' : '') +
       '<select class="rt-select" id="poYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select>' +
       '<button class="rt-btn rt-btn--primary" type="button" id="poNew">' + icon('plus') + 'สร้างใบสั่งซื้อ</button></div></div>' +
-      '<div class="rt-grid" id="poKpi" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin-bottom:16px"></div>' +
+      '<div class="rt-grid" id="poKpi" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr))"></div>' +
       '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="poQ" placeholder="ค้นหาเลขที่ / ผู้ขาย" aria-label="ค้นหา"></div>' +
       '<select class="rt-select" id="poSt" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option value="OPEN">เปิดบิล</option><option value="RECEIVED">รับเข้า</option></select>' +
       '<select class="rt-select" id="poPay" aria-label="สถานะชำระ"><option value="">ทุกสถานะชำระ</option><option value="UNPAID">ค้างจ่าย</option><option value="PARTIAL">จ่ายบางส่วน</option><option value="PAID">จ่ายแล้ว</option></select></div>' +

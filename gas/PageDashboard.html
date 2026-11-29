@@ -1,6 +1,6 @@
 <style>
-.db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
-.db-row{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+.db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gap-grid);margin-bottom:var(--gap-section)}
+.db-row{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap-grid);margin-top:var(--gap-section)}
 .db-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-muted)}
 .db-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .db-legend i.ln{height:2px;width:14px;border-radius:0;vertical-align:3px}
@@ -110,7 +110,7 @@ Pages.Dashboard = {
           bars: [{ name: 'รายได้', color: DB_C.rev, values: d.monthly.map(function (m) { return m.revenue; }) }, { name: 'ต้นทุน+ค่าใช้จ่าย', color: DB_C.cost, values: d.monthly.map(function (m) { return m.costPlusExpense; }) }],
           line: { name: '%กำไรสุทธิ', color: DB_C.profit, values: d.monthly.map(function (m) { return m.revenue ? m.netProfit / m.revenue * 100 : null; }) } }) + '</div></section>' +
         '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">สัดส่วนค่าใช้จ่าย</h3></div><div class="rt-card__body">' + dbDonut(d.expenseShare) + '</div></section></div>' +
-      '<section class="rt-card" style="margin-top:16px;overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">Top 20 สินค้าตามยอดขาย</h3><span class="rt-help">รวม ' + money(d.top20.reduce(function (a, t) { return a + t.Amount; }, 0)) + '</span></div><div class="db-top">' +
+      '<section class="rt-card" style="margin-top:var(--gap-section);overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">Top 20 สินค้าตามยอดขาย</h3><span class="rt-help">รวม ' + money(d.top20.reduce(function (a, t) { return a + t.Amount; }, 0)) + '</span></div><div class="db-top">' +
         [d.top20.slice(0, 10), d.top20.slice(10, 20)].map(function (part, k) {
           return '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th class="num">จำนวน</th><th class="num">ยอดขาย</th></tr></thead><tbody>' +
             (part.map(function (t, i) { return '<tr><td>' + (k * 10 + i + 1) + '</td><td class="cell-main">' + esc(t.Name) + '<div class="cell-sub rt-mono">' + esc(t.SKU) + '</div></td><td class="num">' + esc(t.Qty) + '</td><td class="num">' + num(t.Amount) + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="app-empty">–</td></tr>') + '</tbody></table></div>';

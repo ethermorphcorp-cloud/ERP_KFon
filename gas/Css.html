@@ -493,3 +493,30 @@ body{background:
 </style>
 <style>.rt-nav__sep{height:1px;margin:8px 10px;background:rgba(20,33,43,.09)}</style>
 <style>.st-tabs{flex-wrap:wrap}@media (max-width:767px){.st-tabs{flex-wrap:nowrap}}</style>
+<style>
+/* ===== Spacing system =====
+   --gap-section  space between stacked blocks on a page
+   --gap-grid     gutter between sibling cards / tiles in a row
+   --inset        inner edge of every card: head, body, filter bar, first/last table column, footer
+   Blocks never carry their own outer margins; the parent gap owns the rhythm. */
+:root{--gap-section:24px;--gap-grid:16px;--inset:20px}
+.rt-content{gap:var(--gap-section);padding:28px 32px 48px;width:100%;max-width:1520px;margin:0 auto}
+.rt-content > *{margin-top:0;margin-bottom:0}
+.rt-content > .app-tabs,.rt-content > .st-tabs{margin-bottom:calc(var(--gap-grid) - var(--gap-section))}
+.rt-grid{gap:var(--gap-grid)}
+.rt-page-head{padding:16px var(--inset)}
+.rt-card__head{padding:16px var(--inset)}
+.rt-card__body{padding:var(--inset)}
+.rt-filterbar{padding:12px var(--inset);gap:8px}
+.rt-table th:first-child,.rt-table td:first-child{padding-left:var(--inset)}
+.rt-table th:last-child,.rt-table td:last-child{padding-right:var(--inset)}
+.rt-table-foot{padding:12px var(--inset)}
+.rt-kpi{padding:16px var(--inset)}
+.rt-modal__head,.rt-modal__foot{padding-left:var(--inset);padding-right:var(--inset)}
+.rt-modal__body{padding:var(--inset)}
+.app-empty{padding:40px var(--inset)}
+.db-top{gap:var(--gap-grid)}
+@media (max-width:1199px){.rt-content{padding:24px 24px 40px}}
+@media (max-width:991px){:root{--gap-section:16px;--gap-grid:12px;--inset:16px}.rt-content{padding:16px 16px calc(var(--bottomnav-h) + 16px)}}
+</style>
+<style>@media (max-width:767px){.rt-table--stack td:first-child,.rt-table--stack td:last-child{padding:0}.rt-table--stack tr{padding:12px var(--inset)}}</style>

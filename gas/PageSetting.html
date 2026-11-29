@@ -256,7 +256,7 @@ Pages.Setting = {
 /* Task 15: backup card (super only) */
 Pages.Setting.drawBackup = function (box) {
   if (!box || State.user.role !== 'super') { if (box) box.innerHTML = ''; return; }
-  box.innerHTML = '<section class="rt-card" style="margin-top:16px"><div class="rt-card__head"><h3 class="rt-card__title">สำรองข้อมูล</h3><span class="rt-help">คัดลอกฐานข้อมูลทั้งไฟล์ทุกวัน 02:00 ลงโฟลเดอร์ Backup</span></div><div class="rt-card__body" id="bkBody"><div class="app-empty"><span class="rt-spinner"></span></div></div></section>';
+  box.innerHTML = '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">สำรองข้อมูล</h3><span class="rt-help">คัดลอกฐานข้อมูลทั้งไฟล์ทุกวัน 02:00 ลงโฟลเดอร์ Backup</span></div><div class="rt-card__body" id="bkBody"><div class="app-empty"><span class="rt-spinner"></span></div></div></section>';
   var draw = function (st) {
     var ok = st.lastStatus === 'OK';
     $('#bkBody', box).innerHTML = '<div class="rt-form-grid">' +
