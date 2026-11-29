@@ -1,0 +1,71 @@
+<style>
+.rp-wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
+.rp-nav{display:flex;flex-direction:column;gap:2px}
+.rp-nav .h{font-size:12px;color:var(--ink-muted);padding:12px 10px 4px;font-weight:500}
+.rp-nav button{text-align:left;border:0;background:none;padding:8px 10px;border-radius:var(--radius-sm);font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.rp-nav button:hover{background:var(--surface-2,#f1f4f5)}
+.rp-nav button.is-active{background:var(--primary-soft,#e3f3f1);color:var(--primary);font-weight:500}
+.rp-sub{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
+.rp-admin{display:inline-flex;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:9999px;font-size:13px}
+tr.neg td{color:var(--danger)}
+@media (max-width:900px){.rp-wrap{grid-template-columns:1fr}}
+@media print{body *{visibility:hidden}#rpPrint,#rpPrint *{visibility:visible}#rpPrint{position:absolute;left:0;top:0;width:100%}#rpPrint .rt-table-wrap{overflow:visible}#rpPrint button{display:none}}
+</style>
+<script>
+var REPORT_LIST = {
+  FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่ายบริษัท / ผู้ขาย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
+    ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อกคุณฝน', 1]],
+  CO: [['profit', 'กำไรขาดทุนบริษัท', 1], ['sales_by_doc', 'ยอดขายบริษัท (รายบิล)'], ['sales_by_customer', 'ยอดขายบริษัท (รายลูกค้า)'], ['sales_by_product', 'ยอดขายบริษัท (รายสินค้า)'],
+    ['payables', 'ยอดค้างจ่ายผู้ขาย', 1], ['stock_value', 'มูลค่าสต๊อก Company', 1], ['clinic_borrow', 'ยืม-คืนยาคลินิก (บริษัท)']]
+};
+
+Pages.Report = {
+  render: function (el) {
+    var self = this, d = new Date(Date.now() + 7 * 3600000), ymd = d.toISOString().slice(0, 10);
+    this.f = { from: ymd.slice(0, 8) + '01', to: ymd };
+    var groups = [['FON', 'ฝั่งคุณฝน'], ['CO', 'ฝั่งบริษัท']].filter(function (g) { return canSee(g[0]); });
+    el.innerHTML = '<div class="rt-page-head"><h1>รายงาน</h1></div><div class="rp-wrap"><nav class="rt-card rp-nav" style="padding:6px" aria-label="รายงาน">' +
+      groups.map(function (g) {
+        return '<div class="h">' + g[1] + '</div>' + REPORT_LIST[g[0]].filter(function (r) { return !r[2] || seesCost(g[0]); }).map(function (r) { return '<button type="button" data-e="' + g[0] + '" data-r="' + r[0] + '">' + r[1] + '</button>'; }).join('');
+      }).join('') + (State.user.role === 'company' ? '<div class="h" style="font-weight:400">เห็นเฉพาะรายงานฝั่งบริษัท</div>' : '') + '</nav><div id="rpMain"></div></div>';
+    $$('.rp-nav [data-r]', el).forEach(function (b) { b.onclick = function () { $$('.rp-nav [data-r]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.cur = { e: b.getAttribute('data-e'), r: b.getAttribute('data-r'), label: b.textContent }; self.load(el); }; });
+    var first = $('.rp-nav [data-r]', el); if (first) first.click();
+    getMaster();
+  },
+  load: function (el) {
+    var self = this, c = this.cur, asOf = c.r === 'stock_value';
+    $('#rpMain', el).innerHTML = '<div class="rt-card" style="overflow:hidden" id="rpPrint"><div class="rt-card__head"><div><h3 class="rt-card__title">' + esc(c.label) + '</h3><div class="rt-help" id="rpDesc"></div></div>' +
+      '<div style="display:flex;gap:8px"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpCsv">' + icon('download', 'rt-icon--sm') + 'Excel</button><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpPdf">' + icon('print', 'rt-icon--sm') + 'พิมพ์ PDF</button></div></div>' +
+      (asOf ? '' : '<div class="rt-filterbar"><label class="rt-label" for="rpFrom" style="margin:0">ตั้งแต่</label><input class="rt-input" type="date" id="rpFrom" value="' + this.f.from + '" style="max-width:170px"><label class="rt-label" for="rpTo" style="margin:0">ถึง</label><input class="rt-input" type="date" id="rpTo" value="' + this.f.to + '" style="max-width:170px">' +
+        (c.r === 'clinic_borrow' ? '<select class="rt-select" id="rpSt" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option value="ค้างคืน">ค้างคืน</option><option value="คืนแล้ว">คืนแล้ว</option></select>' : '') + '</div>') +
+      '<div id="rpSub" style="padding:0 16px"></div><div class="rt-table-wrap" id="rpTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="rpFoot"></div></div>';
+    ['#rpFrom', '#rpTo'].forEach(function (s) { var i = $(s, el); if (i) i.onchange = function () { self.f.from = $('#rpFrom', el).value; self.f.to = $('#rpTo', el).value; self.load(el); }; });
+    var st = $('#rpSt', el); if (st) st.onchange = function () { self.draw(el); };
+    $('#rpPdf', el).onclick = function () { window.print(); };
+    $('#rpCsv', el).onclick = function () { if (self.data) downloadText(c.r + '-' + c.e + '-' + (asOf ? today() : self.f.from + '_' + self.f.to) + '.csv', self.data.csv, 'text/csv'); };
+    api('getReport', c.r, { Entity: c.e, from: asOf ? '' : this.f.from, to: asOf ? '' : this.f.to }).then(function (d) { self.data = d; self.draw(el); }, function (e) { $('#rpTable', el).innerHTML = '<div class="rt-banner rt-banner--danger" style="margin:16px">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  draw: function (el) {
+    var self = this, d = this.data, c = this.cur, st = $('#rpSt', el) ? $('#rpSt', el).value : '';
+    var rows = d.rows.filter(function (r) { return !st || r.Status === st; });
+    var fmt = function (h, v) { return typeof v === 'number' && h.num ? (Number.isInteger(v) && /Bills|Qty/.test(h.key) ? String(v) : num(v)) : esc(v === null || v === undefined ? '' : v); };
+    $('#rpDesc', el).textContent = c.r === 'stock_value' ? 'ณ วันนี้ · มูลค่าตามต้นทุน Lot' : c.r === 'clinic_borrow' ? 'รายการในบิลขายที่เปิด "ยืมยาจากคลินิก" ไว้' : c.r === 'commission_by_admin' ? 'รวมแถวติดลบจากบิลที่ยกเลิก (สีแดง) หักในยอดรวม' : fmtDate(this.f.from) + ' – ' + fmtDate(this.f.to);
+    $('#rpSub', el).innerHTML = d.byAdmin && d.byAdmin.length ? '<div class="rp-sub" style="padding-top:12px">' + d.byAdmin.map(function (a) { return '<span class="rp-admin">' + esc(a.Admin) + ' <b' + (a.Amount < 0 ? ' style="color:var(--danger)"' : '') + '>' + money(a.Amount) + '</b></span>'; }).join('') + '</div>' : '';
+    var act = c.r === 'clinic_borrow';
+    $('#rpTable', el).innerHTML = rows.length ? '<table class="rt-table"><thead><tr>' + d.headers.map(function (h) { return '<th' + (h.num ? ' class="num"' : '') + '>' + esc(h.label) + '</th>'; }).join('') + (act ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' +
+      rows.map(function (r) { return '<tr' + (r.neg ? ' class="neg"' : '') + '>' + d.headers.map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.key === 'Status' && act ? badge(r.Status, r.open ? 'warning' : 'success') : fmt(h, r[h.key])) + '</td>'; }).join('') +
+        (act ? '<td class="actions">' + (r.open ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-ret="' + esc(r.DocNo) + '|' + r.LineNo + '">คืนแล้ว</button>' : '') + '</td>' : '') + '</tr>'; }).join('') +
+      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:700' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? 'รวม' : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
+      : '<div class="app-empty">ไม่มีข้อมูลในช่วงนี้</div>';
+    $('#rpFoot', el).innerHTML = '<span>' + rows.length + ' รายการ</span>' + (act ? '<span>ค้างคืน ' + d.totals.open + ' รายการ · กด "คืนแล้ว" เพื่อปิดรายการ</span>' : '');
+    $$('[data-ret]', el).forEach(function (b) {
+      b.onclick = function () {
+        var p = b.getAttribute('data-ret').split('|'), r = rows.filter(function (x) { return x.DocNo === p[0] && String(x.LineNo) === p[1]; })[0];
+        confirmBox('บันทึกคืนยาให้คลินิก', esc(r.Clinic) + '<br>' + esc(r.DocNo) + ' · ' + esc(r.Product) + ' · ' + esc(r.Qty) + '<br>รายการจะย้ายไปสถานะ "คืนแล้ว"', 'ยืนยันคืนแล้ว').then(function (ok) {
+          if (ok) call('markClinicReturned', p[0], Number(p[1])).then(function () { toast('success', 'บันทึกคืนแล้ว', p[0]); self.load(el); });
+        });
+      };
+    });
+  }
+};
+</script>

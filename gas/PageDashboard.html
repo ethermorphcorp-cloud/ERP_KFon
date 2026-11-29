@@ -1,0 +1,121 @@
+<style>
+.db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.db-row{display:grid;grid-template-columns:2fr 1fr;gap:16px;margin-top:16px}
+.db-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-muted)}
+.db-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.db-legend i.ln{height:2px;width:14px;border-radius:0;vertical-align:3px}
+.db-chart svg{width:100%;height:auto;display:block}
+.db-chart .hit:hover+.hl,.db-chart .hit:hover{fill-opacity:.06}
+.db-donut{display:flex;flex-direction:column;align-items:center;gap:12px}
+.db-donut table{width:100%;font-size:13px}
+.db-donut td{padding:4px 0}
+.db-top{display:grid;grid-template-columns:1fr 1fr;gap:16px}
+@media (max-width:1100px){.db-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.db-row,.db-top{grid-template-columns:1fr}}
+</style>
+<script>
+var DB_C = { rev: '#0f9488', cost: '#eb6834', profit: '#2a78d6' };
+var DB_TEAL = ['#0b5f58', '#0f9488', '#3fb5a9', '#7fd0c6', '#b9e6e0', '#dff3f0'];
+
+/* Combo: grouped bars on a baht axis (left) + one % line (right, 0–50%). labels[], bars:[{name,color,values}], line:{name,color,values} */
+function dbCombo(o) {
+  var W = 960, H = o.height || 280, L = 56, R = 44, T = 14, B = 30, pw = W - L - R, ph = H - T - B, n = o.labels.length;
+  var max = Math.max.apply(null, [1].concat(o.bars.map(function (b) { return Math.max.apply(null, b.values.concat([0])); })));
+  var step = Math.pow(10, Math.floor(Math.log10(max))), nice = Math.ceil(max / step) * step; if (nice / step < 3) nice = Math.ceil(max / (step / 2)) * (step / 2);
+  var y = function (v) { return T + ph - v / nice * ph; }, yp = function (p) { return T + ph - Math.max(0, Math.min(50, p)) / 50 * ph; };
+  var slot = pw / n, gw = Math.min(slot * 0.72, 44), bw = Math.max(2, (gw - 2 * (o.bars.length - 1)) / o.bars.length);
+  var fmtK = function (v) { return v >= 1000000 ? (v / 1000000).toFixed(1) + 'M' : v >= 1000 ? Math.round(v / 1000) + 'k' : String(Math.round(v)); };
+  var s = '<svg viewBox="0 0 ' + W + ' ' + H + '" role="img" aria-label="' + esc(o.aria) + '">';
+  for (var g = 0; g <= 5; g++) {
+    var gy = T + ph - g / 5 * ph;
+    s += '<line x1="' + L + '" x2="' + (W - R) + '" y1="' + gy + '" y2="' + gy + '" stroke="var(--line)" stroke-width="1"' + (g ? ' stroke-dasharray="2 4"' : '') + '/>' +
+      '<text x="' + (L - 8) + '" y="' + (gy + 4) + '" text-anchor="end" font-size="11" fill="var(--ink-muted)">' + fmtK(nice * g / 5) + '</text>' +
+      '<text x="' + (W - R + 8) + '" y="' + (gy + 4) + '" font-size="11" fill="var(--ink-muted)">' + (g * 10) + '%</text>';
+  }
+  var every = n > 16 ? Math.ceil(n / 15) : 1, pts = [];
+  o.labels.forEach(function (lab, i) {
+    var cx = L + slot * i + slot / 2, x0 = cx - gw / 2, tip = lab;
+    o.bars.forEach(function (b, k) {
+      var v = b.values[i] || 0, h = Math.max(0, T + ph - y(v)), x = x0 + k * (bw + 2), r = Math.min(4, bw / 2, h);
+      tip += '\n' + b.name + ': ' + num(v);
+      if (h > 0) s += '<path d="M' + x + ',' + (T + ph) + 'V' + (y(v) + r) + 'Q' + x + ',' + y(v) + ' ' + (x + r) + ',' + y(v) + 'H' + (x + bw - r) + 'Q' + (x + bw) + ',' + y(v) + ' ' + (x + bw) + ',' + (y(v) + r) + 'V' + (T + ph) + 'Z" fill="' + b.color + '"/>';
+    });
+    var pv = o.line.values[i];
+    if (pv !== null && pv !== undefined) { pts.push([cx, yp(pv)]); tip += '\n' + o.line.name + ': ' + pv.toFixed(1) + '%'; }
+    s += '<rect class="hit" x="' + (L + slot * i) + '" y="' + T + '" width="' + slot + '" height="' + ph + '" fill="var(--ink)" fill-opacity="0"><title>' + esc(tip) + '</title></rect>';
+    if (i % every === 0) s += '<text x="' + cx + '" y="' + (H - 10) + '" text-anchor="middle" font-size="11" fill="var(--ink-muted)">' + esc(o.short ? o.short[i] : lab) + '</text>';
+  });
+  if (pts.length) {
+    s += '<polyline points="' + pts.map(function (p) { return p[0].toFixed(1) + ',' + p[1].toFixed(1); }).join(' ') + '" fill="none" stroke="' + o.line.color + '" stroke-width="2" stroke-linejoin="round" pointer-events="none"/>';
+    s += pts.map(function (p) { return '<circle cx="' + p[0].toFixed(1) + '" cy="' + p[1].toFixed(1) + '" r="4" fill="' + o.line.color + '" stroke="var(--surface)" stroke-width="2" pointer-events="none"/>'; }).join('');
+  }
+  return s + '</svg>';
+}
+
+/* Donut: rows [{Name, Amount, Pct}] sorted desc; one teal ramp, largest darkest; >6 folds into อื่นๆ */
+function dbDonut(rows) {
+  if (rows.length > 6) { var rest = rows.slice(5); rows = rows.slice(0, 5).concat([{ Name: 'อื่นๆ (' + rest.length + ' หมวด)', Amount: rest.reduce(function (a, r) { return a + r.Amount; }, 0), Pct: Math.round(rest.reduce(function (a, r) { return a + r.Pct; }, 0) * 10) / 10 }]); }
+  var total = rows.reduce(function (a, r) { return a + r.Amount; }, 0), R = 80, r = 52, c = 100, a0 = -Math.PI / 2;
+  var s = '<svg viewBox="0 0 200 200" style="max-width:220px" role="img" aria-label="สัดส่วนค่าใช้จ่ายตามหมวด">';
+  if (!total) s += '<circle cx="100" cy="100" r="66" fill="none" stroke="var(--line)" stroke-width="28"/>';
+  rows.forEach(function (row, i) {
+    var a1 = a0 + row.Amount / total * Math.PI * 2, big = a1 - a0 > Math.PI ? 1 : 0, col = DB_TEAL[i];
+    var p = function (rad, a) { return (c + rad * Math.cos(a)).toFixed(2) + ',' + (c + rad * Math.sin(a)).toFixed(2); };
+    var d = rows.length === 1 ? 'M' + (c - R) + ',' + c + 'a' + R + ',' + R + ' 0 1,0 ' + 2 * R + ',0a' + R + ',' + R + ' 0 1,0 ' + -2 * R + ',0M' + (c - r) + ',' + c + 'a' + r + ',' + r + ' 0 1,1 ' + 2 * r + ',0a' + r + ',' + r + ' 0 1,1 ' + -2 * r + ',0Z'
+      : 'M' + p(R, a0) + 'A' + R + ',' + R + ' 0 ' + big + ',1 ' + p(R, a1) + 'L' + p(r, a1) + 'A' + r + ',' + r + ' 0 ' + big + ',0 ' + p(r, a0) + 'Z';
+    s += '<path d="' + d + '" fill="' + col + '" stroke="var(--surface)" stroke-width="2" fill-rule="evenodd"><title>' + esc(row.Name + ': ' + num(row.Amount) + ' (' + row.Pct + '%)') + '</title></path>';
+    a0 = a1;
+  });
+  s += '<text x="100" y="96" text-anchor="middle" font-size="11" fill="var(--ink-muted)">ค่าใช้จ่ายรวม</text><text x="100" y="114" text-anchor="middle" font-size="15" font-weight="700" fill="var(--ink)">' + num(total, 0) + '</text></svg>';
+  var legend = '<table>' + rows.map(function (row, i) { return '<tr><td><i style="display:inline-block;width:10px;height:10px;border-radius:2px;background:' + DB_TEAL[i] + ';margin-right:8px;vertical-align:-1px"></i>' + esc(row.Name) + '</td><td class="rt-num" style="text-align:right">' + num(row.Amount) + '</td><td class="rt-num" style="text-align:right;color:var(--ink-muted);width:56px">' + row.Pct + '%</td></tr>'; }).join('') + '</table>';
+  return '<div class="db-donut">' + s + (rows.length ? legend : '<div class="app-empty" style="padding:4px">ยังไม่มีค่าใช้จ่าย</div>') + '</div>';
+}
+
+Pages.Dashboard = {
+  render: function (el) {
+    var self = this, views = [];
+    if (seesCost('CO')) views.push(['CO', 'บริษัท']);
+    if (seesCost('FON')) views.push(['FON', 'K.Fon']);
+    if (seesCost('CO') && seesCost('FON')) views.push(['ALL', 'ทั้งหมด']);
+    if (!views.length) { el.innerHTML = '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">Dashboard มีข้อมูลต้นทุนและกำไร จึงไม่แสดงสำหรับบัญชีนี้</div></div>'; return; }
+    this.f = { view: views[views.length - 1][0], ym: thisYm() };
+    el.innerHTML = '<div class="rt-page-head"><div><h1>ภาพรวม</h1><div style="font-size:13px;color:var(--ink-muted)" id="dbSub"></div></div><div style="display:flex;gap:8px;align-items:center">' +
+      (views.length > 1 ? '<div class="app-seg" id="dbView">' + views.map(function (v) { return '<button type="button" data-v="' + v[0] + '"' + (v[0] === self.f.view ? ' class="is-active"' : '') + '>' + v[1] + '</button>'; }).join('') + '</div>' : '') +
+      '<select class="rt-select" id="dbYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select></div></div><div id="dbBody"><div class="app-empty"><span class="rt-spinner"></span></div></div>';
+    $$('#dbView [data-v]', el).forEach(function (b) { b.onclick = function () { $$('#dbView [data-v]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.f.view = b.getAttribute('data-v'); self.load(el); }; });
+    $('#dbYm', el).onchange = function () { self.f.ym = this.value; self.load(el); };
+    this.load(el);
+  },
+  load: function (el) {
+    var self = this;
+    $('#dbSub', el).textContent = ymLabel(this.f.ym) + (this.f.view === 'ALL' ? ' · "ทั้งหมด" ไม่นับยอดบริษัทขายให้คุณฝน (CS) ซ้ำ' : '');
+    api('getDashboard', this.f).then(function (d) { self.draw(el, d); }, function (e) { $('#dbBody', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  draw: function (el, d) {
+    var c = d.cards;
+    var card = function (label, val, sub, color) { return '<div class="rt-card rt-kpi"><span class="rt-kpi__label">' + label + '</span><span class="rt-kpi__value"' + (color ? ' style="color:' + color + '"' : '') + '>' + val + '</span><span class="rt-kpi__delta">' + sub + '</span></div>'; };
+    var mlabel = function (ym) { return ymLabel(ym).split(' ')[0]; };
+    var html = '<div class="db-grid">' +
+      card('รายได้', money(c.revenue), 'เดือนนี้') +
+      card('ต้นทุน', money(c.cost), (c.revenue ? (c.cost / c.revenue * 100).toFixed(1) : '0') + '% ของรายได้') +
+      card('กำไร', money(c.profit), 'กำไร ' + c.marginPct + '%') +
+      card('จำนวนลูกค้า', c.customers + ' ราย', 'ที่มีบิลเดือนนี้') +
+      card('ค่าใช้จ่าย', money(c.expenses), (c.revenue ? (c.expenses / c.revenue * 100).toFixed(1) : '0') + '% ของรายได้') +
+      card('กำไรสุทธิ', money(c.netProfit), 'กำไรสุทธิ ' + c.netPct + '%', c.netProfit < 0 ? 'var(--danger)' : '') + '</div>' +
+      '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">รายได้ vs ต้นทุน vs %กำไร · รายวัน</h3><div class="db-legend"><span><i style="background:' + DB_C.rev + '"></i>รายได้ (แกนซ้าย, บาท)</span><span><i style="background:' + DB_C.cost + '"></i>ต้นทุน (แกนซ้าย, บาท)</span><span><i class="ln" style="background:' + DB_C.profit + '"></i>%กำไร (แกนขวา)</span></div></div><div class="rt-card__body db-chart">' +
+        dbCombo({ aria: 'รายได้ ต้นทุน และเปอร์เซ็นต์กำไรรายวัน', labels: d.daily.map(function (x) { return 'วันที่ ' + x.day; }), short: d.daily.map(function (x) { return String(x.day); }),
+          bars: [{ name: 'รายได้', color: DB_C.rev, values: d.daily.map(function (x) { return x.revenue; }) }, { name: 'ต้นทุน', color: DB_C.cost, values: d.daily.map(function (x) { return x.cost; }) }],
+          line: { name: '%กำไร', color: DB_C.profit, values: d.daily.map(function (x) { return x.revenue ? x.profit / x.revenue * 100 : null; }) } }) + '</div></section>' +
+      '<div class="db-row"><section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">รายได้ vs ต้นทุน+ค่าใช้จ่าย · 6 เดือน</h3><div class="db-legend"><span><i style="background:' + DB_C.rev + '"></i>รายได้ (แกนซ้าย)</span><span><i style="background:' + DB_C.cost + '"></i>ต้นทุน+ค่าใช้จ่าย (แกนซ้าย)</span><span><i class="ln" style="background:' + DB_C.profit + '"></i>%กำไรสุทธิ (แกนขวา)</span></div></div><div class="rt-card__body db-chart">' +
+        dbCombo({ aria: 'รายได้ ต้นทุนรวมค่าใช้จ่าย และเปอร์เซ็นต์กำไรสุทธิ 6 เดือน', height: 300, labels: d.monthly.map(function (m) { return ymLabel(m.ym); }), short: d.monthly.map(function (m) { return mlabel(m.ym); }),
+          bars: [{ name: 'รายได้', color: DB_C.rev, values: d.monthly.map(function (m) { return m.revenue; }) }, { name: 'ต้นทุน+ค่าใช้จ่าย', color: DB_C.cost, values: d.monthly.map(function (m) { return m.costPlusExpense; }) }],
+          line: { name: '%กำไรสุทธิ', color: DB_C.profit, values: d.monthly.map(function (m) { return m.revenue ? m.netProfit / m.revenue * 100 : null; }) } }) + '</div></section>' +
+        '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">สัดส่วนค่าใช้จ่าย</h3></div><div class="rt-card__body">' + dbDonut(d.expenseShare) + '</div></section></div>' +
+      '<section class="rt-card" style="margin-top:16px;overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">Top 20 สินค้าตามยอดขาย</h3><span class="rt-help">รวม ' + money(d.top20.reduce(function (a, t) { return a + t.Amount; }, 0)) + '</span></div><div class="db-top">' +
+        [d.top20.slice(0, 10), d.top20.slice(10, 20)].map(function (part, k) {
+          return '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th class="num">จำนวน</th><th class="num">ยอดขาย</th></tr></thead><tbody>' +
+            (part.map(function (t, i) { return '<tr><td>' + (k * 10 + i + 1) + '</td><td class="cell-main">' + esc(t.Name) + '<div class="cell-sub rt-mono">' + esc(t.SKU) + '</div></td><td class="num">' + esc(t.Qty) + '</td><td class="num">' + num(t.Amount) + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="app-empty">–</td></tr>') + '</tbody></table></div>';
+        }).join('') + '</div></section>';
+    $('#dbBody', el).innerHTML = html;
+  }
+};
+</script>
