@@ -123,6 +123,24 @@ function nextSeq_(key) {
   return next;
 }
 
+/** Reserves n consecutive numbers for a counter key in one write; returns the first. Call inside withLock_. */
+function nextSeqN_(key, n) {
+  var found = getRows_('Counters').filter(function (r) { return r.Key === key; })[0];
+  var first = found ? Number(found.LastSeq) + 1 : 1;
+  if (found) { found.LastSeq = first + n - 1; writeRows_('Counters', [found]); }
+  else appendRows_('Counters', [{ Key: key, LastSeq: first + n - 1 }]);
+  return first;
+}
+
+/** Appends stock moves, numbering them MV-0000001… Each move: {Entity, SKU, LotID, Bottles(signed), Type, RefDoc}. */
+function addMoves_(moves) {
+  if (!moves.length) return;
+  var first = nextSeqN_('MOVE', moves.length), now = nowBkk_();
+  appendRows_('StockMoves', moves.map(function (m, i) {
+    return { MoveID: 'MV-' + DocNo.pad(first + i, 7), Date: now, Entity: m.Entity, SKU: m.SKU, LotID: m.LotID, Bottles: m.Bottles, Type: m.Type, RefDoc: m.RefDoc };
+  }));
+}
+
 /** Runs fn while holding the script lock; drops the per-request row cache first so reads are fresh. */
 function withLock_(fn) {
   var lock = LockService.getScriptLock();

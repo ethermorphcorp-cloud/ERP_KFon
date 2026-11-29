@@ -184,6 +184,55 @@ function readForm(fields, root) {
 }
 function missingReq(fields, o) { var f = fields.filter(function (x) { return x.req && (o[x.key] === '' || o[x.key] === null || o[x.key] === undefined); })[0]; return f ? 'กรุณากรอก ' + f.label : ''; }
 
+/* ---- product search box: attaches a dropdown to `input`; list() returns products; onPick(product) ---- */
+function productPicker(input, list, onPick, extraItem) {
+  var menu = null, items = [];
+  var close = function () { if (menu) { menu.remove(); menu = null; } };
+  var open = function () {
+    var q = input.value.trim().toLowerCase();
+    items = list().filter(function (p) { return !q || (p.SKU + ' ' + p.Name).toLowerCase().indexOf(q) > -1; }).slice(0, 30);
+    close();
+    menu = document.createElement('div');
+    menu.className = 'rt-menu';
+    var r = input.getBoundingClientRect();
+    menu.style.top = (r.bottom + 4) + 'px'; menu.style.left = r.left + 'px'; menu.style.minWidth = Math.max(r.width, 280) + 'px'; menu.style.maxWidth = '420px';
+    var gname = function (id) { return State.master ? nameOf(State.master.groups, 'ID', id) : id; };
+    menu.innerHTML = items.map(function (p, i) { return '<button class="rt-menu__item" type="button" data-i="' + i + '"><div><div>' + esc(p.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(gname(p.GroupID)) + ' · ' + (p.StockOwner === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') + '</div></div></button>'; }).join('') +
+      (!items.length ? '<div class="rt-menu__label">ไม่พบสินค้า</div>' : '') +
+      (extraItem && q ? '<div class="rt-menu__sep"></div><button class="rt-menu__item" type="button" data-x>' + esc(extraItem.label(input.value.trim())) + '</button>' : '');
+    menu.addEventListener('mousedown', function (e) {
+      e.preventDefault();
+      var b = e.target.closest('[data-i],[data-x]'); if (!b) return;
+      if (b.hasAttribute('data-x')) { var t = input.value.trim(); close(); extraItem.pick(t); return; }
+      var p = items[Number(b.getAttribute('data-i'))]; close(); onPick(p);
+    });
+    document.body.appendChild(menu);
+  };
+  input.addEventListener('focus', open);
+  input.addEventListener('input', open);
+  input.addEventListener('blur', function () { setTimeout(close, 150); });
+  input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (items[0]) { var p = items[0]; close(); onPick(p); } } if (e.key === 'Escape') close(); });
+}
+
+/* ---- record a payment ---- */
+function openPaymentModal(docNo, outstanding, onDone, title) {
+  var m = modal({ title: title || 'บันทึกการชำระ', sub: esc(docNo) + ' · ค้าง ' + money(outstanding), width: 520,
+    body: '<div class="rt-form-grid"><div class="rt-field"><label class="rt-label" for="pyDate">วันที่</label><input class="rt-input" type="date" id="pyDate" value="' + today() + '"></div>' +
+      '<div class="rt-field"><label class="rt-label" for="pyAmt">จำนวนเงิน</label><input class="rt-input rt-num" id="pyAmt" inputmode="decimal" value="' + Number(outstanding).toFixed(2) + '"></div>' +
+      '<div class="rt-field"><label class="rt-label" for="pyMethod">วิธีชำระ</label><select class="rt-select" id="pyMethod">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '">' + PAY_LABEL[k] + (k === 'OTHER' ? ' (ระบุ)' : '') + '</option>'; }).join('') + '</select></div>' +
+      '<div class="rt-field"><label class="rt-label" for="pyNote">หมายเหตุ</label><input class="rt-input" id="pyNote" placeholder="ไม่บังคับ (อื่นๆ ต้องระบุ)"></div></div>',
+    foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="pyOk">' + icon('check') + 'บันทึก</button>' });
+  $('#pyOk', m).onclick = function () {
+    var amt = Number($('#pyAmt', m).value.replace(/,/g, '')), method = $('#pyMethod', m).value, note = $('#pyNote', m).value.trim();
+    if (!(amt > 0)) return toast('error', 'จำนวนเงินต้องมากกว่า 0');
+    if (amt > outstanding + 0.001) return toast('error', 'จำนวนเงินเกินยอดค้าง');
+    if (method === 'OTHER' && !note) return toast('error', 'ระบุวิธีชำระ');
+    call('addPayment', { DocNo: docNo, Date: $('#pyDate', m).value, Amount: amt, Method: method, Note: note }).then(function () { m.remove(); toast('success', 'บันทึกการชำระแล้ว', docNo + ' · ' + money(amt)); if (onDone) onDone(); });
+  };
+}
+var PAY_STATUS = { PAID: ['ชำระแล้ว', 'success'], PARTIAL: ['ชำระบางส่วน', 'warning'], UNPAID: ['ค้างชำระ', 'danger'] };
+function payBadge(ps) { var b = PAY_STATUS[ps] || ['–', '']; return badge(b[0], b[1]); }
+
 /* ---- master data ---- */
 function getMaster(force) {
   if (State.master && !force) return Promise.resolve(State.master);

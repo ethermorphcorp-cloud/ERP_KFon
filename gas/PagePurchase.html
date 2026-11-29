@@ -1,0 +1,153 @@
+<style>
+.doc-sec .rt-card__title{display:flex;align-items:center;gap:8px}
+.doc-sec .rt-card__title .n{width:22px;height:22px;border-radius:9999px;background:var(--primary);color:#fff;display:grid;place-items:center;font-size:12px}
+.doc-lines td{vertical-align:top}
+.doc-lines input.rt-input,.doc-lines select.rt-select{height:34px}
+.doc-lines .num input{text-align:right;width:100px}
+.doc-sum{display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px}
+.doc-sum .tot div{display:flex;justify-content:space-between;padding:4px 0;font-size:14px}
+.doc-sum .tot .big{font-size:18px;font-weight:700;border-top:1px solid var(--line);padding-top:8px;margin-top:4px}
+.stepper{display:flex;align-items:center;gap:10px;margin-bottom:12px;font-size:14px}
+.stepper .s{display:flex;align-items:center;gap:6px;color:var(--ink-muted)}
+.stepper .s i{width:22px;height:22px;border-radius:9999px;border:2px solid var(--line);display:grid;place-items:center;font-style:normal;font-size:12px}
+.stepper .s.on{color:var(--primary);font-weight:600}.stepper .s.on i{background:var(--primary);border-color:var(--primary);color:#fff}
+.stepper .bar{flex:0 0 40px;height:2px;background:var(--line)}
+.paybox{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-md);margin-top:12px}
+@media (max-width:900px){.doc-sum{grid-template-columns:1fr}}
+</style>
+<script>
+var PO_STATUS = { OPEN: ['เปิดบิล', 'info'], RECEIVED: ['รับเข้า', 'success'] };
+
+Pages.Purchase = {
+  f: null,
+  render: function (el) {
+    var self = this, ents = ['CO', 'FON'].filter(seesCost);
+    this.f = { Entity: '', ym: thisYm() };
+    el.innerHTML = '<div class="rt-page-head"><h1>ใบสั่งซื้อ (PO)</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+      (ents.length > 1 ? '<div class="app-seg" id="poEnt"><button type="button" data-e="" class="is-active">ทั้งหมด</button>' + ents.map(function (e) { return '<button type="button" data-e="' + e + '">' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div>' : '') +
+      '<select class="rt-select" id="poYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select>' +
+      '<button class="rt-btn rt-btn--primary" type="button" id="poNew">' + icon('plus') + 'สร้างใบสั่งซื้อ</button></div></div>' +
+      '<div class="rt-grid" id="poKpi" style="grid-template-columns:repeat(auto-fill,minmax(220px,1fr));margin-bottom:16px"></div>' +
+      '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="poQ" placeholder="ค้นหาเลขที่ / ผู้ขาย" aria-label="ค้นหา"></div>' +
+      '<select class="rt-select" id="poSt" aria-label="สถานะ"><option value="">ทุกสถานะ</option><option value="OPEN">เปิดบิล</option><option value="RECEIVED">รับเข้า</option></select>' +
+      '<select class="rt-select" id="poPay" aria-label="สถานะชำระ"><option value="">ทุกสถานะชำระ</option><option value="UNPAID">ค้างจ่าย</option><option value="PARTIAL">จ่ายบางส่วน</option><option value="PAID">จ่ายแล้ว</option></select></div>' +
+      '<div class="rt-table-wrap" id="poTable"></div><div class="rt-table-foot" id="poFoot"></div></div>';
+    $$('#poEnt [data-e]', el).forEach(function (b) { b.onclick = function () { $$('#poEnt [data-e]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.f.Entity = b.getAttribute('data-e'); self.load(el); }; });
+    $('#poYm', el).onchange = function () { self.f.ym = this.value; self.load(el); };
+    ['#poQ', '#poSt', '#poPay'].forEach(function (s) { $(s, el).addEventListener('input', function () { self.draw(el); }); });
+    $('#poNew', el).onclick = function () { self.open(null, el); };
+    getMaster().then(function () { self.load(el); });
+  },
+  load: function (el) {
+    var self = this;
+    $('#poTable', el).innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
+    api('listPO', { Entity: this.f.Entity, ym: this.f.ym }).then(function (rows) { self.rows = rows; self.draw(el); }, function (e) { $('#poTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  draw: function (el) {
+    var rows = this.rows || [], self = this;
+    var total = rows.reduce(function (a, r) { return a + r.Total; }, 0), open = rows.filter(function (r) { return r.Status === 'OPEN'; });
+    var owe = rows.filter(function (r) { return r.Outstanding > 0; });
+    $('#poKpi', el).innerHTML = '<div class="rt-card rt-kpi"><span class="rt-kpi__label">ยอดสั่งซื้อเดือนนี้</span><span class="rt-kpi__value">' + money(total) + '</span><span class="rt-kpi__delta">PO ' + rows.length + ' ใบ</span></div>' +
+      '<div class="rt-card rt-kpi"><span class="rt-kpi__label">เปิดบิล (รอรับเข้า)</span><span class="rt-kpi__value">' + open.length + ' ใบ</span><span class="rt-kpi__delta">ยังไม่รับเข้าสต๊อก</span></div>' +
+      '<div class="rt-card rt-kpi"><span class="rt-kpi__label">ค้างจ่ายผู้ขาย</span><span class="rt-kpi__value" style="color:var(--warning)">' + money(owe.reduce(function (a, r) { return a + r.Outstanding; }, 0)) + '</span><span class="rt-kpi__delta">PO ' + owe.length + ' ใบ</span></div>';
+    var q = $('#poQ', el).value.trim().toLowerCase(), st = $('#poSt', el).value, pay = $('#poPay', el).value;
+    var list = rows.filter(function (r) { return (!st || r.Status === st) && (!pay || r.PayStatus === pay) && (!q || (r.DocNo + ' ' + r.VendorName + ' ' + r.VendorBillNo).toLowerCase().indexOf(q) > -1); });
+    var payLbl = { UNPAID: ['ค้างจ่าย', 'warning'], PARTIAL: ['จ่ายบางส่วน', 'warning'], PAID: ['จ่ายแล้ว', 'success'] };
+    $('#poTable', el).innerHTML = list.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ฝั่ง</th><th>ผู้ขาย</th><th class="num">ยอดรวม</th><th>สถานะ</th><th>ชำระ</th><th class="actions"></th></tr></thead><tbody>' +
+      list.map(function (r) {
+        var s = PO_STATUS[r.Status] || [r.Status, ''], p = payLbl[r.PayStatus];
+        return '<tr class="is-click" data-d="' + esc(r.DocNo) + '"><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + fmtDate(r.Date) + '</td><td>' + ENTITY_LABEL[r.Entity] + '</td><td class="cell-main">' + esc(r.VendorName) + '</td><td class="num">' + num(r.Total) + '</td><td>' + badge(s[0], s[1]) + '</td><td>' + badge(p[0], p[1]) + '</td><td class="actions">' + (r.Status === 'OPEN' ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-rcv="' + esc(r.DocNo) + '">รับเข้า</button>' : '') + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีใบสั่งซื้อในเดือนนี้</div>';
+    $('#poFoot', el).innerHTML = '<span>แสดง ' + list.length + ' รายการ</span><span>ค้างจ่ายรวม ' + money(list.reduce(function (a, r) { return a + Math.max(0, r.Outstanding); }, 0)) + '</span>';
+    $$('[data-d]', el).forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('[data-rcv]')) return; self.openDoc(tr.getAttribute('data-d'), el); }; });
+    $$('[data-rcv]', el).forEach(function (b) { b.onclick = function () { self.openDoc(b.getAttribute('data-rcv'), el); }; });
+  },
+  openDoc: function (docNo, el) { var self = this; call('getPO', docNo).then(function (d) { self.open(d, el); }); },
+  open: function (doc, el) {
+    var self = this, m = State.master, ents = ['CO', 'FON'].filter(seesCost);
+    var h = doc ? doc.header : { Entity: ents[0], Date: today(), ReceivedDate: '', VatIncluded: true, Status: 'NEW', Paid: 0, Outstanding: 0 };
+    var ro = h.Status === 'RECEIVED';
+    var lines = doc ? doc.lines.map(function (l) { return Object.assign({}, l); }) : [];
+    var products = byId(m.products, 'SKU');
+    var md = modal({ title: 'ใบสั่งซื้อ', width: 1180,
+      sub: (doc ? '<span class="rt-badge rt-badge--doc">' + esc(h.DocNo) + '</span> ' + badge(PO_STATUS[h.Status][0], PO_STATUS[h.Status][1]) : 'ใบใหม่'),
+      body: '<div style="display:flex;flex-direction:column;gap:16px">' +
+        '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3></div><div class="rt-card__body"><div class="rt-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
+          '<div class="rt-field"><span class="rt-label">ฝั่ง (เจ้าของสต๊อก)<span class="req">*</span></span><div class="app-seg" id="pEnt">' + ents.map(function (e) { return '<button type="button" data-e="' + e + '"' + (ro || (doc && lines.length) ? ' disabled' : '') + '>' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div></div>' +
+          '<div class="rt-field"><label class="rt-label" for="pVendor">ผู้ขาย<span class="req">*</span></label><select class="rt-select" id="pVendor"' + (ro ? ' disabled' : '') + '>' + opts((m.vendors || []).filter(function (v) { return v.Active !== false || v.VendorID === h.VendorID; }), 'VendorID', 'Name', h.VendorID, 'เลือกผู้ขาย') + '</select></div>' +
+          '<div class="rt-field"><label class="rt-label" for="pDate">วันที่เปิดบิล<span class="req">*</span></label><input class="rt-input" type="date" id="pDate" value="' + esc(h.Date) + '"' + (ro ? ' readonly' : '') + '></div>' +
+          '<div class="rt-field"><label class="rt-label" for="pRcv">วันที่รับเข้า</label><input class="rt-input" type="date" id="pRcv" value="' + esc(h.ReceivedDate || '') + '"' + (ro ? ' readonly' : '') + '><span class="rt-help">ใช้เป็นวันที่ของ Lot (เรียงคิว FIFO)</span></div>' +
+          '<div class="rt-field"><label class="rt-label" for="pBill">เลขที่บิลผู้ขาย</label><input class="rt-input rt-mono" id="pBill" value="' + esc(h.VendorBillNo || '') + '"' + (ro ? ' readonly' : '') + '></div>' +
+          '<div class="rt-field"><span class="rt-label">ราคาทุน</span><label style="display:flex;gap:8px;align-items:center;height:40px"><input type="checkbox" id="pVat"' + (h.VatIncluded ? ' checked' : '') + (ro ? ' disabled' : '') + '>รวม VAT แล้ว</label></div>' +
+          '<div class="rt-field span-2"><label class="rt-label" for="pNote">หมายเหตุ</label><input class="rt-input" id="pNote" placeholder="ไม่บังคับ" value="' + esc(h.Note || '') + '"' + (ro ? ' readonly' : '') + '></div>' +
+        '</div></div></section>' +
+        '<section class="rt-card doc-sec" style="overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">2</span>รายการ</h3></div><div class="rt-table-wrap"><table class="rt-table doc-lines"><thead><tr><th>#</th><th style="min-width:240px">สินค้า</th><th>หน่วย</th><th class="num">จำนวน</th><th class="num">ต้นทุน / หน่วย</th><th class="num">จำนวนเงินรวม</th><th>หมายเหตุ (วันหมดอายุ)</th><th>Lot</th><th class="actions"></th></tr></thead><tbody id="pLines"></tbody></table></div>' +
+        (ro ? '' : '<div style="padding:12px 16px;display:flex;gap:12px;align-items:center"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="pAdd">' + icon('plus', 'rt-icon--sm') + 'เพิ่มรายการ</button><span style="font-size:13px;color:var(--ink-muted)">1 แถวต่อ 1 สินค้า · กดรับเข้าแล้วระบบรันเลข Lot ให้ทีละแถว</span></div>') + '</section>' +
+        '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">3</span>สรุป</h3></div><div class="rt-card__body doc-sum"><div id="pSumL"></div><div class="tot" id="pSumR"></div></div></section></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' + (doc && typeof printDoc === 'function' ? '<button class="rt-btn rt-btn--ghost" type="button" id="pPrint">' + icon('print') + 'พิมพ์</button>' : '') +
+        (ro ? '' : '<button class="rt-btn rt-btn--secondary" type="button" id="pSave">บันทึก (เปิดบิล)</button>' + '<button class="rt-btn rt-btn--primary" type="button" id="pRecv">' + icon('check') + 'ยืนยันรับเข้าสต๊อก</button>') });
+    var ent = h.Entity;
+    var setEnt = function (e) { ent = e; $$('#pEnt [data-e]', md).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-e') === e); }); };
+    setEnt(ent);
+    $$('#pEnt [data-e]', md).forEach(function (b) { b.onclick = function () { if (lines.some(function (l) { return l.SKU; })) return toast('warning', 'ลบรายการก่อนเปลี่ยนฝั่ง'); setEnt(b.getAttribute('data-e')); }; });
+    var drawLines = function () {
+      $('#pLines', md).innerHTML = lines.map(function (l, i) {
+        var p = products[l.SKU];
+        var amt = (Number(l.Qty) || 0) * (Number(l.UnitCost) || 0);
+        if (ro) return '<tr><td>' + (i + 1) + '</td><td class="cell-main">' + esc(p ? p.Name : l.SKU) + '<div class="cell-sub"><span class="rt-mono">' + esc(l.SKU) + '</span></div></td><td>' + UNIT_LABEL[l.Unit] + '</td><td class="num">' + num(l.Qty, 0) + '</td><td class="num">' + num(l.UnitCost) + '</td><td class="num">' + num(amt) + '</td><td>' + esc(l.Expiry || '–') + '</td><td class="rt-mono">' + esc(l.LotID || '–') + '</td><td></td></tr>';
+        return '<tr data-i="' + i + '"><td>' + (i + 1) + '</td><td><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" data-k="pick" placeholder="พิมพ์ SKU หรือชื่อสินค้า" value="' + esc(p ? p.Name : '') + '"></div>' + (p ? '<div class="cell-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' · ' + p.BottlesPerBox + ' ขวด/กล่อง</div>' : '') + '</td>' +
+          (p ? '<td><select class="rt-select" data-k="Unit"><option value="box"' + (l.Unit === 'box' ? ' selected' : '') + '>กล่อง</option><option value="bottle"' + (l.Unit === 'bottle' ? ' selected' : '') + '>ขวด</option></select></td>' +
+            '<td class="num"><input class="rt-input rt-num" data-k="Qty" inputmode="decimal" value="' + esc(l.Qty || '') + '"></td><td class="num"><input class="rt-input rt-num" data-k="UnitCost" inputmode="decimal" value="' + esc(l.UnitCost === null || l.UnitCost === undefined ? '' : l.UnitCost) + '"></td><td class="num" data-amt>' + num(amt) + '</td>' +
+            '<td><input class="rt-input" data-k="Expiry" placeholder="ไม่บังคับ" value="' + esc(l.Expiry || '') + '"></td><td style="color:var(--ink-muted);font-size:12px">สร้างเมื่อรับเข้า</td>'
+            : '<td colspan="6" style="color:var(--ink-muted);font-size:13px">เลือกสินค้าแล้วกรอกจำนวนและต้นทุนต่อหน่วย</td>') +
+          '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-del aria-label="ลบรายการ">' + icon('trash', 'rt-icon--sm') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="9" class="app-empty">ยังไม่มีรายการ</td></tr>';
+      if (!ro) $$('#pLines tr[data-i]', md).forEach(function (tr) {
+        var i = Number(tr.getAttribute('data-i')), l = lines[i];
+        productPicker($('[data-k="pick"]', tr), function () { return (m.products || []).filter(function (p) { return p.Active !== false && p.StockOwner === ent; }); }, function (p) { l.SKU = p.SKU; l.Unit = l.Unit || 'box'; drawLines(); var q = $('#pLines tr[data-i="' + i + '"] [data-k="Qty"]', md); if (q) q.focus(); });
+        $$('[data-k]', tr).forEach(function (inp) {
+          var k = inp.getAttribute('data-k'); if (k === 'pick') return;
+          inp.addEventListener('input', function () { l[k] = inp.value; var a = $('[data-amt]', tr); if (a) a.textContent = num((Number(l.Qty) || 0) * (Number(l.UnitCost) || 0)); drawSum(); });
+        });
+        $('[data-del]', tr).onclick = function () { lines.splice(i, 1); drawLines(); drawSum(); };
+      });
+    };
+    var drawSum = function () {
+      var total = lines.reduce(function (a, l) { return a + (Number(l.Qty) || 0) * (Number(l.UnitCost) || 0); }, 0);
+      var vatOn = $('#pVat', md).checked, vat = vatOn ? Math.round(total * 7 / 107 * 100) / 100 : 0;
+      var rcvd = h.Status === 'RECEIVED';
+      $('#pSumL', md).innerHTML = '<div class="stepper"><span class="s on"><i>1</i>เปิดบิล</span><span class="bar"></span><span class="s' + (rcvd ? ' on' : '') + '"><i>2</i>รับเข้า</span></div>' +
+        (rcvd ? '<div class="rt-banner rt-banner--success"><div class="rt-banner__body">รับเข้าสต๊อก' + ENTITY_LABEL[h.Entity] + 'แล้วเมื่อ ' + fmtDate(h.ReceivedDate) + '</div></div>'
+          : '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">เมื่อกด <b>ยืนยันรับเข้าสต๊อก</b> ระบบรับสินค้าทุกแถวเข้าสต๊อก' + ENTITY_LABEL[ent] + ' สร้าง Lot ทีละแถว และเปลี่ยนสถานะเป็น "รับเข้า"</div></div>') +
+        (doc ? '<div class="paybox"><div><div style="font-weight:500">ชำระผู้ขาย</div><div style="font-size:13px;color:var(--ink-muted)">จ่ายแล้ว ' + money(h.Paid) + ' · ค้างจ่าย <b style="color:var(--warning)">' + money(h.Outstanding) + '</b></div></div>' + (h.Outstanding > 0 ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="pPay">บันทึกจ่ายผู้ขาย</button>' : badge('จ่ายครบ', 'success')) + '</div>' : '');
+      $('#pSumR', md).innerHTML = '<div><span>รวมเป็นเงิน (' + lines.filter(function (l) { return l.SKU; }).length + ' รายการ)</span><span class="rt-num">' + num(total) + '</span></div>' +
+        (vatOn ? '<div><span>มูลค่าก่อน VAT</span><span class="rt-num">' + num(total - vat) + '</span></div><div><span>VAT 7%</span><span class="rt-num">' + num(vat) + '</span></div>' : '<div><span>VAT</span><span>ไม่รวม VAT</span></div>') +
+        '<div class="big"><span>ยอดรวมทั้งสิ้น</span><span class="rt-num">' + money(total) + '</span></div>';
+      var pp = $('#pPay', md);
+      if (pp) pp.onclick = function () { openPaymentModal(h.DocNo, h.Outstanding, function () { md.remove(); self.load(el); self.openDoc(h.DocNo, el); }, 'บันทึกจ่ายผู้ขาย'); };
+    };
+    drawLines(); drawSum();
+    if (!ro) $('#pVat', md).onchange = drawSum;
+    var payload = function () {
+      return { DocNo: doc ? h.DocNo : null, Entity: ent, VendorID: $('#pVendor', md).value, VendorBillNo: $('#pBill', md).value.trim(), Date: $('#pDate', md).value,
+        ReceivedDate: $('#pRcv', md).value, VatIncluded: $('#pVat', md).checked, Note: $('#pNote', md).value.trim(),
+        lines: lines.filter(function (l) { return l.SKU; }).map(function (l) { return { SKU: l.SKU, Unit: l.Unit, Qty: Number(l.Qty), UnitCost: l.UnitCost === '' || l.UnitCost === undefined ? null : Number(String(l.UnitCost).replace(/,/g, '')), Expiry: l.Expiry || '' }; }) };
+    };
+    if (!ro) {
+      $('#pAdd', md).onclick = function () { lines.push({ SKU: '', Unit: 'box', Qty: '', UnitCost: '' }); drawLines(); var all = $$('#pLines [data-k="pick"]', md); all[all.length - 1].focus(); };
+      $('#pSave', md).onclick = function () {
+        call('savePO', payload()).then(function (r) { md.remove(); toast('success', 'บันทึกใบสั่งซื้อแล้ว', r.DocNo + ' · เปิดบิล'); self.load(el); });
+      };
+      $('#pRecv', md).onclick = function () {
+        var rd = $('#pRcv', md).value || today();
+        confirmBox('ยืนยันรับเข้าสต๊อก', 'รับสินค้าทุกแถวเข้าสต๊อก<b>' + ENTITY_LABEL[ent] + '</b> วันที่ ' + fmtDate(rd) + '<br>รับเข้าแล้วแก้ใบสั่งซื้อไม่ได้', 'รับเข้า').then(function (ok) {
+          if (!ok) return;
+          var pl = payload(); pl.ReceivedDate = rd;
+          call('savePO', pl).then(function (r) { return call('receivePO', r.DocNo, rd); }).then(function (r) { md.remove(); toast('success', 'รับเข้าสต๊อกแล้ว', r.DocNo + ' · ' + r.lots.join(', ')); self.load(el); });
+        });
+      };
+    }
+    var pr = $('#pPrint', md); if (pr) pr.onclick = function () { printDoc(h.DocNo); };
+  }
+};
+</script>
