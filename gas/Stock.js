@@ -1,0 +1,87 @@
+// Stock: summary per entity, lots, reserved lines and manual adjustments.
+var ADJ_REASONS_ = ['COUNT', 'DAMAGE', 'OTHER'];
+
+function fifoOrder_(a, b) {
+  if (a.ReceivedDate !== b.ReceivedDate) return a.ReceivedDate < b.ReceivedDate ? -1 : 1;
+  return a.LotID < b.LotID ? -1 : a.LotID > b.LotID ? 1 : 0;
+}
+
+/** One row per product of this stock owner (zero-stock products included). */
+function getStock(token, entity) {
+  var s = requireAuth_(token);
+  Perm.assert(CONFIG.ENTITIES.indexOf(entity) > -1 && Perm.canSee(s, entity), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
+  var products = getRows_('Products').filter(function (p) { return p.StockOwner === entity; });
+  var bySku = byKeyOf_(products, 'SKU');
+  var lots = getRows_('Lots').filter(function (l) { return l.Entity === entity; });
+  var sum = byKeyOf_(StockCalc.summary(lots, listOpenLines_(entity), bySku), 'SKU');
+  var next = {};
+  lots.filter(function (l) { return Number(l.BottlesLeft) > 0; }).sort(fifoOrder_).forEach(function (l) { if (!next[l.SKU]) next[l.SKU] = l.LotID; });
+  var rows = products.map(function (p) {
+    var r = sum[p.SKU] || { Available: 0, Reserved: 0, OnHand: 0, Value: 0 }, per = Number(p.BottlesPerBox) || 1;
+    return { SKU: p.SKU, Name: p.Name, CategoryID: p.CategoryID, BrandID: p.BrandID, GroupID: p.GroupID, BottlesPerBox: per, Active: p.Active,
+      Available: r.Available, Reserved: r.Reserved, OnHand: r.OnHand, Value: r.Value, NextLot: next[p.SKU] || '',
+      Status: r.OnHand <= 0 ? 'OUT' : r.Available < per * 5 ? 'LOW' : 'OK' };
+  }).sort(function (a, b) { return String(a.GroupID).localeCompare(String(b.GroupID)) || a.SKU.localeCompare(b.SKU); });
+  return Perm.stripCost(rows, s);
+}
+
+function getLots(token, entity, sku) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canSee(s, entity), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
+  var lots = getRows_('Lots').filter(function (l) { return l.Entity === entity && l.SKU === sku; }).sort(fifoOrder_).map(clean_);
+  return Perm.stripCost(lots, s);
+}
+
+function getReserved(token) {
+  var s = requireAuth_(token);
+  var heads = {}, cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), products = byKeyOf_(getRows_('Products'), 'SKU');
+  getRows_('Sales').forEach(function (d) { if (d.Status !== 'CANCELLED' && (d.Type === 'SO' || d.Type === 'CO')) heads[d.DocNo] = d; });
+  return getRows_('SaleLines').filter(function (l) {
+    return heads[l.DocNo] && !l.DeliveredAt && l.Kind === 'product' && Perm.canSee(s, l.Source);
+  }).map(function (l) {
+    var d = heads[l.DocNo], p = products[l.SKU] || {};
+    return { DocNo: l.DocNo, Date: d.Date, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '', SKU: l.SKU, Name: p.Name || l.SKU, Entity: l.Source,
+      Display: l.Qty + ' ' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด'), DeliveryDate: l.DeliveryDate, ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID };
+  }).sort(function (a, b) { return a.DeliveryDate < b.DeliveryDate ? -1 : a.DeliveryDate > b.DeliveryDate ? 1 : 0; });
+}
+
+function adjustStock(token, o) {
+  var s = requireAuth_(token);
+  o = o || {};
+  Perm.assert(CONFIG.ENTITIES.indexOf(o.Entity) > -1 && Perm.seesCost(s, o.Entity), 'ไม่มีสิทธิ์ปรับสต๊อกนี้');
+  if (ADJ_REASONS_.indexOf(o.ReasonType) < 0) throw new Error('กรุณาเลือกเหตุผล');
+  var note = String(o.Note || '').trim();
+  if (o.ReasonType === 'COUNT' && !(Number(o.CountedBottles) >= 0 && Math.floor(Number(o.CountedBottles)) === Number(o.CountedBottles) && o.CountedBottles !== '' && o.CountedBottles !== null)) throw new Error('กรุณากรอกจำนวนที่นับได้');
+  if (o.ReasonType === 'DAMAGE' && !(Number(o.Bottles) > 0 && Math.floor(Number(o.Bottles)) === Number(o.Bottles))) throw new Error('จำนวนของเสียต้องเป็นจำนวนเต็มมากกว่า 0');
+  if (o.ReasonType === 'OTHER') {
+    if (!(Number(o.Bottles) !== 0 && Math.floor(Number(o.Bottles)) === Number(o.Bottles))) throw new Error('กรุณากรอกจำนวน (+ เพิ่ม / − ลด)');
+    if (!note) throw new Error('กรุณาระบุหมายเหตุ');
+  }
+  return withLock_(function () {
+    var p = getRows_('Products').filter(function (x) { return x.SKU === o.SKU; })[0];
+    if (!p) throw new Error('ไม่พบสินค้า ' + o.SKU);
+    if (p.StockOwner !== o.Entity) throw new Error(o.SKU + ' ไม่ใช่สินค้าของสต๊อกนี้');
+    var lots = getRows_('Lots').filter(function (l) { return l.Entity === o.Entity && l.SKU === o.SKU; });
+    var system = lots.reduce(function (a, l) { return a + (Number(l.BottlesLeft) || 0); }, 0);
+    var delta = o.ReasonType === 'COUNT' ? Number(o.CountedBottles) - system : o.ReasonType === 'DAMAGE' ? -Number(o.Bottles) : Number(o.Bottles);
+    if (delta === 0) return { delta: 0, system: system };
+    var ym = ymNow_(), docNo = DocNo.format(prefix_('ADJ'), ym, nextSeq_('ADJ' + ym));
+    if (delta > 0) {
+      var latest = lots.slice().sort(fifoOrder_).pop();
+      var cpb = o.CostPerBottle !== undefined && o.CostPerBottle !== null && o.CostPerBottle !== '' ? Number(o.CostPerBottle) : latest ? Number(latest.CostPerBottle) || 0 : 0;
+      if (!(cpb >= 0)) throw new Error('ต้นทุนต่อขวดไม่ถูกต้อง');
+      var lotId = DocNo.lot(ym.slice(2), nextSeqN_('LOT' + ym, 1));
+      appendRows_('Lots', [{ LotID: lotId, Entity: o.Entity, SKU: o.SKU, ReceivedDate: todayBkk_(), SourceDoc: docNo, BottlesIn: delta, BottlesLeft: delta, CostPerBottle: cpb, Expiry: '' }]);
+      addMoves_([{ Entity: o.Entity, SKU: o.SKU, LotID: lotId, Bottles: delta, Type: 'ADJ_IN', RefDoc: docNo }]);
+    } else {
+      var res;
+      try { res = Fifo.allocate(lots.filter(function (l) { return Number(l.BottlesLeft) > 0; }), -delta); }
+      catch (e) { throw new Error('สต๊อกไม่พอ (มี ' + system + ' ขวด)'); }
+      writeRows_('Lots', res.lots);
+      addMoves_(res.allocations.map(function (a) { return { Entity: o.Entity, SKU: o.SKU, LotID: a.LotID, Bottles: -a.Bottles, Type: 'ADJ_OUT', RefDoc: docNo }; }));
+    }
+    appendRows_('Adjustments', [{ DocNo: docNo, Date: todayBkk_(), Entity: o.Entity, SKU: o.SKU, ReasonType: o.ReasonType,
+      CountedBottles: o.ReasonType === 'COUNT' ? Number(o.CountedBottles) : null, Bottles: delta, Note: note, By: s.name }]);
+    return { DocNo: docNo, delta: delta, system: system };
+  });
+}

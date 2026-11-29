@@ -1,0 +1,133 @@
+<script>
+var STOCK_STATUS = { OK: ['ปกติ', 'success'], LOW: ['ใกล้หมด', 'warning'], OUT: ['หมด', 'danger'] };
+var ADJ_LABEL = { COUNT: 'นับจริง', DAMAGE: 'ของเสีย', OTHER: 'อื่นๆ' };
+
+Pages.Stock = {
+  render: function (el) {
+    var self = this, tabs = [];
+    if (canSee('CO')) tabs.push({ k: 'CO', l: 'Company stock' });
+    if (canSee('FON')) tabs.push({ k: 'FON', l: 'Private stock' });
+    tabs.push({ k: 'RES', l: 'Reserved stock' });
+    var canEdit = State.user.role === 'super' || State.user.role === 'company';
+    var canAdj = seesCost('CO') || seesCost('FON');
+    el.innerHTML = '<div class="rt-page-head"><h1>สต๊อกและรายการสินค้า</h1><div style="display:flex;gap:8px">' +
+      (canAdj ? '<button class="rt-btn rt-btn--secondary" type="button" id="stAdj">ปรับสต๊อก</button>' : '') +
+      (canEdit ? '<button class="rt-btn rt-btn--primary" type="button" id="stAddP">' + icon('plus') + 'เพิ่มสินค้า</button>' : '') + '</div></div>' +
+      '<div class="app-tabs" role="tablist" id="stTabs">' + tabs.map(function (t, i) { return '<button class="app-tab' + (i ? '' : ' is-active') + '" type="button" data-k="' + t.k + '">' + t.l + (t.k === 'RES' ? ' <span class="rt-badge" id="stResN">–</span>' : '') + '</button>'; }).join('') + '</div><div id="stBody"></div>';
+    this.tab = tabs[0].k;
+    $$('#stTabs [data-k]', el).forEach(function (b) { b.onclick = function () { $$('#stTabs [data-k]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.tab = b.getAttribute('data-k'); self.draw(el); }; });
+    var ab = $('#stAdj', el); if (ab) ab.onclick = function () { self.adjust(el, self.tab === 'RES' ? null : self.tab, null); };
+    var pb = $('#stAddP', el); if (pb) pb.onclick = function () { openRecordForm('Products', { StockOwner: self.tab === 'FON' ? 'FON' : 'CO', Active: true, BottlesPerBox: 1 }, function () { getMaster(true).then(function () { self.draw(el); }); }); };
+    api('getReserved').then(function (r) { var b = $('#stResN', el); if (b) b.textContent = r.length; });
+    getMaster().then(function () { self.draw(el); });
+  },
+  draw: function (el) {
+    var self = this, body = $('#stBody', el), m = State.master;
+    if (this.tab === 'RES') return this.drawReserved(el, body);
+    var ent = this.tab, cost = seesCost(ent), canEdit = State.user.role === 'super' || (State.user.role === 'company' && ent === 'CO');
+    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="stQ" placeholder="ค้นหา SKU / ชื่อสินค้า" aria-label="ค้นหา"></div>' +
+      '<select class="rt-select" id="stCat" aria-label="Cate"><option value="">ทุก Cate</option>' + opts(m.categories, 'ID', 'Name', '') + '</select>' +
+      '<select class="rt-select" id="stBrand" aria-label="Brand"><option value="">ทุก Brand</option>' + opts(m.brands, 'ID', 'Name', '') + '</select>' +
+      '<select class="rt-select" id="stGrp" aria-label="Product group"><option value="">ทุก Product group</option>' + opts(m.groups, 'ID', 'Name', '') + '</select></div>' +
+      '<div class="rt-table-wrap" id="stTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="stFoot"></div></div>';
+    var paint = function () {
+      var rows = self.rows || [], q = $('#stQ', body).value.trim().toLowerCase(), c = $('#stCat', body).value, b = $('#stBrand', body).value, g = $('#stGrp', body).value;
+      var list = rows.filter(function (r) { return (!q || (r.SKU + ' ' + r.Name).toLowerCase().indexOf(q) > -1) && (!c || r.CategoryID === c) && (!b || r.BrandID === b) && (!g || r.GroupID === g); });
+      $('#stTable', body).innerHTML = list.length ? '<table class="rt-table"><thead><tr><th>SKU</th><th>ชื่อสินค้า</th><th>Cate</th><th>Brand</th><th>Product group</th><th class="num">คงเหลือ</th><th class="num">จอง</th><th class="num">พร้อมขาย</th>' + (cost ? '<th class="num">มูลค่า</th>' : '') + '<th>Lot ที่ตัดก่อน (FIFO)</th><th>สถานะ</th>' + (canEdit ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' +
+        list.map(function (r) {
+          var st = STOCK_STATUS[r.Status];
+          return '<tr class="is-click" data-sku="' + esc(r.SKU) + '"' + (r.Active === false ? ' style="opacity:.55"' : '') + '><td class="rt-mono">' + esc(r.SKU) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub">1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div></td>' +
+            '<td>' + esc(nameOf(m.categories, 'ID', r.CategoryID)) + '</td><td>' + esc(nameOf(m.brands, 'ID', r.BrandID)) + '</td><td>' + esc(nameOf(m.groups, 'ID', r.GroupID)) + '</td>' +
+            '<td class="num">' + unitDisplay(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitDisplay(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num" style="font-weight:600">' + unitDisplay(r.Available, r.BottlesPerBox) + '</td>' +
+            (cost ? '<td class="num">' + num(r.Value) + '</td>' : '') + '<td class="rt-mono">' + esc(r.NextLot || '–') + '</td><td>' + badge(st[0], st[1]) + '</td>' +
+            (canEdit ? '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-edit="' + esc(r.SKU) + '" aria-label="แก้ไขสินค้า">' + icon('edit', 'rt-icon--sm') + '</button></td>' : '') + '</tr>';
+        }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบสินค้า</div>';
+      $('#stFoot', body).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + rows.length + ' รายการ · ตัวเลขคงเหลือนับเป็นขวด แล้วแสดงเป็นกล่อง + ขวด</span>' + (cost ? '<span>มูลค่าคงเหลือ ' + money(list.reduce(function (a, r) { return a + (r.Value || 0); }, 0)) + '</span>' : '');
+      $$('[data-sku]', body).forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('[data-edit]')) return; self.lots(el, ent, tr.getAttribute('data-sku')); }; });
+      $$('[data-edit]', body).forEach(function (bt) { bt.onclick = function () { var p = (m.products || []).filter(function (x) { return x.SKU === bt.getAttribute('data-edit'); })[0]; openRecordForm('Products', p, function () { getMaster(true).then(function () { self.draw(el); }); }); }; });
+    };
+    ['#stQ', '#stCat', '#stBrand', '#stGrp'].forEach(function (s) { $(s, body).addEventListener('input', paint); });
+    api('getStock', ent).then(function (rows) { self.rows = rows; paint(); }, function (e) { $('#stTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  drawReserved: function (el, body) {
+    var m = State.master;
+    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="rsTable"><div class="app-empty"><span class="rt-spinner"></span></div></div><div class="rt-table-foot" id="rsFoot"></div></div>';
+    api('getReserved').then(function (rows) {
+      var b = $('#stResN', el); if (b) b.textContent = rows.length;
+      $('#rsTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>สต๊อก</th><th>สินค้า</th><th class="num">จำนวน</th><th>กำหนดส่ง</th><th>ยืมคลินิก</th></tr></thead><tbody>' +
+        rows.map(function (r) {
+          return '<tr><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Customer || '–') + '</td><td>' + (r.Entity === 'CO' ? 'บริษัท' : 'คุณฝน') + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td class="num">' + esc(r.Display) + '</td><td>' + fmtDate(r.DeliveryDate) + '</td><td>' + (r.ClinicBorrow ? badge(nameOf(m.clinics, 'ClinicID', r.ClinicID), 'info') : '–') + '</td></tr>';
+        }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีสต๊อกที่ถูกจอง</div>';
+      $('#rsFoot', body).innerHTML = '<span>จองจากบิลที่ยังไม่ส่ง ' + rows.length + ' รายการ</span><span>ส่งแล้วจะหายจากรายการนี้</span>';
+    }, function (e) { $('#rsTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  lots: function (el, ent, sku) {
+    var self = this, row = (this.rows || []).filter(function (r) { return r.SKU === sku; })[0] || {}, cost = seesCost(ent), per = row.BottlesPerBox || 1;
+    call('getLots', ent, sku).then(function (lots) {
+      var live = lots.filter(function (l) { return l.BottlesLeft > 0; }), empty = lots.length - live.length, first = true;
+      var md = modal({ title: 'Lot ของ ' + sku + ' ' + (row.Name || ''), width: 960, sub: (ent === 'CO' ? 'Company stock' : 'Private stock') + ' · เรียงตามลำดับที่ระบบจะตัด (FIFO)',
+        body: '<div class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px">' +
+            '<div class="rt-card rt-kpi"><span class="rt-kpi__label">คงเหลือ</span><span class="rt-kpi__value">' + unitDisplay(row.OnHand, per) + '</span></div>' +
+            '<div class="rt-card rt-kpi"><span class="rt-kpi__label">จองแล้ว (รอส่ง)</span><span class="rt-kpi__value">' + unitDisplay(row.Reserved, per) + '</span></div>' +
+            (cost ? '<div class="rt-card rt-kpi"><span class="rt-kpi__label">มูลค่าคงเหลือ</span><span class="rt-kpi__value">' + money(row.Value) + '</span></div>' : '') + '</div>' +
+          '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>ลำดับตัด</th><th>เลข Lot</th><th>วันที่รับเข้า</th><th>เอกสาร</th><th class="num">รับเข้า</th><th class="num">คงเหลือ</th>' + (cost ? '<th class="num">ต้นทุน / กล่อง</th>' : '') + '<th>หมายเหตุ (วันหมดอายุ)</th></tr></thead><tbody>' +
+          (live.map(function (l, i) {
+            var tag = first ? (first = false, badge('ถัดไป', 'info')) : String(i + 1);
+            return '<tr><td>' + tag + '</td><td class="rt-mono">' + esc(l.LotID) + '</td><td>' + fmtDate(l.ReceivedDate) + '</td><td class="rt-mono">' + esc(l.SourceDoc) + '</td><td class="num">' + unitDisplay(l.BottlesIn, per) + '</td><td class="num" style="font-weight:600">' + unitDisplay(l.BottlesLeft, per) + '</td>' +
+              (cost ? '<td class="num">' + num(l.CostPerBottle * per) + '</td>' : '') + '<td>' + esc(l.Expiry || '–') + '</td></tr>';
+          }).join('') || '<tr><td colspan="8" class="app-empty">ไม่มี Lot คงเหลือ</td></tr>') + '</tbody></table></div>' +
+          (empty ? '<div class="rt-table-foot"><span>Lot ที่หมดแล้ว ' + empty + ' Lot (ไม่แสดง)</span></div>' : '') + '</div>',
+        foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' + (cost ? '<button class="rt-btn rt-btn--primary" type="button" id="lAdj">ปรับสต๊อก</button>' : '') });
+      var b = $('#lAdj', md); if (b) b.onclick = function () { md.close(); self.adjust(el, ent, sku); };
+    });
+  },
+  adjust: function (el, ent, sku) {
+    var self = this, m = State.master, ents = ['CO', 'FON'].filter(seesCost);
+    if (!ent || ents.indexOf(ent) < 0) ent = ents[0];
+    var md = modal({ title: 'ปรับสต๊อก', width: 600,
+      body: '<div class="rt-form-grid">' +
+        '<div class="rt-field"><label class="rt-label" for="ajEnt">สต๊อก</label><select class="rt-select" id="ajEnt">' + ents.map(function (e) { return '<option value="' + e + '"' + (e === ent ? ' selected' : '') + '>' + (e === 'CO' ? 'Company stock' : 'Private stock') + '</option>'; }).join('') + '</select></div>' +
+        '<div class="rt-field"><label class="rt-label" for="ajSku">สินค้า<span class="req">*</span></label><select class="rt-select" id="ajSku"></select></div>' +
+        '<div class="rt-field span-2"><span class="rt-label">เหตุผล<span class="req">*</span></span><div class="app-seg" id="ajWhy"><button type="button" data-r="COUNT" class="is-active">นับจริง</button><button type="button" data-r="DAMAGE">ของเสีย</button><button type="button" data-r="OTHER">อื่นๆ</button></div></div>' +
+        '<div class="span-2" id="ajFields"></div>' +
+        '<div class="rt-field span-2"><label class="rt-label" for="ajNote">หมายเหตุ<span class="req" id="ajNoteReq" style="display:none">*</span></label><input class="rt-input" id="ajNote" placeholder="ไม่บังคับ"></div></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="ajOk">' + icon('check') + 'บันทึก</button>' });
+    var why = 'COUNT', stock = {};
+    var prod = function () { return (m.products || []).filter(function (p) { return p.SKU === $('#ajSku', md).value; })[0]; };
+    var loadStock = function () {
+      var e = $('#ajEnt', md).value;
+      $('#ajSku', md).innerHTML = opts((m.products || []).filter(function (p) { return p.StockOwner === e && p.Active !== false; }).map(function (p) { return { SKU: p.SKU, L: p.SKU + ' · ' + p.Name }; }), 'SKU', 'L', sku || '', 'เลือกสินค้า');
+      api('getStock', e).then(function (rows) { stock = {}; rows.forEach(function (r) { stock[r.SKU] = r.Available; }); fields(); });
+    };
+    var preview = function () {
+      var p = prod(), out = $('#ajPrev', md); if (!out || !p) return;
+      var per = Number(p.BottlesPerBox) || 1, sys = stock[p.SKU] || 0;
+      var counted = (Number($('#ajBox', md).value) || 0) * per + (Number($('#ajBt', md).value) || 0), d = counted - sys;
+      out.innerHTML = 'ระบบ ' + sys + ' → นับได้ ' + counted + ' = <b style="color:' + (d < 0 ? 'var(--danger)' : d > 0 ? 'var(--success)' : 'inherit') + '">' + (d > 0 ? '+' : d < 0 ? '−' : '') + Math.abs(d) + ' ขวด</b>' + (d === 0 ? ' (ไม่มีการเปลี่ยนแปลง)' : d > 0 ? ' · สร้าง Lot ใหม่ที่ต้นทุนล่าสุด' : ' · ตัดตาม FIFO');
+    };
+    var fields = function () {
+      var p = prod(), per = p ? Number(p.BottlesPerBox) || 1 : 1;
+      $('#ajNoteReq', md).style.display = why === 'OTHER' ? '' : 'none';
+      if (why === 'COUNT') $('#ajFields', md).innerHTML = '<div class="rt-form-grid"><div class="rt-field"><label class="rt-label" for="ajBox">นับได้ (กล่อง)</label><input class="rt-input rt-num" id="ajBox" inputmode="numeric" value="0"></div><div class="rt-field"><label class="rt-label" for="ajBt">+ ขวด</label><input class="rt-input rt-num" id="ajBt" inputmode="numeric" value="0"><span class="rt-help">1 กล่อง = ' + per + ' ขวด</span></div></div><div class="rt-banner rt-banner--info" style="margin-top:8px"><div class="rt-banner__body" id="ajPrev">เลือกสินค้า</div></div>';
+      else $('#ajFields', md).innerHTML = '<div class="rt-field"><label class="rt-label" for="ajQty">' + (why === 'DAMAGE' ? 'จำนวนของเสีย (ขวด)' : 'จำนวน (ขวด, + เพิ่ม / − ลด)') + '</label><input class="rt-input rt-num" id="ajQty" inputmode="numeric" placeholder="' + (why === 'DAMAGE' ? '5' : '-3 หรือ 2') + '"><span class="rt-help">ระบบมี ' + (p ? (stock[p.SKU] || 0) + ' ขวด' : '–') + '</span></div>';
+      ['#ajBox', '#ajBt'].forEach(function (s) { var i = $(s, md); if (i) i.addEventListener('input', preview); });
+      preview();
+    };
+    $('#ajEnt', md).onchange = function () { sku = ''; loadStock(); };
+    $('#ajSku', md).onchange = fields;
+    $$('#ajWhy [data-r]', md).forEach(function (b) { b.onclick = function () { $$('#ajWhy [data-r]', md).forEach(function (x) { x.classList.toggle('is-active', x === b); }); why = b.getAttribute('data-r'); fields(); }; });
+    $('#ajOk', md).onclick = function () {
+      var p = prod(); if (!p) return toast('error', 'กรุณาเลือกสินค้า');
+      var o = { Entity: $('#ajEnt', md).value, SKU: p.SKU, ReasonType: why, Note: $('#ajNote', md).value.trim() };
+      if (why === 'COUNT') o.CountedBottles = (Number($('#ajBox', md).value) || 0) * (Number(p.BottlesPerBox) || 1) + (Number($('#ajBt', md).value) || 0);
+      else o.Bottles = Number($('#ajQty', md).value);
+      call('adjustStock', o).then(function (r) {
+        md.close();
+        toast('success', r.delta === 0 ? 'จำนวนตรงกับระบบ ไม่มีการบันทึก' : 'ปรับสต๊อกแล้ว', r.DocNo ? r.DocNo + ' · ' + (r.delta > 0 ? '+' : '') + r.delta + ' ขวด' : '');
+        if (self.tab !== 'RES') self.draw(el);
+      });
+    };
+    loadStock();
+  }
+};
+</script>
