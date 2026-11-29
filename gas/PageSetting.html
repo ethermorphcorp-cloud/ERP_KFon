@@ -1,0 +1,236 @@
+<script>
+/* ===== Shared master editors (also used by Stock and Customer pages) ===== */
+function activeOpts(list, idKey) { return (list || []).filter(function (x) { return x.Active !== false; }).map(function (x) { return { v: x[idKey], l: x.Name }; }); }
+function nameOf(list, idKey, id) { var x = (list || []).filter(function (r) { return String(r[idKey]) === String(id); })[0]; return x ? x.Name : (id || '–'); }
+
+var MASTER_UI = {
+  Categories: { title: 'Cate', key: 'categories', id: 'ID', fields: function () { return [{ key: 'Name', label: 'ชื่อ', req: true, span: 1 }, { key: 'Active', label: 'ใช้งาน', type: 'bool' }]; } },
+  Brands: { title: 'Brand', key: 'brands', id: 'ID', fields: function () { return [{ key: 'Name', label: 'ชื่อ', req: true }, { key: 'Active', label: 'ใช้งาน', type: 'bool' }]; } },
+  ProductGroups: { title: 'Product group', key: 'groups', id: 'ID', fields: function () { return [{ key: 'Name', label: 'ชื่อ', req: true }, { key: 'Active', label: 'ใช้งาน', type: 'bool' }]; } },
+  ExpenseCategories: { title: 'หมวดค่าใช้จ่าย', key: 'expenseCategories', id: 'ID', fields: function () { return [{ key: 'Name', label: 'ชื่อหมวด', req: true }, { key: 'Active', label: 'ใช้งาน', type: 'bool' }]; } },
+  Vendors: { title: 'ผู้ขาย', key: 'vendors', id: 'VendorID', cols: [['Phone', 'เบอร์โทร']], fields: function () { return [{ key: 'Name', label: 'ชื่อผู้ขาย', req: true }, { key: 'Phone', label: 'เบอร์โทร' }, { key: 'Active', label: 'ใช้งาน', type: 'bool', span: true }]; } },
+  Clinics: { title: 'คลินิก', key: 'clinics', id: 'ClinicID', fields: function () { return [{ key: 'Name', label: 'ชื่อคลินิก', req: true }, { key: 'Active', label: 'ใช้งาน', type: 'bool' }]; } },
+  SaleGroups: { title: 'Sale group', key: 'saleGroups', id: 'GroupID', fields: function () { return [{ key: 'Name', label: 'ชื่อกลุ่ม', req: true, span: true }]; } },
+  SaleAgents: { title: 'Sale', key: 'saleAgents', id: 'AgentID', cols: [['GroupID', 'Sale group', function (v) { return nameOf(State.master.saleGroups, 'GroupID', v); }]],
+    fields: function () { return [{ key: 'Name', label: 'ชื่อ Sale', req: true }, { key: 'GroupID', label: 'Sale group', type: 'select', req: true, blank: 'เลือก', options: function () { return (State.master.saleGroups || []).map(function (g) { return { v: g.GroupID, l: g.Name }; }); } }, { key: 'Active', label: 'ใช้งาน', type: 'bool', span: true }]; } },
+  Products: { title: 'สินค้า', key: 'products', id: 'SKU',
+    cols: [['GroupID', 'Product group', function (v) { return nameOf(State.master.groups, 'ID', v); }], ['BottlesPerBox', 'ขวด/กล่อง'], ['StockOwner', 'เจ้าของสต๊อก', function (v) { return ENTITY_LABEL[v] || v; }]],
+    fields: function () {
+      var m = State.master;
+      return [
+        { key: 'SKU', label: 'SKU', req: true, readonly: function (r) { return !!r.SKU; } },
+        { key: 'Name', label: 'ชื่อสินค้า', req: true },
+        { key: 'CategoryID', label: 'Cate', type: 'select', blank: '–', options: function () { return activeOpts(m.categories, 'ID'); } },
+        { key: 'BrandID', label: 'Brand', type: 'select', blank: '–', options: function () { return activeOpts(m.brands, 'ID'); } },
+        { key: 'GroupID', label: 'Product group', type: 'select', req: true, blank: 'เลือก', options: function () { return activeOpts(m.groups, 'ID'); }, help: 'ใช้นับขั้นราคาและค่าคอม' },
+        { key: 'BottlesPerBox', label: 'จำนวนขวดต่อกล่อง', type: 'number', req: true, dflt: 1 },
+        { key: 'StockOwner', label: 'เจ้าของสต๊อก', type: 'select', req: true, options: function () { return (State.user.role === 'company' ? ['CO'] : ['CO', 'FON']).map(function (e) { return { v: e, l: ENTITY_LABEL[e] + ' (' + e + ')' }; }); }, help: 'บรรทัดขายจะตัดสต๊อกจากเจ้าของนี้' },
+        { key: 'Active', label: 'ใช้งาน', type: 'bool' }];
+    } }
+};
+
+/** Opens the add/edit form for one master record. */
+function openRecordForm(table, rec, onSaved) {
+  var ui = MASTER_UI[table], fields = ui.fields(), isNew = !rec || !rec[ui.id];
+  var m = modal({ title: (isNew ? 'เพิ่ม' : 'แก้ไข') + ui.title, width: 620, sub: isNew ? '' : esc(rec[ui.id]),
+    body: formHtml(fields, rec || {}) + '<div class="lg-err" id="rfErr" hidden style="margin-top:12px"></div>',
+    foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="rfSave">' + icon('check') + 'บันทึก</button>' });
+  $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+  $('#rfSave', m).onclick = function () {
+    var o = readForm(fields, m), miss = missingReq(fields, o);
+    if (miss) { $('#rfErr', m).hidden = false; $('#rfErr', m).textContent = miss; return; }
+    if (!isNew) o[ui.id] = rec[ui.id];
+    if (table === 'Products' && isNew) o._isNew = true;
+    call('saveMaster', table, o).then(function (saved) {
+      m.remove();
+      toast('success', 'บันทึกแล้ว', saved[ui.id] + ' · ' + saved.Name);
+      return getMaster(true).then(function () { if (onSaved) onSaved(saved); });
+    });
+  };
+  return m;
+}
+
+/** A list of one master table in a modal, with add and edit. */
+function openMasterList(table, onChange) {
+  var ui = MASTER_UI[table];
+  var m = modal({ title: ui.title, width: 760, body: '<div id="mlBody"></div>',
+    foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--primary" type="button" id="mlAdd">' + icon('plus') + 'เพิ่ม' + esc(ui.title) + '</button>' });
+  var draw = function () {
+    var rows = State.master[ui.key] || [], cols = ui.cols || [];
+    $('#mlBody', m).innerHTML = rows.length ? '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>รหัส</th><th>ชื่อ</th>' + cols.map(function (c) { return '<th>' + esc(c[1]) + '</th>'; }).join('') + (SCHEMA_HAS_ACTIVE(table) ? '<th>สถานะ</th>' : '') + '<th></th></tr></thead><tbody>' +
+      rows.map(function (r, i) {
+        return '<tr><td class="rt-mono">' + esc(r[ui.id]) + '</td><td class="cell-main">' + esc(r.Name) + '</td>' + cols.map(function (c) { return '<td>' + esc(c[2] ? c[2](r[c[0]]) : r[c[0]]) + '</td>'; }).join('') +
+          (SCHEMA_HAS_ACTIVE(table) ? '<td>' + (r.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td>' : '') +
+          '<td class="num"><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-i="' + i + '">' + icon('edit', 'rt-icon--sm') + 'แก้ไข</button></td></tr>';
+      }).join('') + '</tbody></table></div>' : '<div class="app-empty">ยังไม่มีรายการ</div>';
+    $$('[data-i]', m).forEach(function (b) { b.onclick = function () { openRecordForm(table, rows[Number(b.getAttribute('data-i'))], function () { draw(); if (onChange) onChange(); }); }; });
+  };
+  $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+  $('#mlAdd', m).onclick = function () { openRecordForm(table, null, function () { draw(); if (onChange) onChange(); }); };
+  draw();
+}
+function SCHEMA_HAS_ACTIVE(table) { return table !== 'SaleGroups'; }
+
+/* ===== Setting page ===== */
+Pages.Setting = {
+  render: function (el) {
+    el.innerHTML = '<div class="rt-page-head"><h1>ตั้งค่า</h1></div><div id="stCards" class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))"></div><div id="stUsers"></div><div id="stBackup"></div>';
+    loading(true);
+    getMaster(true).then(function () { loading(false); Pages.Setting.draw(el); }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
+  },
+  draw: function (el) {
+    var m = State.master, redraw = function () { Pages.Setting.draw(el); };
+    var cards = [
+      ['info', 'ข้อมูลกิจการ', 'หัวเอกสาร · ชื่อ ที่อยู่ เลขภาษี', Pages.Setting.openBusiness],
+      ['customer', 'พนักงานและสิทธิ์', (m.users || []).length + ' คน', function () { Pages.Setting.openUser(null, redraw); }],
+      ['report', 'Sale group', (m.saleGroups || []).length + ' กลุ่ม · ' + (m.saleAgents || []).length + ' Sale', function () { Pages.Setting.openSaleGroups(redraw); }],
+      ['purchase', 'ผู้ขาย', (m.vendors || []).length + ' ราย', function () { openMasterList('Vendors', redraw); }],
+      ['plus', 'รายชื่อคลินิก', (m.clinics || []).length + ' แห่ง', function () { openMasterList('Clinics', redraw); }],
+      ['expense', 'หมวดค่าใช้จ่าย', (m.expenseCategories || []).length + ' หมวด', function () { openMasterList('ExpenseCategories', redraw); }],
+      ['price', 'Cate / Brand / Product group', 'รายการอ้างอิงของสินค้า', function () { Pages.Setting.openRefLists(redraw); }],
+      ['stock', 'สินค้า', (m.products || []).length + ' SKU', function () { openMasterList('Products', redraw); }],
+      ['sell', 'เลขที่เอกสาร', 'SO · CO · CS · PO · EX · ADJ', Pages.Setting.openPrefixes]
+    ];
+    $('#stCards', el).innerHTML = cards.map(function (c, i) {
+      return '<a class="rt-card app-setcard" data-c="' + i + '"><span class="ic">' + icon(c[0]) + '</span><div><div class="t">' + esc(c[1]) + '</div><div class="d">' + esc(c[2]) + '</div></div></a>';
+    }).join('');
+    $$('[data-c]', el).forEach(function (a) { a.onclick = function () { cards[Number(a.getAttribute('data-c'))][3](); }; });
+    Pages.Setting.drawUsers(el);
+    if (Pages.Setting.drawBackup) Pages.Setting.drawBackup($('#stBackup', el));
+  },
+  drawUsers: function (el) {
+    var users = State.master.users || [];
+    var role = { super: badge('Super admin', 'brand rt-badge--plain'), company: badge('Company admin', 'info rt-badge--plain'), staff: badge('Staff', 'plain') };
+    $('#stUsers', el).innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-card__head"><div><h3 class="rt-card__title">พนักงานและสิทธิ์</h3><div style="font-size:13px;color:var(--ink-muted)">สิทธิ์มี 3 ระดับ: Super admin · Company admin · Staff</div></div><button class="rt-btn rt-btn--primary rt-btn--sm" type="button" id="stAddUser">' + icon('plus', 'rt-icon--sm') + 'เพิ่มพนักงาน</button></div>' +
+      '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>สิทธิ์</th><th>เห็นต้นทุน</th><th>ตั้งราคาได้</th><th>เห็น / คีย์ฝั่งบริษัท</th><th>สถานะ</th></tr></thead><tbody>' +
+      users.map(function (u, i) {
+        var cost = u.Role === 'super' ? 'ใช่' : u.Role === 'company' ? 'เฉพาะบริษัท' : 'ไม่';
+        var co = u.Role === 'super' ? 'ทั้ง 2 ฝั่ง' : u.Role === 'company' ? 'เฉพาะบริษัท' : '<div style="display:flex;gap:8px;align-items:center">' + switchHtml('', u.CompanyAccess, false, 'ให้ ' + u.Name + ' เห็นและคีย์ฝั่งบริษัท').replace('<button', '<button data-ca="' + i + '"') + (u.CompanyAccess ? 'เปิด' : 'ปิด') + '</div>';
+        var st = !u.Active ? badge('ระงับ', 'danger') : u.Locked ? badge('ล็อก 15 นาที', 'warning') : u.MustChangePwd ? badge('รอเปลี่ยนรหัส', 'warning') : badge('ใช้งาน', 'success');
+        return '<tr class="is-click" data-u="' + i + '"><td class="cell-main">' + esc(u.Name) + '</td><td>' + esc(u.Username) + '</td><td>' + (role[u.Role] || esc(u.Role)) + '</td><td>' + cost + '</td><td>' + cost + '</td><td>' + co + '</td><td>' + st + '</td></tr>';
+      }).join('') + '</tbody></table></div><div class="rt-table-foot"><span>Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้ทั้ง 2 ฝั่ง</span><span>เปิดสวิตช์เพื่อให้ Staff คนนั้นเห็นและคีย์รายการฝั่งบริษัทได้</span></div></div>';
+    var redraw = function () { Pages.Setting.draw(el); };
+    $('#stAddUser', el).onclick = function () { Pages.Setting.openUser(null, redraw); };
+    $$('[data-u]', el).forEach(function (tr) {
+      tr.onclick = function (e) { if (e.target.closest('.app-switch')) return; Pages.Setting.openUser(users[Number(tr.getAttribute('data-u'))], redraw); };
+    });
+    $$('[data-ca]', el).forEach(function (sw) {
+      sw.addEventListener('change', function () {
+        var u = Object.assign({}, users[Number(sw.getAttribute('data-ca'))], { CompanyAccess: isOn(sw) });
+        call('saveUser', u).then(function () { toast('success', 'บันทึกสิทธิ์แล้ว', u.Name); return getMaster(true); }).then(redraw, redraw);
+      });
+    });
+  },
+  openUser: function (u, done) {
+    var isNew = !u;
+    var fields = [
+      { key: 'Name', label: 'ชื่อ', req: true },
+      { key: 'Username', label: 'ชื่อผู้ใช้', req: true },
+      { key: 'Role', label: 'สิทธิ์', type: 'select', req: true, dflt: 'staff', options: [{ v: 'staff', l: 'Staff' }, { v: 'company', l: 'Company admin' }, { v: 'super', l: 'Super admin' }], help: 'Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้' },
+      { key: 'Active', label: 'ใช้งาน', type: 'bool', help: 'ปิดเพื่อระงับ — เซสชันที่เปิดอยู่จะหลุดทันที' },
+      { key: 'CompanyAccess', label: 'เห็น / คีย์ฝั่งบริษัท', type: 'bool', span: true, dflt: false, help: 'สำหรับ Staff: คีย์บิลขายปลีกบริษัทและดูสต๊อกบริษัทได้ (ยังไม่เห็นต้นทุน)' }];
+    var pw = isNew ? '<div class="rt-field" style="margin-top:16px"><label class="rt-label" for="uPw">รหัสผ่านเริ่มต้น (อย่างน้อย 8 ตัว)<span class="req">*</span></label><input class="rt-input" id="uPw"><span class="rt-help">ผู้ใช้ต้องเปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก</span></div>'
+      : '<div class="rt-field" style="margin-top:16px"><span class="rt-label">รหัสผ่าน</span><div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="uReset">รีเซ็ตรหัสผ่าน</button></div></div>';
+    var m = modal({ title: isNew ? 'เพิ่มพนักงาน' : 'แก้ไขพนักงาน', sub: isNew ? '' : esc(u.Name + ' · ' + (ROLE_LABEL[u.Role] || u.Role)), width: 640,
+      body: formHtml(fields, u || {}) + pw + '<div class="lg-err" id="uErr" hidden style="margin-top:12px"></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="uSave">บันทึก</button>' });
+    $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+    var err = function (t) { $('#uErr', m).hidden = !t; $('#uErr', m).textContent = t; };
+    if (!isNew) $('#uReset', m).onclick = function () {
+      promptBox('รีเซ็ตรหัสผ่าน: ' + u.Name, 'รหัสผ่านชั่วคราว (อย่างน้อย 8 ตัว)', '').then(function (p) {
+        if (!p) return;
+        if (p.length < 8) return toast('error', 'รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+        call('saveUser', u, p).then(function () { toast('success', 'รีเซ็ตรหัสผ่านแล้ว', u.Name + ' ต้องเปลี่ยนรหัสเมื่อเข้าครั้งถัดไป'); return getMaster(true); }).then(done);
+      });
+    };
+    $('#uSave', m).onclick = function () {
+      var o = readForm(fields, m), miss = missingReq(fields, o);
+      if (miss) return err(miss);
+      var p = isNew ? $('#uPw', m).value : '';
+      if (isNew && p.length < 8) return err('รหัสผ่านเริ่มต้นต้องมีอย่างน้อย 8 ตัวอักษร');
+      if (!isNew) o.UserID = u.UserID;
+      call('saveUser', o, p || null).then(function () { m.remove(); toast('success', 'บันทึกพนักงานแล้ว', o.Name); return getMaster(true); }).then(done);
+    };
+  },
+  openSaleGroups: function (done) {
+    var m = modal({ title: 'Sale group และ Sale', width: 860, body: '<div id="sgBody"></div>', foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
+    $$('[data-close]', m).forEach(function (b) { b.onclick = function () { m.remove(); if (done) done(); }; });
+    var draw = function () {
+      var groups = State.master.saleGroups || [], agents = State.master.saleAgents || [];
+      $('#sgBody', m).innerHTML = '<div style="display:flex;justify-content:flex-end;gap:8px;margin-bottom:12px"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="sgAddG">' + icon('plus', 'rt-icon--sm') + 'เพิ่ม Sale group</button><button class="rt-btn rt-btn--primary rt-btn--sm" type="button" id="sgAddA">' + icon('plus', 'rt-icon--sm') + 'เพิ่ม Sale</button></div>' +
+        (groups.length ? groups.map(function (g, gi) {
+          var mine = agents.filter(function (a) { return a.GroupID === g.GroupID; });
+          return '<div class="rt-card" style="margin-bottom:12px;overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">' + esc(g.Name) + ' <span class="rt-mono" style="color:var(--ink-muted)">' + esc(g.GroupID) + '</span></h3><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-g="' + gi + '">' + icon('edit', 'rt-icon--sm') + 'แก้ชื่อ</button></div>' +
+            (mine.length ? '<table class="rt-table"><tbody>' + mine.map(function (a) { return '<tr class="is-click" data-a="' + esc(a.AgentID) + '"><td class="rt-mono" style="width:110px">' + esc(a.AgentID) + '</td><td class="cell-main">' + esc(a.Name) + '</td><td>' + (a.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="app-empty" style="padding:16px">ยังไม่มี Sale ในกลุ่มนี้</div>') + '</div>';
+        }).join('') : '<div class="app-empty">ยังไม่มี Sale group</div>');
+      $('#sgAddG', m).onclick = function () { openRecordForm('SaleGroups', null, draw); };
+      $('#sgAddA', m).onclick = function () { openRecordForm('SaleAgents', null, draw); };
+      $$('[data-g]', m).forEach(function (b) { b.onclick = function () { openRecordForm('SaleGroups', groups[Number(b.getAttribute('data-g'))], draw); }; });
+      $$('[data-a]', m).forEach(function (tr) { tr.onclick = function () { openRecordForm('SaleAgents', agents.filter(function (a) { return a.AgentID === tr.getAttribute('data-a'); })[0], draw); }; });
+    };
+    draw();
+  },
+  openRefLists: function (done) {
+    var m = modal({ title: 'Cate / Brand / Product group', width: 760,
+      body: '<div class="app-tabs"><button class="app-tab is-active" data-t="Categories">Cate</button><button class="app-tab" data-t="Brands">Brand</button><button class="app-tab" data-t="ProductGroups">Product group</button></div><div id="rlBody"></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--primary" type="button" id="rlAdd">' + icon('plus') + 'เพิ่ม</button>' });
+    var cur = 'Categories';
+    $$('[data-close]', m).forEach(function (b) { b.onclick = function () { m.remove(); if (done) done(); }; });
+    var draw = function () {
+      var ui = MASTER_UI[cur], rows = State.master[ui.key] || [];
+      $('#rlBody', m).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>สถานะ</th></tr></thead><tbody>' + rows.map(function (r, i) { return '<tr class="is-click" data-i="' + i + '"><td class="rt-mono">' + esc(r.ID) + '</td><td class="cell-main">' + esc(r.Name) + '</td><td>' + (r.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="app-empty">ยังไม่มีรายการ</div>';
+      $$('[data-i]', m).forEach(function (tr) { tr.onclick = function () { openRecordForm(cur, rows[Number(tr.getAttribute('data-i'))], draw); }; });
+    };
+    $$('[data-t]', m).forEach(function (b) { b.onclick = function () { $$('[data-t]', m).forEach(function (x) { x.classList.toggle('is-active', x === b); }); cur = b.getAttribute('data-t'); draw(); }; });
+    $('#rlAdd', m).onclick = function () { openRecordForm(cur, null, draw); };
+    draw();
+  },
+  openBusiness: function () {
+    call('getSettings').then(function (st) {
+      var fields = [
+        { key: 'CO_NAME', label: 'ชื่อบริษัท (หัวเอกสาร)', req: true, span: true },
+        { key: 'CO_ADDRESS', label: 'ที่อยู่', type: 'textarea', span: true },
+        { key: 'CO_TAXID', label: 'เลขประจำตัวผู้เสียภาษี' },
+        { key: 'CO_PHONE', label: 'เบอร์โทร' },
+        { key: 'CO_LOGO', label: 'ลิงก์รูปโลโก้ (URL)', span: true, help: 'วางลิงก์รูปภาพที่เปิดได้สาธารณะ เว้นว่างได้' }];
+      var m = modal({ title: 'ข้อมูลกิจการ', sub: 'ใช้เป็นหัวเอกสาร SO / CO / CS / PO (หัวบริษัทเท่านั้น)', width: 680, body: formHtml(fields, st),
+        foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="biSave">บันทึก</button>' });
+      $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+      $('#biSave', m).onclick = function () {
+        var o = readForm(fields, m), miss = missingReq(fields, o);
+        if (miss) return toast('error', miss);
+        call('saveSettings', o).then(function () { m.remove(); toast('success', 'บันทึกข้อมูลกิจการแล้ว'); });
+      };
+    });
+  },
+  openPrefixes: function () {
+    call('getSettings').then(function (st) {
+      var names = { SO: 'บิลขายคุณฝน', CO: 'บิลขายปลีกบริษัท', CS: 'บริษัทขายให้คุณฝน (อัตโนมัติ)', PO: 'ใบสั่งซื้อ', EX: 'ค่าใช้จ่าย', ADJ: 'ปรับสต๊อก' };
+      var ym = thisYm();
+      var m = modal({ title: 'เลขที่เอกสาร', sub: 'รูปแบบ PREFIX-YYYYMM-NNNN · เลขล็อตคงเป็น LOT-YYMM-NNN · ตัวนำหน้าใหม่ใช้กับเอกสารใหม่เท่านั้น', width: 640,
+        body: '<table class="rt-table"><thead><tr><th>เอกสาร</th><th style="width:140px">ตัวนำหน้า</th><th>ตัวอย่าง</th></tr></thead><tbody>' +
+          ['SO', 'CO', 'CS', 'PO', 'EX', 'ADJ'].map(function (t) { return '<tr><td>' + esc(names[t]) + ' <span class="rt-mono" style="color:var(--ink-muted)">(' + t + ')</span></td><td><input class="rt-input rt-mono" data-p="' + t + '" maxlength="5" value="' + esc(st['PREFIX_' + t]) + '" style="text-transform:uppercase"></td><td class="rt-mono" data-ex="' + t + '"></td></tr>'; }).join('') +
+          '</tbody></table><div class="lg-err" id="pfErr" hidden style="margin-top:12px"></div>',
+        foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="pfSave">บันทึก</button>' });
+      $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+      var upd = function () {
+        var seen = {}, bad = '';
+        $$('[data-p]', m).forEach(function (i) {
+          var t = i.getAttribute('data-p'), v = i.value.trim().toUpperCase();
+          $('[data-ex="' + t + '"]', m).textContent = (v || '?') + '-' + ym + '-0001';
+          if (!/^[A-Z]{1,5}$/.test(v)) bad = bad || 'ตัวนำหน้า ' + t + ' ต้องเป็น A–Z 1–5 ตัว';
+          else if (seen[v]) bad = bad || 'ตัวนำหน้า ' + v + ' ซ้ำกัน'; else seen[v] = 1;
+        });
+        $('#pfErr', m).hidden = !bad; $('#pfErr', m).textContent = bad; $('#pfSave', m).disabled = !!bad;
+      };
+      $$('[data-p]', m).forEach(function (i) { i.oninput = upd; });
+      upd();
+      $('#pfSave', m).onclick = function () {
+        var o = {};
+        $$('[data-p]', m).forEach(function (i) { o['PREFIX_' + i.getAttribute('data-p')] = i.value.trim().toUpperCase(); });
+        call('saveSettings', o).then(function () { m.remove(); toast('success', 'บันทึกเลขที่เอกสารแล้ว'); });
+      };
+    });
+  }
+};
+</script>

@@ -1,0 +1,257 @@
+// Master data: products, customers, vendors, clinics, sale groups/agents, reference lists, users, settings.
+
+// who: 'super' = super only; 'all' = every role; 'product' = super + company (company: StockOwner CO only).
+var MASTER_TABLES_ = {
+  Categories:        { id: 'ID',         prefix: 'CAT-', pad: 2, who: 'super' },
+  Brands:            { id: 'ID',         prefix: 'BR-',  pad: 2, who: 'super' },
+  ProductGroups:     { id: 'ID',         prefix: 'PG-',  pad: 2, who: 'super' },
+  ExpenseCategories: { id: 'ID',         prefix: 'EC-',  pad: 2, who: 'all' },
+  Vendors:           { id: 'VendorID',   prefix: 'VEN-', pad: 3, who: 'super' },
+  Clinics:           { id: 'ClinicID',   prefix: 'CL-',  pad: 3, who: 'super' },
+  SaleGroups:        { id: 'GroupID',    prefix: 'SG-',  pad: 2, who: 'super' },
+  SaleAgents:        { id: 'AgentID',    prefix: 'AG-',  pad: 3, who: 'super' },
+  Customers:         { id: 'CustomerID', prefix: 'CUS-', pad: 4, who: 'all' },
+  Products:          { id: 'SKU',        prefix: null,           who: 'product' }
+};
+
+function clean_(o) { var r = {}; Object.keys(o).forEach(function (k) { if (k !== '_row') r[k] = o[k]; }); return r; }
+
+function getMaster(token) {
+  var s = requireAuth_(token);
+  var cache = CacheService.getScriptCache();
+  var hit = cache.get(CONFIG.CACHE.MASTER), m;
+  if (hit) m = JSON.parse(hit);
+  else {
+    m = {
+      products: getRows_('Products').map(clean_),
+      categories: getRows_('Categories').map(clean_),
+      brands: getRows_('Brands').map(clean_),
+      groups: getRows_('ProductGroups').map(clean_),
+      vendors: getRows_('Vendors').map(clean_),
+      customers: getRows_('Customers').map(clean_),
+      clinics: getRows_('Clinics').map(clean_),
+      expenseCategories: getRows_('ExpenseCategories').map(clean_),
+      saleGroups: getRows_('SaleGroups').map(clean_),
+      saleAgents: getRows_('SaleAgents').map(clean_)
+    };
+    try { cache.put(CONFIG.CACHE.MASTER, JSON.stringify(m), CONFIG.CACHE.MASTER_TTL); } catch (e) { /* over 100KB: serve uncached */ }
+  }
+  if (s.role === 'super') {
+    m.users = getRows_('Users').map(function (u) {
+      return { UserID: u.UserID, Name: u.Name, Username: u.Username, Role: u.Role, CompanyAccess: u.CompanyAccess,
+        MustChangePwd: u.MustChangePwd, Active: u.Active, Locked: (u.LockedUntil || 0) > Date.now() };
+    });
+  }
+  return Perm.stripCost(m, s);
+}
+
+function invalidateMaster_() { CacheService.getScriptCache().remove(CONFIG.CACHE.MASTER); }
+
+function nextMasterId_(table) {
+  var t = MASTER_TABLES_[table], max = 0;
+  getRows_(table).forEach(function (r) {
+    var v = String(r[t.id]);
+    if (v.indexOf(t.prefix) === 0) max = Math.max(max, Number(v.slice(t.prefix.length)) || 0);
+  });
+  return t.prefix + DocNo.pad(max + 1, t.pad);
+}
+
+function saveMaster(token, table, record) {
+  var s = requireAuth_(token);
+  var t = MASTER_TABLES_[table];
+  Perm.assert(!!t, 'ตารางนี้แก้ไม่ได้');
+  if (t.who === 'super') Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
+  if (t.who === 'product') Perm.assert(s.role === 'super' || s.role === 'company', 'ไม่มีสิทธิ์แก้สินค้า');
+  record = record || {};
+  if (!String(record.Name || '').trim()) throw new Error('กรุณากรอกชื่อ');
+
+  return withLock_(function () {
+    var rows = getRows_(table), rec = {};
+    SCHEMA[table].forEach(function (h) { if (record[h] !== undefined) rec[h] = typeof record[h] === 'string' ? record[h].trim() : record[h]; });
+    if (rec.Active === undefined) rec.Active = true;
+
+    if (table === 'Products') {
+      rec.SKU = String(rec.SKU || '').trim().toUpperCase();
+      if (!rec.SKU) throw new Error('กรุณากรอก SKU');
+      rec.BottlesPerBox = Number(rec.BottlesPerBox);
+      if (!(rec.BottlesPerBox >= 1) || Math.floor(rec.BottlesPerBox) !== rec.BottlesPerBox) throw new Error('จำนวนขวดต่อกล่องต้องเป็นจำนวนเต็มตั้งแต่ 1');
+      if (CONFIG.ENTITIES.indexOf(rec.StockOwner) < 0) throw new Error('กรุณาเลือกเจ้าของสต๊อก');
+      var old = rows.filter(function (r) { return r.SKU === rec.SKU; })[0];
+      if (s.role === 'company') Perm.assert(rec.StockOwner === 'CO' && (!old || old.StockOwner === 'CO'), 'Company admin แก้ได้เฉพาะสินค้าของบริษัท');
+      if (old && old.StockOwner !== rec.StockOwner && getRows_('Lots').some(function (l) { return l.SKU === rec.SKU; })) {
+        throw new Error('เปลี่ยนเจ้าของสต๊อกไม่ได้ เพราะสินค้านี้มีล็อตแล้ว');
+      }
+      if (record._isNew && old) throw new Error('SKU นี้มีอยู่แล้ว');
+      if (old) { Object.assign(old, rec); writeRows_(table, [old]); }
+      else appendRows_(table, [rec]);
+    } else {
+      if (table === 'SaleAgents' && !rec.GroupID) throw new Error('กรุณาเลือก Sale group');
+      if (table === 'Customers' && rec.AgentID) {
+        var ag = getRows_('SaleAgents').filter(function (a) { return a.AgentID === rec.AgentID; })[0];
+        if (ag) rec.SaleGroupID = ag.GroupID; // picking a Sale sets the group
+      }
+      var id = rec[t.id];
+      var existing = id ? rows.filter(function (r) { return String(r[t.id]) === String(id); })[0] : null;
+      if (existing) { Object.assign(existing, rec); writeRows_(table, [existing]); rec = existing; }
+      else { rec[t.id] = nextMasterId_(table); appendRows_(table, [rec]); }
+    }
+    invalidateMaster_();
+    return clean_(rec);
+  });
+}
+
+function saveUser(token, record, newPassword) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
+  record = record || {};
+  var name = String(record.Name || '').trim(), username = String(record.Username || '').trim();
+  if (!name || !username) throw new Error('กรุณากรอกชื่อและชื่อผู้ใช้');
+  if (CONFIG.ROLES.indexOf(record.Role) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
+  if (newPassword && String(newPassword).length < 8) throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+
+  return withLock_(function () {
+    var users = getRows_('Users');
+    if (users.some(function (u) { return u.Username.toLowerCase() === username.toLowerCase() && u.UserID !== record.UserID; })) throw new Error('ชื่อผู้ใช้นี้มีอยู่แล้ว');
+    var u = record.UserID ? users.filter(function (x) { return x.UserID === record.UserID; })[0] : null;
+    var endSessions = false;
+    if (u) {
+      if (u.UserID === s.userId && (record.Role !== 'super' || record.Active === false)) throw new Error('เปลี่ยนสิทธิ์หรือระงับบัญชีของตัวเองไม่ได้');
+      if (u.Active && record.Active === false) endSessions = true;
+      Object.assign(u, { Name: name, Username: username, Role: record.Role, CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false });
+    } else {
+      if (!newPassword) throw new Error('กรุณาตั้งรหัสผ่านเริ่มต้น');
+      var max = 0;
+      users.forEach(function (x) { max = Math.max(max, Number(String(x.UserID).replace(/\D/g, '')) || 0); });
+      u = { UserID: 'U-' + DocNo.pad(max + 1, 3), Name: name, Username: username, Role: record.Role,
+        CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false, FailCount: 0, LockedUntil: 0 };
+    }
+    if (newPassword) {
+      u.PasswordSalt = Utilities.getUuid();
+      u.PasswordHash = hashPassword_(newPassword, u.PasswordSalt);
+      u.MustChangePwd = true;
+      u.FailCount = 0; u.LockedUntil = 0;
+      if (u._row) endSessions = true;
+    }
+    if (u._row) writeRows_('Users', [u]); else appendRows_('Users', [u]);
+    if (endSessions || u._row) {
+      // Role / access changes must reach open sessions: drop their cached copies; disabled or reset users lose them.
+      if (endSessions) endUserSessions_(u.UserID); else dropUserSessionCache_(u.UserID);
+    }
+    return { UserID: u.UserID };
+  });
+}
+
+function dropUserSessionCache_(userId) {
+  var all = PropertiesService.getScriptProperties().getProperties(), cache = CacheService.getScriptCache();
+  Object.keys(all).forEach(function (k) {
+    if (k.indexOf(CONFIG.PROPS.SESSION_PREFIX) !== 0) return;
+    try { if (JSON.parse(all[k]).userId === userId) cache.remove(CONFIG.CACHE.SESSION_PREFIX + k.slice(CONFIG.PROPS.SESSION_PREFIX.length)); } catch (e) { /* ignore */ }
+  });
+}
+
+/* ---------- Settings ---------- */
+function settingsMap_() {
+  var cache = CacheService.getScriptCache(), hit = cache.get(CONFIG.CACHE.SETTINGS);
+  if (hit) return JSON.parse(hit);
+  var m = {};
+  getRows_('Settings').forEach(function (r) { m[r.Key] = r.Value; });
+  cache.put(CONFIG.CACHE.SETTINGS, JSON.stringify(m), CONFIG.CACHE.SETTINGS_TTL);
+  return m;
+}
+
+function setSettings_(kv) {
+  var rows = getRows_('Settings'), byKey = {};
+  rows.forEach(function (r) { byKey[r.Key] = r; });
+  var changed = [], added = [];
+  Object.keys(kv).forEach(function (k) {
+    var v = kv[k] === null || kv[k] === undefined ? '' : String(kv[k]);
+    if (byKey[k]) { if (byKey[k].Value !== v) { byKey[k].Value = v; changed.push(byKey[k]); } }
+    else added.push({ Key: k, Value: v });
+  });
+  writeRows_('Settings', changed);
+  appendRows_('Settings', added);
+  CacheService.getScriptCache().remove(CONFIG.CACHE.SETTINGS);
+}
+
+/** Prefix of a document type: Settings PREFIX_<type>, defaulting to the type code. */
+function prefix_(type) {
+  var v = settingsMap_()['PREFIX_' + type];
+  return v ? String(v) : type;
+}
+
+var SETTING_KEYS_ = ['CO_NAME', 'CO_ADDRESS', 'CO_TAXID', 'CO_PHONE', 'CO_LOGO'];
+
+function getSettings(token) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
+  var m = settingsMap_(), out = {};
+  SETTING_KEYS_.forEach(function (k) { out[k] = m[k] || ''; });
+  CONFIG.DOC_TYPES.forEach(function (t) { out['PREFIX_' + t] = m['PREFIX_' + t] || t; });
+  return out;
+}
+
+function saveSettings(token, kv) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super', 'เฉพาะ Super admin');
+  kv = kv || {};
+  var out = {}, current = settingsMap_();
+  SETTING_KEYS_.forEach(function (k) { if (kv[k] !== undefined) out[k] = String(kv[k]).trim(); });
+  var prefixes = {};
+  CONFIG.DOC_TYPES.forEach(function (t) {
+    var k = 'PREFIX_' + t;
+    var v = kv[k] !== undefined ? String(kv[k]).trim().toUpperCase() : (current[k] || t);
+    if (!/^[A-Z]{1,5}$/.test(v)) throw new Error('ตัวนำหน้าเลขเอกสาร ' + t + ' ต้องเป็น A–Z 1–5 ตัว');
+    if (prefixes[v]) throw new Error('ตัวนำหน้า ' + v + ' ซ้ำกับ ' + prefixes[v]);
+    prefixes[v] = t;
+    out[k] = v;
+  });
+  withLock_(function () { setSettings_(out); });
+  return getSettings(token);
+}
+
+/* ---------- Customer summary ---------- */
+function getCustomerSummary(token, customerId, year) {
+  var s = requireAuth_(token);
+  var customer = getRows_('Customers').filter(function (c) { return c.CustomerID === customerId; })[0];
+  if (!customer) throw new Error('ไม่พบลูกค้า');
+  year = String(year || todayBkk_().slice(0, 4));
+  var paid = paidByDoc_();
+  var pending = {};
+  getRows_('SaleLines').forEach(function (l) { if (!l.DeliveredAt) pending[l.DocNo] = (pending[l.DocNo] || 0) + 1; });
+  var docs = getRows_('Sales').filter(function (d) {
+    return d.CustomerID === customerId && (d.Type === 'SO' || d.Type === 'CO') && Perm.canSee(s, d.Entity);
+  });
+  var active = docs.filter(function (d) { return d.Status !== 'CANCELLED'; });
+  var inYear = active.filter(function (d) { return String(d.Date).slice(0, 4) === year; });
+  var totalYear = inYear.reduce(function (a, d) { return a + (d.Total || 0); }, 0);
+  var outstanding = active.reduce(function (a, d) { return a + Math.max(0, (d.Total || 0) - (paid[d.DocNo] || 0)); }, 0);
+  var history = docs.sort(function (a, b) { return a.Date < b.Date ? 1 : a.Date > b.Date ? -1 : (a.DocNo < b.DocNo ? 1 : -1); })
+    .map(function (d) {
+      return { DocNo: d.DocNo, Type: d.Type, Entity: d.Entity, Date: d.Date, Total: d.Total, Status: d.Status,
+        Paid: paid[d.DocNo] || 0, PayStatus: Order.payStatus(d.Total, paid[d.DocNo] || 0), Pending: pending[d.DocNo] || 0 };
+    });
+  return Perm.stripCost({ customer: clean_(customer), totalYear: round2_(totalYear), orders: inYear.length,
+    avg: inYear.length ? round2_(totalYear / inYear.length) : 0, outstanding: round2_(outstanding),
+    lastDate: active.length ? history.filter(function (h) { return h.Status !== 'CANCELLED'; })[0].Date : '', history: history }, s);
+}
+
+/** {CustomerID: {totalYear, outstanding}} over the SO/CO documents the user can see. */
+function listCustomerTotals(token, year) {
+  var s = requireAuth_(token);
+  year = String(year || todayBkk_().slice(0, 4));
+  var paid = paidByDoc_(), out = {};
+  getRows_('Sales').forEach(function (d) {
+    if (d.Status === 'CANCELLED' || (d.Type !== 'SO' && d.Type !== 'CO') || !Perm.canSee(s, d.Entity) || !d.CustomerID) return;
+    var o = out[d.CustomerID] || (out[d.CustomerID] = { totalYear: 0, outstanding: 0 });
+    if (String(d.Date).slice(0, 4) === year) o.totalYear = round2_(o.totalYear + (d.Total || 0));
+    o.outstanding = round2_(o.outstanding + Math.max(0, (d.Total || 0) - (paid[d.DocNo] || 0)));
+  });
+  return out;
+}
+
+/** {DocNo: Σ payment amount} */
+function paidByDoc_() {
+  var m = {};
+  getRows_('Payments').forEach(function (p) { m[p.DocNo] = round2_((m[p.DocNo] || 0) + (p.Amount || 0)); });
+  return m;
+}

@@ -1,0 +1,100 @@
+<script>
+var CUSTOMER_TYPES = ['Sale', 'ตัวแทน', 'ปลีก', 'คลินิก'];
+var PAYSTATUS_BADGE = { PAID: ['ชำระแล้ว', 'success'], PARTIAL: ['ชำระบางส่วน', 'warning'], UNPAID: ['ค้างชำระ', 'danger'] };
+
+/** Customer form fields; picking a Sale sets the Sale group (server does the same). */
+function customerFields() {
+  var m = State.master;
+  return [
+    { key: 'Name', label: 'ชื่อลูกค้า', req: true },
+    { key: 'Type', label: 'ประเภท', type: 'select', dflt: 'ปลีก', options: CUSTOMER_TYPES.map(function (t) { return { v: t, l: t }; }) },
+    { key: 'AgentID', label: 'Sale ประจำ (คุณฝน)', type: 'select', blank: '– ไม่มี –', options: function () { return activeOpts(m.saleAgents, 'AgentID').map(function (o) { var a = m.saleAgents.filter(function (x) { return x.AgentID === o.v; })[0]; return { v: o.v, l: o.l + ' · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) }; }); }, help: 'ใช้เป็นค่าเริ่มต้นของบิลใหม่ เปลี่ยนรายบิลได้' },
+    { key: 'SaleGroupID', label: 'Sale group', type: 'select', blank: '–', readonly: true, options: function () { return (m.saleGroups || []).map(function (g) { return { v: g.GroupID, l: g.Name }; }); }, help: 'ตาม Sale ที่เลือก' },
+    { key: 'Phone', label: 'เบอร์โทรศัพท์' },
+    { key: 'TaxID', label: 'เลขประจำตัวผู้เสียภาษี' },
+    { key: 'DocName', label: 'ชื่อสำหรับออกเอกสาร', span: true },
+    { key: 'Address', label: 'ที่อยู่สำหรับออกเอกสาร', span: true, type: 'textarea' },
+    { key: 'Active', label: 'ใช้งาน', type: 'bool', span: true }];
+}
+function bindAgentToGroup(root) {
+  var a = $('#f_AgentID', root), g = $('#f_SaleGroupID', root);
+  if (!a || !g) return;
+  a.addEventListener('change', function () { var ag = (State.master.saleAgents || []).filter(function (x) { return x.AgentID === a.value; })[0]; g.value = ag ? ag.GroupID : ''; });
+}
+
+Pages.Customer = {
+  totals: {},
+  render: function (el) {
+    el.innerHTML = '<div class="rt-page-head"><h1>ข้อมูลลูกค้า</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rt-btn rt-btn--ghost" type="button" id="cuCsv">' + icon('download') + 'ส่งออก Excel</button><button class="rt-btn rt-btn--primary" type="button" id="cuAdd">' + icon('plus') + 'เพิ่มลูกค้า</button></div></div>' +
+      '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar">' +
+      '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="cuQ" placeholder="ค้นหาชื่อ / เบอร์ / รหัส" aria-label="ค้นหาลูกค้า"></div>' +
+      '<select class="rt-select" id="cuType" aria-label="ประเภทลูกค้า"><option value="">ทุกประเภท</option>' + CUSTOMER_TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>' +
+      '<select class="rt-select" id="cuGroup" aria-label="Sale group"></select><select class="rt-select" id="cuAgent" aria-label="Sale"></select></div>' +
+      '<div class="rt-table-wrap" id="cuTable"></div><div class="rt-table-foot"><span id="cuCount"></span><span>คลิกแถวเพื่อเปิดข้อมูลลูกค้า</span></div></div>';
+    var self = this;
+    loading(true);
+    Promise.all([getMaster(true), api('listCustomerTotals', today().slice(0, 4))]).then(function (r) {
+      loading(false);
+      self.totals = r[1] || {};
+      var m = State.master;
+      $('#cuGroup', el).innerHTML = opts(m.saleGroups, 'GroupID', 'Name', '', 'ทุก Sale group');
+      $('#cuAgent', el).innerHTML = opts(m.saleAgents, 'AgentID', 'Name', '', 'ทุก Sale');
+      ['#cuQ', '#cuType', '#cuGroup', '#cuAgent'].forEach(function (s) { $(s, el).addEventListener('input', function () { self.draw(el); }); });
+      self.draw(el);
+    }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
+    $('#cuAdd', el).onclick = function () { self.open(null, el); };
+    $('#cuCsv', el).onclick = function () { self.csv(); };
+  },
+  filtered: function (el) {
+    var q = $('#cuQ', el).value.trim().toLowerCase(), t = $('#cuType', el).value, g = $('#cuGroup', el).value, a = $('#cuAgent', el).value;
+    return (State.master.customers || []).filter(function (c) {
+      if (t && c.Type !== t) return false;
+      if (g && c.SaleGroupID !== g) return false;
+      if (a && c.AgentID !== a) return false;
+      return !q || [c.CustomerID, c.Name, c.Phone, c.DocName].join(' ').toLowerCase().indexOf(q) > -1;
+    });
+  },
+  draw: function (el) {
+    var m = State.master, rows = this.filtered(el), tot = this.totals, self = this;
+    $('#cuTable', el).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>ประเภท</th><th>Sale group</th><th>Sale</th><th>เบอร์โทร</th><th class="num">ยอดซื้อปีนี้</th><th class="num">ค้างชำระ</th></tr></thead><tbody>' +
+      rows.map(function (c) {
+        var t = tot[c.CustomerID] || { totalYear: 0, outstanding: 0 };
+        return '<tr class="is-click" data-id="' + esc(c.CustomerID) + '"><td class="rt-mono">' + esc(c.CustomerID) + '</td><td class="cell-main">' + esc(c.Name) + (c.Active === false ? ' ' + badge('ปิด') : '') + '</td><td>' + badge(c.Type || '–', 'brand rt-badge--plain') + '</td><td>' + esc(c.SaleGroupID ? nameOf(m.saleGroups, 'GroupID', c.SaleGroupID) : '–') + '</td><td>' + esc(c.AgentID ? nameOf(m.saleAgents, 'AgentID', c.AgentID) : '–') + '</td><td>' + esc(c.Phone || '–') + '</td><td class="num">' + num(t.totalYear) + '</td><td class="num"' + (t.outstanding > 0 ? ' style="color:var(--warning);font-weight:500"' : '') + '>' + num(t.outstanding) + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบลูกค้า</div>';
+    $('#cuCount', el).textContent = rows.length + ' จาก ' + (m.customers || []).length + ' ราย';
+    $$('[data-id]', el).forEach(function (tr) { tr.onclick = function () { self.open(m.customers.filter(function (c) { return c.CustomerID === tr.getAttribute('data-id'); })[0], el); }; });
+  },
+  csv: function () {
+    var m = State.master, tot = this.totals, rows = [['รหัส', 'ชื่อ', 'ประเภท', 'Sale group', 'Sale', 'เบอร์โทร', 'ชื่อออกเอกสาร', 'ที่อยู่', 'เลขภาษี', 'ยอดซื้อปีนี้', 'ค้างชำระ']];
+    (m.customers || []).forEach(function (c) { var t = tot[c.CustomerID] || {}; rows.push([c.CustomerID, c.Name, c.Type, nameOf(m.saleGroups, 'GroupID', c.SaleGroupID), nameOf(m.saleAgents, 'AgentID', c.AgentID), c.Phone, c.DocName, c.Address, c.TaxID, t.totalYear || 0, t.outstanding || 0]); });
+    downloadText('customers.csv', '﻿' + rows.map(function (r) { return r.map(function (v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }).join(','); }).join('\n') + '\n');
+  },
+  open: function (c, el) {
+    var isNew = !c, fields = customerFields(), self = this;
+    var m = modal({ title: isNew ? 'เพิ่มลูกค้า' : 'ข้อมูลลูกค้า', width: 960,
+      body: '<div style="display:flex;flex-direction:column;gap:16px"><div class="rt-card"><div class="rt-card__head"><div style="display:flex;align-items:center;gap:12px"><span class="app-avatar" style="width:44px;height:44px">' + esc(isNew ? '+' : String(c.Name).replace(/^คุณ/, '').slice(0, 2)) + '</span><div><h3 class="rt-card__title">' + esc(isNew ? 'ลูกค้าใหม่' : c.Name) + '</h3><div style="font-size:12px;color:var(--ink-muted)" class="rt-mono">' + esc(isNew ? '' : c.CustomerID) + '</div></div></div></div><div class="rt-card__body">' + formHtml(fields, c || {}) + '</div></div><div id="cuSummary"></div></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--primary" type="button" id="cuSave">' + icon('check') + 'บันทึก</button>' });
+    bindAgentToGroup(m);
+    $('#cuSave', m).onclick = function () {
+      var o = readForm(fields, m), miss = missingReq(fields, o);
+      if (miss) return toast('error', miss);
+      if (!isNew) o.CustomerID = c.CustomerID;
+      call('saveMaster', 'Customers', o).then(function (saved) { m.remove(); toast('success', 'บันทึกลูกค้าแล้ว', saved.CustomerID + ' · ' + saved.Name); return getMaster(true); }).then(function () { if (el) self.draw(el); });
+    };
+    if (isNew) return;
+    api('getCustomerSummary', c.CustomerID, today().slice(0, 4)).then(function (s) {
+      var sm = $('#cuSummary', m); if (!sm) return;
+      sm.innerHTML = '<div class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px">' +
+        '<div class="rt-card rt-kpi"><span class="rt-kpi__label">ยอดซื้อปีนี้</span><span class="rt-kpi__value">' + money(s.totalYear) + '</span><span class="rt-kpi__delta">' + s.orders + ' ออเดอร์</span></div>' +
+        '<div class="rt-card rt-kpi"><span class="rt-kpi__label">ยอดซื้อเฉลี่ยต่อออเดอร์</span><span class="rt-kpi__value">' + money(s.avg) + '</span><span class="rt-kpi__delta">' + (s.lastDate ? 'ซื้อล่าสุด ' + fmtDate(s.lastDate) : 'ยังไม่มีการซื้อ') + '</span></div>' +
+        '<div class="rt-card rt-kpi"><span class="rt-kpi__label">ค้างชำระ</span><span class="rt-kpi__value" style="color:var(--warning)">' + money(s.outstanding) + '</span><span class="rt-kpi__delta">' + (s.outstanding > 0 ? 'มีบิลค้าง' : 'ไม่มีบิลค้าง') + '</span></div></div>' +
+        '<div class="rt-card" style="overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">ประวัติการซื้อ</h3></div>' +
+        (s.history.length ? '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่</th><th>ขายในนาม</th><th class="num">ยอดสุทธิ</th><th>ชำระ</th><th>จัดส่ง</th></tr></thead><tbody>' +
+          s.history.map(function (h) {
+            var cancelled = h.Status === 'CANCELLED', ps = PAYSTATUS_BADGE[h.PayStatus] || ['–', ''];
+            return '<tr><td>' + fmtDate(h.Date) + '</td><td class="rt-mono">' + esc(h.DocNo) + '</td><td>' + (h.Entity === 'FON' ? 'ร้าน (คุณฝน)' : 'บริษัท') + '</td><td class="num">' + num(h.Total) + '</td><td>' + (cancelled ? badge('ยกเลิก', 'danger') : badge(ps[0], ps[1])) + '</td><td>' + (cancelled ? badge('–') : h.Pending ? badge('รอส่ง ' + h.Pending + ' รายการ', 'warning') : badge('ส่งครบ', 'success')) + '</td></tr>';
+          }).join('') + '</tbody></table></div>' : '<div class="app-empty">ยังไม่มีประวัติการซื้อ</div>') + '</div>';
+    }, function (e) { var sm = $('#cuSummary', m); if (sm) sm.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  }
+};
+</script>

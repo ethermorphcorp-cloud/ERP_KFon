@@ -144,6 +144,46 @@ function promptBox(title, label, value) {
   });
 }
 
+/* ---- switch (role="switch" button) ---- */
+function switchHtml(id, on, disabled, label) {
+  return '<button type="button" role="switch" class="app-switch" ' + (id ? 'id="' + id + '" ' : '') + 'aria-checked="' + (on ? 'true' : 'false') + '"' + (disabled ? ' disabled' : '') + (label ? ' aria-label="' + esc(label) + '"' : '') + '><span></span></button>';
+}
+function isOn(el) { return !!el && el.getAttribute('aria-checked') === 'true'; }
+document.addEventListener('click', function (e) {
+  var sw = e.target.closest && e.target.closest('.app-switch');
+  if (!sw || sw.disabled) return;
+  sw.setAttribute('aria-checked', isOn(sw) ? 'false' : 'true');
+  sw.dispatchEvent(new Event('change', { bubbles: true }));
+});
+
+/* ---- generic forms: fields = [{key, label, type:'text'|'number'|'select'|'bool'|'textarea'|'date', options:[{v,l}]|fn, req, span, help, readonly}] ---- */
+function formHtml(fields, rec) {
+  rec = rec || {};
+  return '<div class="rt-form-grid">' + fields.map(function (f) {
+    var v = rec[f.key], id = 'f_' + f.key, ro = typeof f.readonly === 'function' ? f.readonly(rec) : f.readonly;
+    var lab = '<label class="rt-label" for="' + id + '">' + esc(f.label) + (f.req ? '<span class="req">*</span>' : '') + '</label>';
+    var ctl;
+    if (f.type === 'bool') return '<div class="rt-field' + (f.span ? ' span-2' : '') + '"><div class="app-switch-row"><div><div class="t">' + esc(f.label) + '</div>' + (f.help ? '<div class="d">' + esc(f.help) + '</div>' : '') + '</div>' + switchHtml(id, v === undefined ? f.dflt !== false : !!v, ro) + '</div></div>';
+    if (f.type === 'select') {
+      var o = typeof f.options === 'function' ? f.options(rec) : f.options;
+      ctl = '<select class="rt-select" id="' + id + '"' + (ro ? ' disabled' : '') + '>' + (f.blank !== undefined ? '<option value="">' + esc(f.blank) + '</option>' : '') + o.map(function (x) { return '<option value="' + esc(x.v) + '"' + (String(x.v) === String(v === undefined ? (f.dflt || '') : v) ? ' selected' : '') + '>' + esc(x.l) + '</option>'; }).join('') + '</select>';
+    } else if (f.type === 'textarea') ctl = '<textarea class="rt-textarea rt-input" id="' + id + '" rows="2"' + (ro ? ' readonly' : '') + '>' + esc(v) + '</textarea>';
+    else ctl = '<input class="rt-input" id="' + id + '" type="' + (f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text') + '"' + (f.type === 'number' ? ' step="any"' : '') + ' value="' + esc(v === undefined || v === null ? (f.dflt === undefined ? '' : f.dflt) : v) + '"' + (ro ? ' readonly' : '') + '>';
+    return '<div class="rt-field' + (f.span ? ' span-2' : '') + '">' + lab + ctl + (f.help ? '<span class="rt-help">' + esc(f.help) + '</span>' : '') + '</div>';
+  }).join('') + '</div>';
+}
+function readForm(fields, root) {
+  var o = {};
+  fields.forEach(function (f) {
+    var el = $('#f_' + f.key, root); if (!el) return;
+    if (f.type === 'bool') o[f.key] = isOn(el);
+    else if (f.type === 'number') o[f.key] = el.value === '' ? null : Number(el.value);
+    else o[f.key] = el.value.trim();
+  });
+  return o;
+}
+function missingReq(fields, o) { var f = fields.filter(function (x) { return x.req && (o[x.key] === '' || o[x.key] === null || o[x.key] === undefined); })[0]; return f ? 'กรุณากรอก ' + f.label : ''; }
+
 /* ---- master data ---- */
 function getMaster(force) {
   if (State.master && !force) return Promise.resolve(State.master);
