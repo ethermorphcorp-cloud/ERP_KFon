@@ -24,7 +24,19 @@
 .pl-item[aria-pressed="true"] .cnt{background:var(--primary-soft);color:var(--primary)}
 .pl-agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;overflow-y:auto;max-height:280px;align-content:start}
 .pl-agents .pl-item{border-color:var(--line);background:rgba(255,255,255,.4);align-items:flex-start}
-.pl-agents .pl-item[aria-pressed="true"]{border-color:rgba(13,112,104,.35);background:rgba(255,255,255,.92)}
+.pl-agents .pl-item[aria-checked="true"]{border-color:rgba(13,112,104,.35);background:rgba(255,255,255,.92)}
+.pl-agents .pl-item[aria-checked="true"] .ic{background:var(--primary-soft);color:var(--primary)}
+.pl-box .pl-item .tx{color:var(--ink)}
+.pl-agents.is-one .pl-item[aria-checked="true"]{box-shadow:0 6px 16px -10px rgba(16,40,48,.35)}
+.pl-agents.is-one .pl-item[aria-checked="true"] .tx{color:var(--primary);font-weight:600}
+.pl-agents.is-one .pl-item[aria-checked="true"] .ic{background:var(--grad-primary);color:#fff}
+.pl-cb{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(20,33,43,.3);background:#fff;display:grid;place-items:center;flex:none;color:#fff;margin-top:2px}
+.pl-cb .rt-icon{width:12px;height:12px;stroke-width:3}
+[aria-checked="true"] > .pl-cb{background:var(--grad-primary);border-color:transparent}
+.pl-all{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-muted);padding:2px 6px;border-radius:8px}
+.pl-all:hover{background:rgba(255,255,255,.6);color:var(--ink)}
+.pl-all:focus-visible{box-shadow:var(--focus-ring)}
+.pl-hint{font-size:12px;color:var(--ink-muted);margin:-4px 0 10px}
 .pl-info{padding:18px 20px;display:flex;gap:14px;align-items:flex-start}
 .pl-info .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--grad-primary);color:#fff;box-shadow:0 8px 18px -8px rgba(13,112,104,.7)}
 .pl-info h3{margin:0 0 4px;font-size:16px;font-weight:600}
@@ -92,9 +104,14 @@ Pages.PriceList = {
       var gname = nameOf(groups, 'GroupID', st.group);
       html += '<section class="rt-card pl-box" aria-label="Sale Group"><div class="hd"><h3>Sale Group</h3>' + (sup ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddG" aria-label="เพิ่ม Sale Group">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div><div class="pl-list">' +
         (groups.length ? groups.map(function (g) { var n = (m.saleAgents || []).filter(function (a) { return a.GroupID === g.GroupID && a.Active !== false; }).length; return '<button class="pl-item" type="button" data-g="' + esc(g.GroupID) + '" aria-pressed="' + (st.group === g.GroupID) + '"><span class="ic">' + icon('customer', 'rt-icon--sm') + '</span><span class="tx">' + esc(g.Name) + '</span><span class="cnt">' + n + ' Sale</span></button>'; }).join('') : '<div class="app-empty" style="padding:12px">ยังไม่มี Sale group</div>') + '</div></section>';
-      html += '<section class="rt-card pl-box" aria-label="Sale Agent"><div class="hd"><h3>Sale Agent' + (st.group ? '<small>ใน ' + esc(gname) + '</small>' : '') + '</h3>' + (sup && st.group ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddA" aria-label="เพิ่ม Sale Agent">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div>' +
-        (st.group ? '<div class="pl-agents"><button class="pl-item" type="button" data-a="" aria-pressed="' + (!st.agent) + '"><span class="ic">' + icon('layers', 'rt-icon--sm') + '</span><span class="tx">ราคากลาง ' + esc(gname) + '<span>ใช้เมื่อ Sale ไม่ได้ตั้งราคาเอง</span></span></button>' +
-          agents.map(function (a) { var n = st.counts['A:' + a.AgentID] || 0; return '<button class="pl-item" type="button" data-a="' + esc(a.AgentID) + '" aria-pressed="' + (st.agent === a.AgentID) + '"><span class="ic">' + icon('user', 'rt-icon--sm') + '</span><span class="tx">' + esc(a.Name) + '<span>' + (n ? 'ตั้งเอง ' + n + ' สินค้า' : 'ใช้ราคากลางทั้งหมด') + '</span></span></button>'; }).join('') + '</div>'
+      var cb = '<span class="pl-cb">' + icon('check') + '</span>';
+      html += '<section class="rt-card pl-box" aria-label="Sale Agent"><div class="hd"><h3>Sale Agent' + (st.group ? '<small>ใน ' + esc(gname) + '</small>' : '') + '</h3><div style="display:flex;gap:4px;align-items:center">' +
+        (st.group && agents.length ? '<button class="pl-all" type="button" role="checkbox" data-all aria-checked="' + (!st.agent) + '">' + cb + 'ทุกคน</button>' : '') +
+        (sup && st.group ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddA" aria-label="เพิ่ม Sale Agent">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div></div>' +
+        (st.group ? '<p class="pl-hint">' + (st.agent ? 'ตั้งราคาเฉพาะ ' + esc(nameOf(m.saleAgents, 'AgentID', st.agent)) + ' · ช่องว่างใช้ราคาของทั้งกลุ่ม' : 'กำลังแก้ราคาให้ทุกคนในกลุ่ม · ติ๊กเลือกคนเดียวเพื่อตั้งราคาเฉพาะคนนั้น') + '</p>' +
+          (agents.length ? '<div class="pl-agents' + (st.agent ? ' is-one' : '') + '" role="group" aria-label="เลือก Sale">' +
+          agents.map(function (a) { var n = st.counts['A:' + a.AgentID] || 0, on = !st.agent || st.agent === a.AgentID; return '<button class="pl-item" type="button" role="checkbox" data-a="' + esc(a.AgentID) + '" aria-checked="' + on + '"><span class="ic">' + icon('user', 'rt-icon--sm') + '</span><span class="tx">' + esc(a.Name) + '<span>' + (n ? 'ตั้งเอง ' + n + ' สินค้า' : 'ใช้ราคาของทั้งกลุ่ม') + '</span></span>' + cb + '</button>'; }).join('') + '</div>'
+          : '<div class="app-empty" style="padding:12px">ยังไม่มี Sale ในกลุ่มนี้ · ราคาที่ตั้งจะใช้กับทั้งกลุ่ม</div>')
           : '<div class="app-empty" style="padding:12px">เลือกหรือสร้าง Sale group ก่อน</div>') + '</section>';
     } else {
       var info = {
@@ -108,7 +125,8 @@ Pages.PriceList = {
     $('#plSide', el).innerHTML = html;
     $$('[data-t]', el).forEach(function (b) { b.onclick = function () { st.type = b.getAttribute('data-t'); self.drawSide(el); self.load(el); }; });
     $$('[data-g]', el).forEach(function (b) { b.onclick = function () { st.group = b.getAttribute('data-g'); st.agent = ''; self.drawSide(el); self.load(el); }; });
-    $$('[data-a]', el).forEach(function (b) { b.onclick = function () { st.agent = b.getAttribute('data-a'); self.drawSide(el); self.load(el); }; });
+    $$('[data-a]', el).forEach(function (b) { b.onclick = function () { var id = b.getAttribute('data-a'); st.agent = st.agent === id ? '' : id; self.drawSide(el); self.load(el); }; });
+    $$('[data-all]', el).forEach(function (b) { b.onclick = function () { if (!st.agent) return; st.agent = ''; self.drawSide(el); self.load(el); }; });
     var addG = $('#plAddG', el), addA = $('#plAddA', el);
     if (addG) addG.onclick = function () { openRecordForm('SaleGroups', null, function (g) { st.group = g.GroupID; st.agent = ''; self.drawSide(el); self.load(el); }); };
     if (addA) addA.onclick = function () { openRecordForm('SaleAgents', { GroupID: st.group, Active: true }, function (a) { st.agent = a.AgentID; self.drawSide(el); self.load(el); }); };
@@ -116,7 +134,7 @@ Pages.PriceList = {
   crumb: function () {
     var st = this.st, m = State.master, t = { cost: 'ราคาทุน', sell: 'ราคาขาย', comm: 'ค่าคอมแอดมิน' }[st.type];
     var parts = [st.owner === 'CO' ? 'บริษัท' : 'K.Fon', t];
-    if (st.owner === 'FON' && st.type === 'sell' && st.group) { parts.push(nameOf(m.saleGroups, 'GroupID', st.group)); parts.push(st.agent ? nameOf(m.saleAgents, 'AgentID', st.agent) : 'ราคากลาง'); }
+    if (st.owner === 'FON' && st.type === 'sell' && st.group) { parts.push(nameOf(m.saleGroups, 'GroupID', st.group)); parts.push(st.agent ? nameOf(m.saleAgents, 'AgentID', st.agent) : 'Sale ทุกคน'); }
     return parts.join(' › ');
   },
   load: function (el) {

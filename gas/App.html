@@ -29,6 +29,9 @@ var ICONS = {
   percent: '<path d="M19 5L5 19"></path><circle cx="6.5" cy="6.5" r="2.5"></circle><circle cx="17.5" cy="17.5" r="2.5"></circle>',
   layers: '<path d="M12 2l9 5-9 5-9-5z"></path><path d="M3 12l9 5 9-5"></path><path d="M3 17l9 5 9-5"></path>',
   user: '<circle cx="12" cy="8" r="4"></circle><path d="M4 21a8 8 0 0 1 16 0"></path>',
+  clinic: '<path d="M12 6v4M14 8h-4"></path><path d="M14 22v-4a2 2 0 0 0-4 0v4"></path><path d="M18 22V5l-6-3-6 3v17"></path><path d="M4 22h16"></path>',
+  hash: '<path d="M4 9h16M4 15h16M10 3L8 21M16 3l-2 18"></path>',
+  cloud: '<path d="M12 13v8M8 17l4 4 4-4"></path><path d="M20.88 18.09A5 5 0 0 0 18 9h-1.26A8 8 0 1 0 3 16.29"></path>',
   building: '<path d="M6 22V4a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v18z"></path><path d="M6 12H4a2 2 0 0 0-2 2v6a2 2 0 0 0 2 2h2M18 9h2a2 2 0 0 1 2 2v9a2 2 0 0 1-2 2h-2M10 6h4M10 10h4M10 14h4M10 18h4"></path>'
 };
 function icon(name, cls) {
@@ -37,14 +40,16 @@ function icon(name, cls) {
 
 var MENU = [
   { page: 'Dashboard', label: 'Dashboard', icon: 'dashboard', show: function (s) { return s.role !== 'staff'; } },
-  { page: 'Purchase', label: 'Purchase', icon: 'purchase', show: function (s) { return s.role !== 'staff'; } },
+  { sep: true },
   { page: 'Sell', label: 'Sell', icon: 'sell', show: function () { return true; } },
-  { page: 'Customer', label: 'ลูกค้า', icon: 'customer', show: function () { return true; } },
+  { page: 'Purchase', label: 'Purchase', icon: 'purchase', show: function (s) { return s.role !== 'staff'; } },
   { page: 'Expense', label: 'Expense', icon: 'expense', show: function () { return true; } },
+  { sep: true },
+  { page: 'Customer', label: 'ลูกค้า', icon: 'customer', show: function () { return true; } },
   { page: 'Stock', label: 'Stock', icon: 'stock', show: function () { return true; } },
-  { page: 'PriceList', label: 'PriceList', icon: 'price', show: function () { return true; } },
+  { page: 'PriceList', label: 'Price list', icon: 'price', show: function () { return true; } },
+  { sep: true },
   { page: 'Report', label: 'Report', icon: 'report', show: function () { return true; } },
-  { group: 'ระบบ' },
   { page: 'Setting', label: 'Setting', icon: 'setting', show: function (s) { return s.role === 'super'; } }
 ];
 var ROLE_LABEL = { super: 'Super admin', company: 'Company admin', staff: 'Staff' };
@@ -113,6 +118,18 @@ function toast(type, title, text) {
 /* ---- modal ---- */
 /** opts: {title, sub, body, foot, width, closable(default true), onClose}. Returns the backdrop element; `.close()` closes it. */
 function modal(o) {
+  if (o.inline) {
+    /* Same markup as a dialog, rendered as a card inside a page element (Setting tabs). Close/cancel buttons are hidden. */
+    var pn = document.createElement('div');
+    pn.className = 'rt-card app-panel';
+    pn.innerHTML = '<div class="rt-card__head"><div style="min-width:0"><h3 class="rt-card__title">' + esc(o.title) + '</h3>' + (o.sub ? '<div style="font-size:13px;color:var(--ink-muted)">' + o.sub + '</div>' : '') + '</div>' +
+      (o.foot ? '<div class="app-panel__foot">' + o.foot + '</div>' : '') + '</div><div class="rt-card__body">' + (o.body || '') + '</div>';
+    o.inline.innerHTML = '';
+    o.inline.appendChild(pn);
+    pn.close = function () {};
+    pn.remove = function () {};
+    return pn;
+  }
   var bd = document.createElement('div');
   bd.className = 'rt-backdrop is-open';
   bd.setAttribute('role', 'presentation');
@@ -289,9 +306,11 @@ function enterApp(user, mustChange) {
 
 function renderNav() {
   var html = '';
+  var lastSep = false;
   MENU.forEach(function (m, i) {
-    if (m.group) { var rest = MENU.slice(i + 1).filter(function (x) { return x.page && x.show(State.user); }); if (rest.length) html += '<div class="rt-nav__label">' + esc(m.group) + '</div>'; return; }
+    if (m.sep) { var before = MENU.slice(0, i).some(function (x) { return x.page && x.show(State.user); }), after = MENU.slice(i + 1).some(function (x) { return x.page && x.show(State.user); }); if (before && after && !lastSep) html += '<div class="rt-nav__sep" role="separator"></div>'; lastSep = before && after; return; }
     if (!m.show(State.user)) return;
+    lastSep = false;
     html += '<a class="rt-nav__item" href="#' + m.page + '" data-page="' + m.page + '">' + icon(m.icon) + '<span>' + esc(m.label) + '</span><span class="rt-badge rt-badge--warning rt-badge--plain" data-badge="' + m.page + '" hidden></span></a>';
   });
   $('#nav').innerHTML = html;

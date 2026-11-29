@@ -51,9 +51,9 @@ function openRecordForm(table, rec, onSaved) {
 }
 
 /** A list of one master table in a modal, with add and edit. */
-function openMasterList(table, onChange) {
+function openMasterList(table, onChange, target) {
   var ui = MASTER_UI[table];
-  var m = modal({ title: ui.title, width: 760, body: '<div id="mlBody"></div>',
+  var m = modal({ title: ui.title, width: 760, inline: target, body: '<div id="mlBody"></div>',
     foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--primary" type="button" id="mlAdd">' + icon('plus') + 'เพิ่ม' + esc(ui.title) + '</button>' });
   var draw = function () {
     var rows = State.master[ui.key] || [], cols = ui.cols || [];
@@ -74,29 +74,47 @@ function SCHEMA_HAS_ACTIVE(table) { return table !== 'SaleGroups'; }
 /* ===== Setting page ===== */
 Pages.Setting = {
   render: function (el) {
-    el.innerHTML = '<div class="rt-page-head"><h1>ตั้งค่า</h1></div><div id="stCards" class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(260px,1fr))"></div><div id="stUsers"></div><div id="stBackup"></div>';
+    Pages.Setting.el = el;
+    el.innerHTML = '<div class="rt-page-head"><h1>ตั้งค่า</h1></div><div class="rt-card st-tabs" role="tablist" aria-label="หมวดตั้งค่า" id="stTabs"></div><div id="stPanel"></div>';
     loading(true);
-    getMaster(true).then(function () { loading(false); Pages.Setting.draw(el); }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
+    getMaster(true).then(function () { loading(false); Pages.Setting.draw(); }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
   },
-  draw: function (el) {
-    var m = State.master, redraw = function () { Pages.Setting.draw(el); };
-    var cards = [
-      ['info', 'ข้อมูลกิจการ', 'หัวเอกสาร · ชื่อ ที่อยู่ เลขภาษี', Pages.Setting.openBusiness],
-      ['customer', 'พนักงานและสิทธิ์', (m.users || []).length + ' คน', function () { Pages.Setting.openUser(null, redraw); }],
-      ['report', 'Sale group', (m.saleGroups || []).length + ' กลุ่ม · ' + (m.saleAgents || []).length + ' Sale', function () { Pages.Setting.openSaleGroups(redraw); }],
-      ['purchase', 'ผู้ขาย', (m.vendors || []).length + ' ราย', function () { openMasterList('Vendors', redraw); }],
-      ['plus', 'รายชื่อคลินิก', (m.clinics || []).length + ' แห่ง', function () { openMasterList('Clinics', redraw); }],
-      ['expense', 'หมวดค่าใช้จ่าย', (m.expenseCategories || []).length + ' หมวด', function () { openMasterList('ExpenseCategories', redraw); }],
-      ['price', 'Cate / Brand / Product group', 'รายการอ้างอิงของสินค้า', function () { Pages.Setting.openRefLists(redraw); }],
-      ['stock', 'สินค้า', (m.products || []).length + ' SKU', function () { openMasterList('Products', redraw); }],
-      ['sell', 'เลขที่เอกสาร', 'SO · CO · CS · PO · EX · ADJ', Pages.Setting.openPrefixes]
+  tab: 'business',
+  tabs: function () {
+    var m = State.master, S = Pages.Setting, tabsOnly = function () { S.drawTabs(); };
+    return [
+      ['business', 'info', 'ข้อมูลกิจการ', '', function (p) { S.openBusiness(p); }],
+      ['users', 'customer', 'พนักงานและสิทธิ์', (m.users || []).length, function (p) { p.innerHTML = '<div id="stUsers"></div>'; S.drawUsers(p); }],
+      ['sale', 'layers', 'Sale group', (m.saleGroups || []).length, function (p) { S.openSaleGroups(tabsOnly, p); }],
+      ['vendors', 'truck', 'ผู้ขาย', (m.vendors || []).length, function (p) { openMasterList('Vendors', tabsOnly, p); }],
+      ['clinics', 'clinic', 'คลินิก', (m.clinics || []).length, function (p) { openMasterList('Clinics', tabsOnly, p); }],
+      ['expense', 'expense', 'หมวดค่าใช้จ่าย', (m.expenseCategories || []).length, function (p) { openMasterList('ExpenseCategories', tabsOnly, p); }],
+      ['ref', 'price', 'Cate / Brand / Product group', '', function (p) { S.openRefLists(tabsOnly, p); }],
+      ['products', 'stock', 'สินค้า', (m.products || []).length, function (p) { openMasterList('Products', tabsOnly, p); }],
+      ['prefix', 'hash', 'เลขที่เอกสาร', '', function (p) { S.openPrefixes(p); }],
+      ['backup', 'cloud', 'สำรองข้อมูล', '', function (p) { S.drawBackup(p); }]
     ];
-    $('#stCards', el).innerHTML = cards.map(function (c, i) {
-      return '<a class="rt-card app-setcard" data-c="' + i + '"><span class="ic">' + icon(c[0]) + '</span><div><div class="t">' + esc(c[1]) + '</div><div class="d">' + esc(c[2]) + '</div></div></a>';
+  },
+  drawTabs: function () {
+    var S = Pages.Setting, el = S.el;
+    $('#stTabs', el).innerHTML = S.tabs().map(function (t) {
+      return '<button class="st-tab" type="button" role="tab" id="stTab-' + t[0] + '" data-tab="' + t[0] + '" aria-selected="' + (S.tab === t[0]) + '" tabindex="' + (S.tab === t[0] ? 0 : -1) + '">' + icon(t[1], 'rt-icon--sm') + '<span>' + esc(t[2]) + '</span>' + (t[3] !== '' ? '<i>' + t[3] + '</i>' : '') + '</button>';
     }).join('');
-    $$('[data-c]', el).forEach(function (a) { a.onclick = function () { cards[Number(a.getAttribute('data-c'))][3](); }; });
-    Pages.Setting.drawUsers(el);
-    if (Pages.Setting.drawBackup) Pages.Setting.drawBackup($('#stBackup', el));
+    var btns = $$('[data-tab]', $('#stTabs', el));
+    btns.forEach(function (b, i) {
+      b.onclick = function () { if (S.tab === b.getAttribute('data-tab')) return; S.tab = b.getAttribute('data-tab'); S.draw(); $('#stTab-' + S.tab, el).focus(); };
+      b.onkeydown = function (e) { var d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); btns[(i + d + btns.length) % btns.length].click(); } };
+    });
+    var cur = $('#stTab-' + S.tab, el); if (cur && cur.scrollIntoView) cur.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+  },
+  draw: function () {
+    var S = Pages.Setting, el = S.el, t = S.tabs().filter(function (x) { return x[0] === S.tab; })[0] || S.tabs()[0];
+    S.tab = t[0];
+    S.drawTabs();
+    var p = $('#stPanel', el);
+    p.setAttribute('role', 'tabpanel'); p.setAttribute('aria-labelledby', 'stTab-' + t[0]);
+    p.innerHTML = '';
+    t[4](p);
   },
   drawUsers: function (el) {
     var users = State.master.users || [];
@@ -152,8 +170,8 @@ Pages.Setting = {
       call('saveUser', o, p || null).then(function () { m.remove(); toast('success', 'บันทึกพนักงานแล้ว', o.Name); return getMaster(true); }).then(done);
     };
   },
-  openSaleGroups: function (done) {
-    var m = modal({ title: 'Sale group และ Sale', width: 860, body: '<div id="sgBody"></div>', foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
+  openSaleGroups: function (done, target) {
+    var m = modal({ title: 'Sale group และ Sale', width: 860, inline: target, body: '<div id="sgBody"></div>', foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
     $$('[data-close]', m).forEach(function (b) { b.onclick = function () { m.remove(); if (done) done(); }; });
     var draw = function () {
       var groups = State.master.saleGroups || [], agents = State.master.saleAgents || [];
@@ -170,8 +188,8 @@ Pages.Setting = {
     };
     draw();
   },
-  openRefLists: function (done) {
-    var m = modal({ title: 'Cate / Brand / Product group', width: 760,
+  openRefLists: function (done, target) {
+    var m = modal({ title: 'Cate / Brand / Product group', width: 760, inline: target,
       body: '<div class="app-tabs"><button class="app-tab is-active" data-t="Categories">Cate</button><button class="app-tab" data-t="Brands">Brand</button><button class="app-tab" data-t="ProductGroups">Product group</button></div><div id="rlBody"></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><button class="rt-btn rt-btn--primary" type="button" id="rlAdd">' + icon('plus') + 'เพิ่ม</button>' });
     var cur = 'Categories';
@@ -185,7 +203,7 @@ Pages.Setting = {
     $('#rlAdd', m).onclick = function () { openRecordForm(cur, null, draw); };
     draw();
   },
-  openBusiness: function () {
+  openBusiness: function (target) {
     call('getSettings').then(function (st) {
       var fields = [
         { key: 'CO_NAME', label: 'ชื่อบริษัท (หัวเอกสาร)', req: true, span: true },
@@ -193,7 +211,7 @@ Pages.Setting = {
         { key: 'CO_TAXID', label: 'เลขประจำตัวผู้เสียภาษี' },
         { key: 'CO_PHONE', label: 'เบอร์โทร' },
         { key: 'CO_LOGO', label: 'ลิงก์รูปโลโก้ (URL)', span: true, help: 'วางลิงก์รูปภาพที่เปิดได้สาธารณะ เว้นว่างได้' }];
-      var m = modal({ title: 'ข้อมูลกิจการ', sub: 'ใช้เป็นหัวเอกสาร SO / CO / CS / PO (หัวบริษัทเท่านั้น)', width: 680, body: formHtml(fields, st),
+      var m = modal({ inline: target, title: 'ข้อมูลกิจการ', sub: 'ใช้เป็นหัวเอกสาร SO / CO / CS / PO (หัวบริษัทเท่านั้น)', width: 680, body: formHtml(fields, st),
         foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="biSave">บันทึก</button>' });
       $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
       $('#biSave', m).onclick = function () {
@@ -203,11 +221,11 @@ Pages.Setting = {
       };
     });
   },
-  openPrefixes: function () {
+  openPrefixes: function (target) {
     call('getSettings').then(function (st) {
       var names = { SO: 'บิลขายคุณฝน', CO: 'บิลขายปลีกบริษัท', CS: 'บริษัทขายให้คุณฝน (อัตโนมัติ)', PO: 'ใบสั่งซื้อ', EX: 'ค่าใช้จ่าย', ADJ: 'ปรับสต๊อก' };
       var ym = thisYm();
-      var m = modal({ title: 'เลขที่เอกสาร', sub: 'รูปแบบ PREFIX-YYYYMM-NNNN · เลขล็อตคงเป็น LOT-YYMM-NNN · ตัวนำหน้าใหม่ใช้กับเอกสารใหม่เท่านั้น', width: 640,
+      var m = modal({ inline: target, title: 'เลขที่เอกสาร', sub: 'รูปแบบ PREFIX-YYYYMM-NNNN · เลขล็อตคงเป็น LOT-YYMM-NNN · ตัวนำหน้าใหม่ใช้กับเอกสารใหม่เท่านั้น', width: 640,
         body: '<table class="rt-table"><thead><tr><th>เอกสาร</th><th style="width:140px">ตัวนำหน้า</th><th>ตัวอย่าง</th></tr></thead><tbody>' +
           ['SO', 'CO', 'CS', 'PO', 'EX', 'ADJ'].map(function (t) { return '<tr><td>' + esc(names[t]) + ' <span class="rt-mono" style="color:var(--ink-muted)">(' + t + ')</span></td><td><input class="rt-input rt-mono" data-p="' + t + '" maxlength="5" value="' + esc(st['PREFIX_' + t]) + '" style="text-transform:uppercase"></td><td class="rt-mono" data-ex="' + t + '"></td></tr>'; }).join('') +
           '</tbody></table><div class="lg-err" id="pfErr" hidden style="margin-top:12px"></div>',

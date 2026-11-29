@@ -475,3 +475,21 @@ body{background:
 .paybox,.app-switch-row{background:rgba(255,255,255,.45);border-color:var(--line)}
 @supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.rt-card,.rt-topbar,.rt-page-head,.rt-sidebar{background:#fff}}
 </style>
+<style>
+/* Setting tabs + inline panels */
+.st-tabs{display:flex;gap:4px;padding:6px;overflow-x:auto;scrollbar-width:thin}
+.st-tab{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:40px;padding:0 14px;border-radius:12px;font-size:14px;font-weight:500;color:var(--ink-muted);white-space:nowrap;cursor:pointer;flex:none;transition:background .15s,color .15s}
+.st-tab:hover{background:rgba(255,255,255,.6);color:var(--ink)}
+.st-tab:focus-visible{box-shadow:var(--focus-ring)}
+.st-tab i{font-style:normal;font-size:12px;line-height:18px;padding:0 7px;border-radius:9999px;background:rgba(20,40,50,.07);color:var(--ink-muted)}
+.st-tab[aria-selected="true"]{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(16,40,48,.08),0 6px 14px -8px rgba(16,40,48,.3)}
+.st-tab[aria-selected="true"] .rt-icon{color:var(--primary)}
+.st-tab[aria-selected="true"] i{background:var(--primary-soft);color:var(--primary)}
+#stPanel > section{margin-top:0 !important}
+.app-panel{overflow:hidden}
+.app-panel .rt-card__head{flex-wrap:wrap}
+.app-panel__foot{display:flex;gap:8px;flex-wrap:wrap}
+.app-panel__foot [data-close]{display:none}
+</style>
+<style>.rt-nav__sep{height:1px;margin:8px 10px;background:rgba(20,33,43,.09)}</style>
+<style>.st-tabs{flex-wrap:wrap}@media (max-width:767px){.st-tabs{flex-wrap:nowrap}}</style>
