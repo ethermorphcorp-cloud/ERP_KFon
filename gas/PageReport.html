@@ -1,10 +1,13 @@
 <style>
 .rp-wrap{display:grid;grid-template-columns:240px minmax(0,1fr);gap:16px;align-items:start}
-.rp-nav{display:flex;flex-direction:column;gap:2px}
+.rp-nav{display:flex;flex-direction:column;gap:8px;padding:8px}
+.rp-list{display:flex;flex-direction:column;gap:2px}
+.rp-side{display:flex;width:100%}
+.rp-side button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:7px 10px}
 .rp-nav .h{font-size:12px;color:var(--ink-muted);padding:12px 10px 4px;font-weight:500}
-.rp-nav button{text-align:left;border:0;background:none;padding:8px 10px;border-radius:var(--radius-sm);font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
-.rp-nav button:hover{background:var(--surface-2,#f1f4f5)}
-.rp-nav button.is-active{background:var(--primary-soft,#e3f3f1);color:var(--primary);font-weight:500}
+.rp-list button{text-align:left;border:0;background:none;padding:8px 10px;border-radius:var(--radius-sm);font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.rp-list button:hover{background:var(--surface-2,#f1f4f5)}
+.rp-list button.is-active{background:var(--primary-soft,#e3f3f1);color:var(--primary);font-weight:500}
 .rp-sub{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
 .rp-admin{display:inline-flex;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:9999px;font-size:13px}
 tr.neg td{color:var(--danger)}
@@ -16,21 +19,31 @@ function reportList() { var C = ENTITY_LABEL.CO, F = ENTITY_LABEL.FON; return {
   FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่าย' + C + ' / ผู้ขาย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
     ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อก' + F, 1]],
   CO: [['profit', 'กำไรขาดทุน' + C, 1], ['sales_by_doc', 'ยอดขาย' + C + ' (รายบิล)'], ['sales_by_customer', 'ยอดขาย' + C + ' (รายลูกค้า)'], ['sales_by_product', 'ยอดขาย' + C + ' (รายสินค้า)'],
-    ['payables', 'ยอดค้างจ่ายผู้ขาย', 1], ['stock_value', 'มูลค่าสต๊อก' + C, 1], ['clinic_borrow', 'ยืม-คืนยาคลินิก (' + C + ')']]
+    ['payables', 'ยอดค้างจ่ายผู้ขาย', 1], ['stock_value', 'มูลค่าสต๊อก' + C, 1], ['clinic_borrow', 'ยืม-คืนยาคลินิก (' + C.trim() + ')']]
 }; }
 
 Pages.Report = {
   render: function (el) {
     var self = this, d = new Date(Date.now() + 7 * 3600000), ymd = d.toISOString().slice(0, 10);
     this.f = { from: ymd.slice(0, 8) + '01', to: ymd };
-    var REPORT_LIST = reportList(), groups = [['FON', 'ฝั่ง' + esc(ENTITY_LABEL.FON)], ['CO', 'ฝั่ง' + esc(ENTITY_LABEL.CO)]].filter(function (g) { return canSee(g[0]); });
-    el.innerHTML = '<div class="rt-page-head"><h1>รายงาน</h1></div><div class="rp-wrap"><nav class="rt-card rp-nav" style="padding:6px" aria-label="รายงาน">' +
-      groups.map(function (g) {
-        return '<div class="h">' + g[1] + '</div>' + REPORT_LIST[g[0]].filter(function (r) { return !r[2] || seesCost(g[0]); }).map(function (r) { return '<button type="button" data-e="' + g[0] + '" data-r="' + r[0] + '">' + r[1] + '</button>'; }).join('');
-      }).join('') + (State.user.role === 'company' ? '<div class="h" style="font-weight:400">เห็นเฉพาะรายงานฝั่ง' + esc(ENTITY_LABEL.CO) + '</div>' : '') + '</nav><div id="rpMain"></div></div>';
-    $$('.rp-nav [data-r]', el).forEach(function (b) { b.onclick = function () { $$('.rp-nav [data-r]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.cur = { e: b.getAttribute('data-e'), r: b.getAttribute('data-r'), label: b.textContent.trim() }; self.load(el); }; });
-    var first = $('.rp-nav [data-r]', el); if (first) first.click();
+    var sides = ['FON', 'CO'].filter(function (e) { return canSee(e); });
+    if (sides.indexOf(this.side) < 0) this.side = sides[0];
+    el.innerHTML = '<div class="rt-page-head"><h1>รายงาน</h1></div><div class="rp-wrap"><nav class="rt-card rp-nav" aria-label="รายงาน">' +
+      (sides.length > 1 ? '<div class="app-seg rp-side" role="radiogroup" aria-label="ฝั่งรายงาน">' + sides.map(function (e) { return '<button type="button" role="radio" data-side="' + e + '" title="' + esc(ENTITY_LABEL[e].trim()) + '">' + esc(ENTITY_LABEL[e]) + '</button>'; }).join('') + '</div>'
+        : '<div class="h">รายงานฝั่ง' + esc(ENTITY_LABEL[sides[0]] || '') + '</div>') +
+      '<div class="rp-list" id="rpList"></div></nav><div id="rpMain"></div></div>';
+    $$('[data-side]', el).forEach(function (b) { b.onclick = function () { if (self.side === b.getAttribute('data-side')) return; self.side = b.getAttribute('data-side'); self.drawNav(el); }; });
+    this.drawNav(el);
     getMaster();
+  },
+  /** Report list for the chosen side; keeps the same report open when the other side has it. */
+  drawNav: function (el) {
+    var self = this, e = this.side, keep = this.cur && this.cur.r;
+    $$('[data-side]', el).forEach(function (b) { var on = b.getAttribute('data-side') === e; b.classList.toggle('is-active', on); b.setAttribute('aria-checked', on); });
+    $('#rpList', el).innerHTML = reportList()[e].filter(function (r) { return !r[2] || seesCost(e); }).map(function (r) { return '<button type="button" data-e="' + e + '" data-r="' + r[0] + '">' + r[1] + '</button>'; }).join('');
+    $$('#rpList [data-r]', el).forEach(function (b) { b.onclick = function () { $$('#rpList [data-r]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.cur = { e: e, r: b.getAttribute('data-r'), label: b.textContent.trim() }; self.load(el); }; });
+    var pick = (keep && $('#rpList [data-r="' + keep + '"]', el)) || $('#rpList [data-r]', el);
+    if (pick) pick.click();
   },
   load: function (el) {
     var self = this, c = this.cur, asOf = c.r === 'stock_value';
