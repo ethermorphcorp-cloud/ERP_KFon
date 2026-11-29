@@ -392,3 +392,86 @@ a{color:#0d7068}a:hover{color:#0a5a54}
 .paybox{display:flex;justify-content:space-between;align-items:center;gap:12px;padding:12px 14px;border:1px solid var(--line);border-radius:var(--radius-md);margin-top:12px}
 @media (max-width:900px){.doc-sum{grid-template-columns:1fr}}
 </style>
+<style>
+/* ===== Glass theme: minimal, modern, frosted surfaces over a soft mesh ===== */
+:root{
+  --bg:#eef3f4;--line:rgba(20,33,43,.08);--surface-sunken:rgba(238,243,245,.7);--surface-hover:rgba(255,255,255,.55);
+  --radius-sm:8px;--radius-md:12px;--radius-lg:18px;
+  --glass:rgba(255,255,255,.62);--glass-strong:rgba(255,255,255,.84);--glass-border:rgba(255,255,255,.75);
+  --glass-blur:blur(18px) saturate(160%);
+  --shadow-sm:0 1px 2px rgba(16,40,48,.04),0 8px 24px -12px rgba(16,40,48,.14);
+  --shadow-md:0 12px 32px -12px rgba(16,40,48,.22);
+  --shadow-lg:0 32px 64px -16px rgba(16,40,48,.32);
+  --grad-primary:linear-gradient(135deg,#17a597 0%,#0d7068 100%);
+  --sidebar-bg:rgba(255,255,255,.5);--sidebar-ink:#4a5963;--sidebar-ink-strong:#10202a;--sidebar-active:rgba(13,112,104,.09);--sidebar-accent:#0d7068;
+}
+body{background:
+  radial-gradient(1100px 620px at 8% -10%,rgba(79,209,191,.30),transparent 60%),
+  radial-gradient(900px 600px at 105% 0%,rgba(120,170,255,.22),transparent 60%),
+  radial-gradient(900px 700px at 70% 110%,rgba(255,190,150,.20),transparent 60%),
+  #eef3f4;background-attachment:fixed}
+
+/* frosted surfaces */
+.rt-card,.rt-topbar,.rt-modal,.rt-menu{background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);box-shadow:var(--shadow-sm)}
+.rt-modal,.rt-menu{background:var(--glass-strong);box-shadow:var(--shadow-lg)}
+.rt-topbar{border-width:0 0 1px;background:rgba(255,255,255,.55)}
+.rt-card__head{border-bottom-color:var(--line)}
+.rt-modal__head,.rt-modal__foot{border-color:var(--line)}
+.rt-modal__foot{background:rgba(244,248,249,.7)}
+.rt-filterbar{background:rgba(255,255,255,.35);border-bottom-color:var(--line)}
+.rt-backdrop{background:rgba(8,24,30,.32);-webkit-backdrop-filter:blur(4px);backdrop-filter:blur(4px)}
+
+/* sidebar: light frosted rail, icons in soft tiles */
+.rt-sidebar{background:var(--sidebar-bg);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border-right:1px solid var(--glass-border)}
+.rt-brand{color:var(--sidebar-ink-strong)}
+.rt-brand__logo{background:var(--grad-primary);color:#fff;box-shadow:0 6px 16px -6px rgba(13,112,104,.6)}
+.rt-nav__label{color:#7a8892;opacity:1}
+.rt-nav__item{height:44px;font-weight:500}
+.rt-nav__item .rt-icon{box-sizing:content-box;padding:6px;border-radius:10px;background:rgba(255,255,255,.7);color:#5b6b75;box-shadow:0 1px 2px rgba(16,40,48,.06);transition:background .15s,color .15s}
+.rt-nav__item:hover{background:rgba(255,255,255,.6);color:var(--sidebar-ink-strong)}
+.rt-nav__item.is-active{background:rgba(255,255,255,.85);box-shadow:0 6px 18px -10px rgba(16,40,48,.35)}
+.rt-nav__item.is-active::before{display:none}
+.rt-nav__item.is-active .rt-icon{background:var(--grad-primary);color:#fff;box-shadow:0 6px 14px -6px rgba(13,112,104,.7)}
+@media (max-width:991px){.rt-sidebar{background:rgba(250,252,252,.92)}}
+
+/* controls */
+.rt-btn{border-radius:var(--radius-md)}
+.rt-btn--primary{background:var(--grad-primary);box-shadow:0 8px 18px -10px rgba(13,112,104,.8)}
+.rt-btn--primary:hover:not(:disabled){background:linear-gradient(135deg,#139085 0%,#0a5a54 100%)}
+.rt-btn--secondary{background:rgba(255,255,255,.75);border-color:rgba(20,33,43,.14)}
+.rt-input,.rt-select,.rt-textarea{background-color:rgba(255,255,255,.8);border-color:rgba(20,33,43,.16)}
+.rt-input:hover,.rt-select:hover,.rt-textarea:hover{border-color:rgba(20,33,43,.3)}
+.app-seg{border:0;padding:3px;gap:2px;border-radius:12px;background:rgba(20,40,50,.07);flex:none}
+.app-seg button{background:transparent;border-radius:9px;padding:5px 14px;color:var(--ink-muted);font-weight:500;white-space:nowrap}
+.app-seg button + button{border-left:0}
+.app-seg button:hover{color:var(--ink)}
+.app-seg button.is-active{background:#fff;color:var(--primary);box-shadow:0 1px 2px rgba(16,40,48,.08),0 4px 10px -4px rgba(16,40,48,.18)}
+.app-tabs{border-bottom-color:var(--line)}
+.app-switch{background:rgba(20,40,50,.18)}
+.app-switch[aria-checked="true"]{background:var(--grad-primary)}
+
+/* tables */
+.rt-table th{background:rgba(244,248,249,.75);-webkit-backdrop-filter:blur(8px);backdrop-filter:blur(8px);letter-spacing:.02em}
+.rt-table tbody tr:hover{background:rgba(255,255,255,.55)}
+.rt-table tbody tr.is-selected{background:rgba(13,112,104,.08)}
+
+/* KPI + set cards: gradient icon tiles */
+.rt-kpi__icon,.rt-master__icon,.app-setcard .ic{background:linear-gradient(135deg,rgba(23,165,151,.16),rgba(13,112,104,.08));color:var(--primary)}
+.rt-kpi:hover,.app-setcard:hover{box-shadow:var(--shadow-md)}
+.app-setcard{transition:box-shadow .15s,transform .15s}
+.app-setcard:hover{transform:translateY(-1px);background:var(--glass-strong)}
+.rt-badge--doc{background:rgba(255,255,255,.6)}
+
+/* page header: one glass bar, controls on one row (no stretch / clip) */
+.rt-page-head{background:var(--glass);-webkit-backdrop-filter:var(--glass-blur);backdrop-filter:var(--glass-blur);border:1px solid var(--glass-border);border-radius:var(--radius-lg);box-shadow:var(--shadow-sm);padding:14px 18px;row-gap:12px}
+.rt-page-head h1{font-size:20px;letter-spacing:-.01em}
+.rt-page-head > div:last-child:not(:first-child){display:flex;flex-wrap:wrap;gap:8px;align-items:center;justify-content:flex-end}
+.rt-page-head .rt-select{width:auto;min-width:150px;flex:none}
+.rt-page-head .rt-btn,.rt-page-head .app-seg{flex:none}
+@media (max-width:575px){.rt-page-head > div:last-child:not(:first-child){justify-content:flex-start;width:100%}}
+
+/* doc forms */
+.doc-sec .rt-card__title .n,.stepper .s.on i{background:var(--grad-primary);border-color:transparent}
+.paybox,.app-switch-row{background:rgba(255,255,255,.45);border-color:var(--line)}
+@supports not ((backdrop-filter:blur(1px)) or (-webkit-backdrop-filter:blur(1px))){.rt-card,.rt-topbar,.rt-page-head,.rt-sidebar{background:#fff}}
+</style>

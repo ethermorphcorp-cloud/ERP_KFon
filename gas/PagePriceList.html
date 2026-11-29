@@ -1,22 +1,47 @@
 <style>
-.pl-layout{display:grid;grid-template-columns:260px minmax(0,1fr);gap:16px;align-items:start}
-.pl-side{display:flex;flex-direction:column;gap:12px}
-.pl-side .rt-card{padding:12px}
-.pl-side h3{margin:0;font-size:14px;font-weight:600}
-.pl-side .hd{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
-.pl-item{all:unset;box-sizing:border-box;display:block;width:100%;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:14px}
-.pl-item span{display:block;font-size:12px;color:var(--ink-muted)}
-.pl-item:hover{background:var(--surface-hover)}
-.pl-item[aria-pressed="true"]{background:var(--primary-soft);color:var(--primary);font-weight:600}
-.pl-table input.rt-input{height:32px;width:96px;text-align:right;padding:0 8px}
 .pl-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:16px 20px}
-.pl-head h1{margin:0;font-size:22px}
-.pl-crumb{font-size:13px;color:var(--ink-muted)}
-.pl-legend{display:flex;gap:14px;font-size:12px;color:var(--ink-muted);align-items:center}
-.pl-legend i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:4px;vertical-align:-1px;border:1px solid var(--control-border)}
+.pl-head h1{margin:0;font-size:20px;letter-spacing:-.01em}
+.pl-crumb{font-size:13px;color:var(--ink-muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
+.pl-crumb b{color:var(--ink);font-weight:500}
+.pl-crumb i{font-style:normal;opacity:.5}
+.pl-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pl-top{display:grid;grid-template-columns:220px minmax(230px,300px) minmax(0,1fr);gap:16px;align-items:stretch}
+.pl-top.is-info{grid-template-columns:220px minmax(0,1fr)}
+.pl-box{padding:14px;display:flex;flex-direction:column;min-width:0}
+.pl-box .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;min-height:28px}
+.pl-box h3{margin:0;font-size:14px;font-weight:600}
+.pl-box h3 small{font-size:12px;font-weight:400;color:var(--ink-muted);margin-left:6px}
+.pl-list{display:flex;flex-direction:column;gap:4px;overflow-y:auto;max-height:280px}
+.pl-item{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:12px;cursor:pointer;font-size:14px;border:1px solid transparent;transition:background .15s,border-color .15s}
+.pl-item:hover{background:rgba(255,255,255,.6)}
+.pl-item:focus-visible{box-shadow:var(--focus-ring)}
+.pl-item .ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.75);color:#5b6b75;box-shadow:0 1px 2px rgba(16,40,48,.06)}
+.pl-item .tx{flex:1;min-width:0}
+.pl-item .tx span{display:block;font-size:12px;color:var(--ink-muted);font-weight:400}
+.pl-item .cnt{font-size:12px;color:var(--ink-muted);background:rgba(20,40,50,.06);border-radius:9999px;padding:1px 8px;white-space:nowrap}
+.pl-item[aria-pressed="true"]{background:rgba(255,255,255,.9);border-color:rgba(13,112,104,.22);color:var(--primary);font-weight:600;box-shadow:0 6px 16px -10px rgba(16,40,48,.35)}
+.pl-item[aria-pressed="true"] .ic{background:var(--grad-primary);color:#fff}
+.pl-item[aria-pressed="true"] .cnt{background:var(--primary-soft);color:var(--primary)}
+.pl-agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;overflow-y:auto;max-height:280px;align-content:start}
+.pl-agents .pl-item{border-color:var(--line);background:rgba(255,255,255,.4);align-items:flex-start}
+.pl-agents .pl-item[aria-pressed="true"]{border-color:rgba(13,112,104,.35);background:rgba(255,255,255,.92)}
+.pl-info{padding:18px 20px;display:flex;gap:14px;align-items:flex-start}
+.pl-info .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--grad-primary);color:#fff;box-shadow:0 8px 18px -8px rgba(13,112,104,.7)}
+.pl-info h3{margin:0 0 4px;font-size:16px;font-weight:600}
+.pl-info p{margin:0;font-size:14px;color:var(--ink-muted);max-width:640px}
+.pl-tablecard{overflow:hidden}
+.pl-tablecard .rt-filterbar{gap:10px}
+.pl-search{display:flex;gap:8px;flex:1 1 340px;min-width:min(100%,340px);max-width:520px;margin:0}
+.pl-search .rt-input-group{flex:1;max-width:none}
+.pl-table input.rt-input{height:34px;width:96px;text-align:right;padding:0 10px}
+.pl-table td[rowspan]{font-weight:600;font-size:13px;background:rgba(255,255,255,.3);border-right:1px solid var(--line)}
+.pl-legend{display:flex;gap:14px;font-size:12px;color:var(--ink-muted);align-items:center;flex-wrap:wrap}
+.pl-legend i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;border:1.5px solid var(--control-border);background:#fff}
 .pl-legend i.inh{border-style:dashed;background:var(--surface-sunken)}
-@media (max-width:900px){.pl-layout{grid-template-columns:1fr}}
+@media (max-width:1180px){.pl-top{grid-template-columns:220px minmax(0,1fr)}.pl-top > :nth-child(3){grid-column:1 / -1}}
+@media (max-width:700px){.pl-top,.pl-top.is-info{grid-template-columns:1fr}.pl-top > :nth-child(3){grid-column:auto}}
 </style>
+
 <script>
 Pages.PriceList = {
   st: null,
@@ -24,17 +49,19 @@ Pages.PriceList = {
     var self = this, u = State.user;
     var owners = visibleEntities();
     this.st = { owner: owners.indexOf('FON') > -1 ? 'FON' : 'CO', type: 'sell', group: '', agent: '', unit: 'box', q: '', counts: {} };
-    el.innerHTML = '<div class="rt-card pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div style="display:flex;gap:12px;align-items:center">' +
+    el.innerHTML = '<div class="rt-card pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div class="pl-actions">' +
       (owners.length > 1 ? '<div class="app-seg" role="radiogroup" aria-label="เจ้าของราคา" id="plOwner">' + owners.map(function (o) { return '<button type="button" data-o="' + o + '">' + (o === 'CO' ? 'บริษัท' : 'K.Fon') + '</button>'; }).join('') + '</div>' : '') +
       '<button class="rt-btn rt-btn--primary" type="button" id="plSave">' + icon('check') + 'บันทึก</button></div></div>' +
-      '<div class="pl-layout" style="margin-top:16px"><div class="pl-side" id="plSide"></div><div class="rt-card" style="overflow:hidden">' +
-      '<div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="plQ" placeholder="ค้นหา SKU / ชื่อสินค้า" aria-label="ค้นหาสินค้า"></div>' +
+      '<div class="pl-top" id="plSide"></div>' +
+      '<div class="rt-card pl-tablecard"><div class="rt-filterbar"><form class="pl-search" id="plSearch" role="search"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="plQ" placeholder="ค้นหา SKU / ชื่อสินค้า / Brand / Product group" aria-label="ค้นหาสินค้า"></div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="submit">ค้นหา</button></form>' +
       '<div class="app-seg" role="radiogroup" aria-label="หน่วย" id="plUnit"><button type="button" data-u="box">กล่อง</button><button type="button" data-u="bottle">ขวด</button></div>' +
-      '<span class="rt-filterbar__spacer"></span><span id="plLegend"></span><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="plCopy" hidden>' + icon('copy', 'rt-icon--sm') + 'คัดลอกจาก Sale อื่น</button></div>' +
-      '<div class="rt-table-wrap" id="plTable"></div><div class="rt-table-foot" id="plFoot"></div></div></div>';
+      '<span id="plLegend"></span><span class="rt-filterbar__spacer"></span><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="plCopy" hidden>' + icon('copy', 'rt-icon--sm') + 'คัดลอกจาก Sale อื่น</button></div>' +
+      '<div class="rt-table-wrap" id="plTable"></div><div class="rt-table-foot" id="plFoot"></div></div>';
     $$('#plOwner [data-o]', el).forEach(function (b) { b.onclick = function () { self.st.owner = b.getAttribute('data-o'); self.st.type = 'sell'; self.drawSide(el); self.load(el); }; });
     $$('#plUnit [data-u]', el).forEach(function (b) { b.onclick = function () { self.st.unit = b.getAttribute('data-u'); self.load(el); }; });
-    var t; $('#plQ', el).oninput = function () { clearTimeout(t); t = setTimeout(function () { self.st.q = $('#plQ', el).value; self.load(el); }, 300); };
+    var t, search = function () { clearTimeout(t); if (self.st.q === $('#plQ', el).value) return; self.st.q = $('#plQ', el).value; self.load(el); };
+    $('#plQ', el).oninput = function () { clearTimeout(t); t = setTimeout(search, 400); };
+    $('#plSearch', el).onsubmit = function (e) { e.preventDefault(); search(); };
     $('#plSave', el).onclick = function () { self.save(el); };
     $('#plCopy', el).onclick = function () { self.copyFrom(el); };
     loading(true);
@@ -49,23 +76,34 @@ Pages.PriceList = {
   canEdit: function () { return seesCost(this.st.owner); },
   types: function () {
     var o = this.st.owner, t = [];
-    if (seesCost(o)) t.push(['cost', 'ราคาทุน']);
-    t.push(['sell', 'ราคาขาย']);
-    if (o === 'FON' && State.user.role === 'super') t.push(['comm', 'ค่าคอมแอดมิน']);
+    if (seesCost(o)) t.push(['cost', 'ราคาทุน', 'coins']);
+    t.push(['sell', 'ราคาขาย', 'price']);
+    if (o === 'FON' && State.user.role === 'super') t.push(['comm', 'ค่าคอมแอดมิน', 'percent']);
     return t;
   },
   drawSide: function (el) {
     var self = this, st = this.st, m = State.master, sup = State.user.role === 'super';
     $$('#plOwner [data-o]', el).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-o') === st.owner); b.setAttribute('aria-checked', b.getAttribute('data-o') === st.owner); });
-    var html = '<nav class="rt-card" aria-label="ประเภทราคา"><div class="hd"><h3>ประเภทราคา</h3></div>' + this.types().map(function (t) { return '<button class="pl-item" type="button" data-t="' + t[0] + '" aria-pressed="' + (st.type === t[0]) + '">' + t[1] + '</button>'; }).join('') + '</nav>';
-    if (st.owner === 'FON' && st.type === 'sell') {
+    var html = '<nav class="rt-card pl-box" aria-label="ประเภทราคา"><div class="hd"><h3>ประเภทราคา</h3></div><div class="pl-list">' + this.types().map(function (t) { return '<button class="pl-item" type="button" data-t="' + t[0] + '" aria-pressed="' + (st.type === t[0]) + '"><span class="ic">' + icon(t[2], 'rt-icon--sm') + '</span><span class="tx">' + t[1] + '</span></button>'; }).join('') + '</div></nav>';
+    var fonSell = st.owner === 'FON' && st.type === 'sell';
+    $('#plSide', el).classList.toggle('is-info', !fonSell);
+    if (fonSell) {
       var groups = m.saleGroups || [], agents = (m.saleAgents || []).filter(function (a) { return a.GroupID === st.group && a.Active !== false; });
       var gname = nameOf(groups, 'GroupID', st.group);
-      html += '<section class="rt-card" aria-label="Sale Group"><div class="hd"><h3>Sale Group</h3>' + (sup ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddG" aria-label="เพิ่ม Sale Group">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div>' +
-        (groups.length ? groups.map(function (g) { var n = (m.saleAgents || []).filter(function (a) { return a.GroupID === g.GroupID; }).length; return '<button class="pl-item" type="button" data-g="' + esc(g.GroupID) + '" aria-pressed="' + (st.group === g.GroupID) + '">' + esc(g.Name) + '<span>' + n + ' Sale</span></button>'; }).join('') : '<div class="app-empty" style="padding:12px">ยังไม่มี Sale group</div>') + '</section>';
-      if (st.group) html += '<section class="rt-card" aria-label="Sale Agent"><div class="hd"><div><h3>Sale Agent</h3><span style="font-size:12px;color:var(--ink-muted)">ใน ' + esc(gname) + '</span></div>' + (sup ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddA" aria-label="เพิ่ม Sale Agent">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div>' +
-        '<button class="pl-item" type="button" data-a="" aria-pressed="' + (!st.agent) + '">ราคากลาง ' + esc(gname) + '<span>ใช้เมื่อ Sale ไม่ได้ตั้งราคาเอง</span></button>' +
-        agents.map(function (a) { var n = st.counts['A:' + a.AgentID] || 0; return '<button class="pl-item" type="button" data-a="' + esc(a.AgentID) + '" aria-pressed="' + (st.agent === a.AgentID) + '">' + esc(a.Name) + '<span>' + (n ? 'ตั้งเอง ' + n + ' สินค้า' : 'ใช้ราคากลางทั้งหมด') + '</span></button>'; }).join('') + '</section>';
+      html += '<section class="rt-card pl-box" aria-label="Sale Group"><div class="hd"><h3>Sale Group</h3>' + (sup ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddG" aria-label="เพิ่ม Sale Group">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div><div class="pl-list">' +
+        (groups.length ? groups.map(function (g) { var n = (m.saleAgents || []).filter(function (a) { return a.GroupID === g.GroupID && a.Active !== false; }).length; return '<button class="pl-item" type="button" data-g="' + esc(g.GroupID) + '" aria-pressed="' + (st.group === g.GroupID) + '"><span class="ic">' + icon('customer', 'rt-icon--sm') + '</span><span class="tx">' + esc(g.Name) + '</span><span class="cnt">' + n + ' Sale</span></button>'; }).join('') : '<div class="app-empty" style="padding:12px">ยังไม่มี Sale group</div>') + '</div></section>';
+      html += '<section class="rt-card pl-box" aria-label="Sale Agent"><div class="hd"><h3>Sale Agent' + (st.group ? '<small>ใน ' + esc(gname) + '</small>' : '') + '</h3>' + (sup && st.group ? '<button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" id="plAddA" aria-label="เพิ่ม Sale Agent">' + icon('plus', 'rt-icon--sm') + '</button>' : '') + '</div>' +
+        (st.group ? '<div class="pl-agents"><button class="pl-item" type="button" data-a="" aria-pressed="' + (!st.agent) + '"><span class="ic">' + icon('layers', 'rt-icon--sm') + '</span><span class="tx">ราคากลาง ' + esc(gname) + '<span>ใช้เมื่อ Sale ไม่ได้ตั้งราคาเอง</span></span></button>' +
+          agents.map(function (a) { var n = st.counts['A:' + a.AgentID] || 0; return '<button class="pl-item" type="button" data-a="' + esc(a.AgentID) + '" aria-pressed="' + (st.agent === a.AgentID) + '"><span class="ic">' + icon('user', 'rt-icon--sm') + '</span><span class="tx">' + esc(a.Name) + '<span>' + (n ? 'ตั้งเอง ' + n + ' สินค้า' : 'ใช้ราคากลางทั้งหมด') + '</span></span></button>'; }).join('') + '</div>'
+          : '<div class="app-empty" style="padding:12px">เลือกหรือสร้าง Sale group ก่อน</div>') + '</section>';
+    } else {
+      var info = {
+        'CO:cost': ['ราคาทุนบริษัท', 'ราคาทุนใช้อ้างอิงกำไร และ "ขาย K.Fon" คือราคาที่บริษัทขายให้คุณฝน (เท่ากับต้นทุนคุณฝนจากบริษัท)', 'coins'],
+        'CO:sell': ['ราคาขายปลีกบริษัท', 'ราคาขั้นบันได 1+ ถึง 20+ นับจากจำนวนรวมของ Product group และหน่วยเดียวกันในบิล', 'price'],
+        'FON:cost': ['ต้นทุนคุณฝน', 'ต้นทุนจากบริษัทดึงจาก "ขาย K.Fon" อัตโนมัติ ส่วนสินค้าจากผู้ขายอื่นกรอกต้นทุนเองได้ที่นี่', 'coins'],
+        'FON:comm': ['ค่าคอมแอดมิน', 'บาทต่อหน่วยตามขั้นจำนวนของ Product group ในบิล จ่ายให้แอดมินที่สร้างบิล', 'percent']
+      }[st.owner + ':' + st.type] || ['ราคา', '', 'price'];
+      html += '<div class="rt-card pl-info"><span class="ic">' + icon(info[2]) + '</span><div><h3>' + esc(info[0]) + '</h3><p>' + esc(info[1]) + '</p></div></div>';
     }
     $('#plSide', el).innerHTML = html;
     $$('[data-t]', el).forEach(function (b) { b.onclick = function () { st.type = b.getAttribute('data-t'); self.drawSide(el); self.load(el); }; });
@@ -84,7 +122,8 @@ Pages.PriceList = {
   load: function (el) {
     var self = this, st = this.st;
     $$('#plUnit [data-u]', el).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-u') === st.unit); });
-    $('#plCrumb', el).textContent = this.crumb();
+    var cp = this.crumb().split(' › ');
+    $('#plCrumb', el).innerHTML = cp.map(function (p, i) { return i === cp.length - 1 ? '<b>' + esc(p) + '</b>' : esc(p); }).join('<i>›</i>');
     var editable = this.canEdit() && (st.owner === 'CO' || State.user.role === 'super');
     $('#plSave', el).hidden = !editable;
     $('#plCopy', el).hidden = !(editable && st.owner === 'FON' && st.type === 'sell' && st.group);
@@ -96,7 +135,7 @@ Pages.PriceList = {
     } else if (st.owner === 'FON' && st.type === 'cost') p = api('getFonCosts', st.q);
     else if (st.owner === 'FON' && st.type === 'comm') p = api('getCommissionRates', st.unit);
     else if (st.owner === 'CO' && seesCost('CO')) p = api('getCoPrices', st.q, st.unit);
-    else p = api('getRetailPrices', st.unit).then(function (rows) { var q = st.q.toLowerCase(); return rows.filter(function (r) { return !q || (r.SKU + ' ' + r.Name).toLowerCase().indexOf(q) > -1; }); });
+    else p = api('getRetailPrices', st.unit).then(function (rows) { var q = st.q.toLowerCase(); return rows.filter(function (r) { return !q || [r.SKU, r.Name, nameOf(State.master.brands, 'ID', r.BrandID), nameOf(State.master.groups, 'ID', r.GroupID)].join(' ').toLowerCase().indexOf(q) > -1; }); });
     $('#plTable', el).innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
     p.then(function (rows) { self.rows = rows; self.drawTable(el, editable); }, function (e) { $('#plTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },

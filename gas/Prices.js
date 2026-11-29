@@ -9,7 +9,13 @@ function checkUnit_(u) { if (u !== 'box' && u !== 'bottle') throw new Error('ห
 function checkCells_(cells) {
   (cells || []).forEach(function (v) { if (v !== null && v !== undefined && v !== '' && !(Number(v) >= 0)) throw new Error('ราคาต้องเป็นตัวเลขไม่ติดลบ'); });
 }
-function matchQ_(p, q) { q = String(q || '').trim().toLowerCase(); return !q || (p.SKU + ' ' + p.Name).toLowerCase().indexOf(q) > -1; }
+/** Search text matches SKU, product name, Brand name or Product group name. */
+function matchQ_(p, q) {
+  q = String(q || '').trim().toLowerCase();
+  if (!q) return true;
+  var b = byKeyOf_(getRows_('Brands'), 'ID')[p.BrandID], g = byKeyOf_(getRows_('ProductGroups'), 'ID')[p.GroupID];
+  return [p.SKU, p.Name, b ? b.Name : '', g ? g.Name : ''].join(' ').toLowerCase().indexOf(q) > -1;
+}
 function activeProducts_(owner) {
   return getRows_('Products').filter(function (p) { return p.Active !== false && (!owner || p.StockOwner === owner); })
     .sort(function (a, b) { return String(a.GroupID).localeCompare(String(b.GroupID)) || a.SKU.localeCompare(b.SKU); });
@@ -40,7 +46,7 @@ function getRetailPrices(token, unit) {
   var out = [];
   activeProducts_('CO').forEach(function (p) {
     (unit ? [unit] : ['box', 'bottle']).forEach(function (u) {
-      out.push({ SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, Unit: u, retail: cells_(byKey[p.SKU + '|' + u], R_COLS_) });
+      out.push({ SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, BrandID: p.BrandID, Unit: u, retail: cells_(byKey[p.SKU + '|' + u], R_COLS_) });
     });
   });
   return out;
