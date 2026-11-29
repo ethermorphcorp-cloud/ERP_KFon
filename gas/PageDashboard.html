@@ -75,9 +75,8 @@ Pages.Dashboard = {
     var self = this, views = [];
     if (seesCost('CO')) views.push(['CO', ENTITY_LABEL.CO]);
     if (seesCost('FON')) views.push(['FON', ENTITY_LABEL.FON]);
-    if (seesCost('CO') && seesCost('FON')) views.push(['ALL', 'ทั้งหมด']);
     if (!views.length) { el.innerHTML = '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">Dashboard มีข้อมูลต้นทุนและกำไร จึงไม่แสดงสำหรับบัญชีนี้</div></div>'; return; }
-    this.f = { view: views[views.length - 1][0], ym: thisYm() };
+    this.f = { view: views[0][0], ym: thisYm() };
     el.innerHTML = '<div class="rt-page-head"><div><h1>ภาพรวม</h1><div style="font-size:13px;color:var(--ink-muted)" id="dbSub"></div></div><div style="display:flex;gap:8px;align-items:center">' +
       (views.length > 1 ? '<div class="app-seg" id="dbView">' + views.map(function (v) { return '<button type="button" data-v="' + v[0] + '"' + (v[0] === self.f.view ? ' class="is-active"' : '') + '>' + v[1] + '</button>'; }).join('') + '</div>' : '') +
       '<select class="rt-select" id="dbYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select></div></div><div id="dbBody"><div class="app-empty"><span class="rt-spinner"></span></div></div>';
@@ -87,7 +86,7 @@ Pages.Dashboard = {
   },
   load: function (el) {
     var self = this;
-    $('#dbSub', el).textContent = ymLabel(this.f.ym) + (this.f.view === 'ALL' ? ' · "ทั้งหมด" ไม่นับยอด' + ENTITY_LABEL.CO + 'ขายให้' + ENTITY_LABEL.FON + ' (CS) ซ้ำ' : '');
+    $('#dbSub', el).textContent = ymLabel(this.f.ym) + ' · ' + String(ENTITY_LABEL[this.f.view]).trim();
     api('getDashboard', this.f).then(function (d) { self.draw(el, d); }, function (e) { $('#dbBody', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   draw: function (el, d) {
