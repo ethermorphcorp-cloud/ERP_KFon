@@ -234,3 +234,26 @@ Pages.Setting = {
   }
 };
 </script>
+<script>
+/* Task 15: backup card (super only) */
+Pages.Setting.drawBackup = function (box) {
+  if (!box || State.user.role !== 'super') { if (box) box.innerHTML = ''; return; }
+  box.innerHTML = '<section class="rt-card" style="margin-top:16px"><div class="rt-card__head"><h3 class="rt-card__title">สำรองข้อมูล</h3><span class="rt-help">คัดลอกฐานข้อมูลทั้งไฟล์ทุกวัน 02:00 ลงโฟลเดอร์ Backup</span></div><div class="rt-card__body" id="bkBody"><div class="app-empty"><span class="rt-spinner"></span></div></div></section>';
+  var draw = function (st) {
+    var ok = st.lastStatus === 'OK';
+    $('#bkBody', box).innerHTML = '<div class="rt-form-grid">' +
+      '<div class="rt-field span-2"><label class="rt-label" for="bkRoot">โฟลเดอร์หลัก (วาง ID หรือลิงก์ Google Drive)</label><div style="display:flex;gap:8px"><input class="rt-input rt-mono" id="bkRoot" value="' + esc(st.rootFolderId) + '" style="flex:1"><button class="rt-btn rt-btn--secondary" type="button" id="bkSave">บันทึกโฟลเดอร์</button></div>' +
+        '<span class="rt-help">' + (st.error ? '<span style="color:var(--danger)">' + esc(st.error) + '</span>' : 'โฟลเดอร์: <a href="' + esc(st.rootFolderUrl) + '" target="_blank" rel="noopener">' + esc(st.rootFolderName || st.rootFolderId) + '</a> → Backup') + '</span></div>' +
+      '<div class="rt-field"><span class="rt-label">สำรองล่าสุด</span><div>' + (st.lastAt ? fmtDate(st.lastAt.slice(0, 10)) + ' ' + esc(st.lastAt.slice(11, 16)) + ' · ' + (ok ? badge('OK', 'success') : '<span style="color:var(--danger)">' + esc(st.lastStatus) + '</span>') : '<span style="color:var(--ink-muted)">ยังไม่เคยสำรอง</span>') + '</div></div>' +
+      '<div class="rt-field"><span class="rt-label">จำนวนสำเนา</span><div>' + (st.copies === null ? '–' : st.copies) + ' / เก็บล่าสุด ' + st.keep + ' ชุด <span class="rt-help">(เก่ากว่านั้นย้ายไปถังขยะ กู้คืนได้ 30 วัน)</span></div></div>' +
+      '<div class="rt-field span-2"><div class="app-switch-row"><div><div class="t">backup อัตโนมัติ</div><div class="d">ทุกวันเวลา 02:00 (เวลาไทย)</div></div>' + switchHtml('bkAuto', st.enabled, false, 'backup อัตโนมัติ') + '</div></div>' +
+      '</div><div style="margin-top:12px"><button class="rt-btn rt-btn--primary" type="button" id="bkNow">' + icon('download') + 'สำรองตอนนี้</button></div>';
+    $('#bkSave', box).onclick = function () { call('saveBackupFolder', $('#bkRoot', box).value).then(function (s) { toast('success', 'บันทึกโฟลเดอร์แล้ว', s.rootFolderName); draw(s); }); };
+    $('#bkNow', box).onclick = function () { call('backupNow').then(function (r) { toast('success', 'สำรองข้อมูลแล้ว', r.name); load(); }, function () { load(); }); };
+    var sw = $('#bkAuto', box);
+    sw.addEventListener('click', function () { setTimeout(function () { var on = isOn(sw); call('setBackupEnabled', on).then(function (r) { toast('success', r.enabled ? 'เปิด backup อัตโนมัติแล้ว' : 'ปิด backup อัตโนมัติแล้ว'); }, function () { sw.setAttribute('aria-checked', on ? 'false' : 'true'); }); }, 0); });
+  };
+  var load = function () { api('getBackupStatus').then(draw, function (e) { $('#bkBody', box).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; }); };
+  load();
+};
+</script>
