@@ -1,0 +1,116 @@
+<style>
+.ex-bars{display:flex;flex-direction:column;gap:10px}
+.ex-bar{display:grid;grid-template-columns:140px minmax(0,1fr) 110px;gap:12px;align-items:center;font-size:14px}
+.ex-bar .track{height:10px;border-radius:9999px;background:var(--surface-2,#eef2f3);overflow:hidden}
+.ex-bar .fill{height:100%;background:var(--primary);border-radius:9999px}
+.ex-bar .amt{text-align:right;font-variant-numeric:tabular-nums}
+</style>
+<script>
+Pages.Expense = {
+  render: function (el) {
+    var self = this, ents = visibleEntities();
+    this.f = { Entity: '', ym: thisYm(), cat: '' };
+    el.innerHTML = '<div class="rt-page-head"><h1>ค่าใช้จ่าย</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+      (ents.length > 1 ? '<div class="app-seg" id="exEnt"><button type="button" data-e="" class="is-active">ทั้งหมด</button>' + ents.map(function (e) { return '<button type="button" data-e="' + e + '">' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div>' : '') +
+      '<select class="rt-select" id="exYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select>' +
+      '<button class="rt-btn rt-btn--primary" type="button" id="exNew">' + icon('plus') + 'เพิ่มค่าใช้จ่าย</button></div></div>' +
+      '<section class="rt-card" style="margin-bottom:16px"><div class="rt-card__head"><h3 class="rt-card__title" id="exSumT">สรุปตามหมวด</h3><span class="rt-kpi__value" id="exTotal" style="font-size:20px"></span></div><div class="rt-card__body"><div class="ex-bars" id="exBars"></div></div></section>' +
+      '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><select class="rt-select" id="exCat" aria-label="หมวด"><option value="">ทุกหมวด</option></select><div style="flex:1"></div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="exCsv">' + icon('download', 'rt-icon--sm') + 'Excel (CSV)</button></div>' +
+      '<div class="rt-table-wrap" id="exTable"></div><div class="rt-table-foot" id="exFoot"></div></div>';
+    $$('#exEnt [data-e]', el).forEach(function (b) { b.onclick = function () { $$('#exEnt [data-e]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.f.Entity = b.getAttribute('data-e'); self.load(el); }; });
+    $('#exYm', el).onchange = function () { self.f.ym = this.value; self.load(el); };
+    $('#exCat', el).onchange = function () { self.f.cat = this.value; self.draw(el); };
+    $('#exNew', el).onclick = function () { self.add(el); };
+    $('#exCsv', el).onclick = function () { self.csv(); };
+    getMaster().then(function () { self.load(el); });
+  },
+  load: function (el) {
+    var self = this;
+    $('#exTable', el).innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
+    api('listExpenses', { Entity: this.f.Entity, ym: this.f.ym }).then(function (d) { self.data = d; self.draw(el); }, function (e) { $('#exTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
+  draw: function (el) {
+    var d = this.data || { rows: [], byCategory: [], total: 0 }, f = this.f;
+    $('#exSumT', el).textContent = 'สรุปตามหมวด · ' + (f.Entity ? ENTITY_LABEL[f.Entity] : 'ทุกฝั่ง') + ' · ' + ymLabel(f.ym);
+    $('#exTotal', el).textContent = money(d.total);
+    var max = d.byCategory.reduce(function (a, c) { return Math.max(a, c.Amount); }, 0) || 1;
+    $('#exBars', el).innerHTML = d.byCategory.length ? d.byCategory.map(function (c) { return '<div class="ex-bar"><span>' + esc(c.Name) + '</span><div class="track"><div class="fill" style="width:' + (c.Amount / max * 100).toFixed(1) + '%"></div></div><span class="amt">' + num(c.Amount) + '</span></div>'; }).join('') : '<div class="app-empty" style="padding:12px">ยังไม่มีค่าใช้จ่ายในเดือนนี้</div>';
+    var sel = $('#exCat', el), keep = f.cat;
+    sel.innerHTML = '<option value="">ทุกหมวด</option>' + d.byCategory.map(function (c) { return '<option value="' + esc(c.CategoryID) + '"' + (c.CategoryID === keep ? ' selected' : '') + '>' + esc(c.Name) + '</option>'; }).join('');
+    var list = d.rows.filter(function (r) { return !f.cat || r.CategoryID === f.cat; });
+    this.shown = list;
+    $('#exTable', el).innerHTML = list.length ? '<table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่</th><th>ฝั่ง</th><th>หมวด</th><th>รายการ</th><th>อ้างอิง</th><th>วิธีจ่าย</th><th class="num">จำนวนเงิน</th><th>ผู้บันทึก</th></tr></thead><tbody>' +
+      list.map(function (r) { return '<tr><td>' + fmtDate(r.Date) + '</td><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + ENTITY_LABEL[r.Entity] + '</td><td>' + esc(r.CategoryName) + '</td><td class="cell-main">' + esc(r.Description) + (r.Note ? '<div class="cell-sub">' + esc(r.Note) + '</div>' : '') + '</td><td class="rt-mono">' + esc(r.RefDoc || '–') + '</td><td>' + esc(PAY_LABEL[r.PayMethod] || r.PayMethod) + '</td><td class="num">' + num(r.Amount) + '</td><td>' + esc(r.By) + '</td></tr>'; }).join('') + '</tbody></table>'
+      : '<div class="app-empty">ไม่มีรายการ</div>';
+    $('#exFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + d.rows.length + ' รายการ</span><span>รวม ' + money(list.reduce(function (a, r) { return a + r.Amount; }, 0)) + '</span>';
+  },
+  csv: function () {
+    var rows = this.shown || [];
+    var q = function (v) { v = String(v === null || v === undefined ? '' : v); return /[",\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
+    var out = [['วันที่', 'เลขที่', 'ฝั่ง', 'หมวด', 'รายการ', 'หมายเหตุ', 'อ้างอิง', 'วิธีจ่าย', 'จำนวนเงิน', 'ผู้บันทึก']].concat(rows.map(function (r) { return [r.Date, r.DocNo, ENTITY_LABEL[r.Entity], r.CategoryName, r.Description, r.Note, r.RefDoc, PAY_LABEL[r.PayMethod] || r.PayMethod, r.Amount, r.By]; }));
+    downloadText('expenses-' + this.f.ym + '.csv', '﻿' + out.map(function (r) { return r.map(q).join(','); }).join('\n'), 'text/csv');
+  },
+  add: function (el) {
+    var self = this, m = State.master, ents = visibleEntities(), lines = [{}, {}];
+    var catOpts = function (sel) { return opts((m.expenseCategories || []).filter(function (c) { return c.Active !== false; }), 'ID', 'Name', sel || '', 'เลือกหมวด') + '<option value="__new">+ เพิ่มหมวดใหม่</option>'; };
+    var md = modal({ title: 'เพิ่มค่าใช้จ่าย', width: 960,
+      body: '<div style="display:flex;flex-direction:column;gap:16px">' +
+        '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียด</h3></div><div class="rt-card__body"><div class="rt-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
+          '<div class="rt-field"><label class="rt-label" for="xDate">วันที่<span class="req">*</span></label><input class="rt-input" type="date" id="xDate" value="' + today() + '"></div>' +
+          '<div class="rt-field"><span class="rt-label">เจ้าของรายจ่าย<span class="req">*</span></span><div class="app-seg" id="xEnt">' + ents.map(function (e, i) { return '<button type="button" data-e="' + e + '"' + (i === ents.length - 1 ? ' class="is-active"' : '') + '>' + ENTITY_LABEL[e] + '</button>'; }).join('') + '</div></div>' +
+          '<div class="rt-field"><label class="rt-label" for="xPay">วิธีจ่าย<span class="req">*</span></label><select class="rt-select" id="xPay"><option value="TRANSFER">โอน</option><option value="CASH">เงินสด</option><option value="CREDIT">เครดิต</option><option value="OTHER">อื่นๆ</option></select></div>' +
+          '<div class="rt-field"><label class="rt-label" for="xRef">อ้างอิงบิลขาย</label><input class="rt-input rt-mono" id="xRef" placeholder="ไม่บังคับ เช่น SO-202611-0040"></div>' +
+        '</div></div></section>' +
+        '<section class="rt-card doc-sec" style="overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">2</span>รายการ</h3></div><div class="rt-table-wrap"><table class="rt-table doc-lines"><thead><tr><th>#</th><th>หมวดหมู่</th><th>รายการ</th><th class="num">จำนวนเงิน</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="xLines"></tbody><tfoot><tr><td></td><td colspan="2" style="font-weight:600" id="xCnt"></td><td class="num" style="font-weight:700" id="xTot"></td><td colspan="2"></td></tr></tfoot></table></div>' +
+          '<div style="padding:12px 16px;display:flex;gap:12px;align-items:center"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="xAdd">' + icon('plus', 'rt-icon--sm') + 'เพิ่มรายการ</button><span style="font-size:13px;color:var(--ink-muted)">เพิ่มหมวดใหม่ได้จากช่องหมวดหมู่</span></div></section></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="xSave">' + icon('check') + 'บันทึก</button>' });
+    var ent = ents[ents.length - 1];
+    $$('#xEnt [data-e]', md).forEach(function (b) { b.onclick = function () { $$('#xEnt [data-e]', md).forEach(function (x) { x.classList.toggle('is-active', x === b); }); ent = b.getAttribute('data-e'); }; });
+    var total = function () {
+      var t = lines.reduce(function (a, l) { return a + (Number(String(l.Amount || '').replace(/,/g, '')) || 0); }, 0);
+      $('#xTot', md).textContent = money(t);
+      $('#xCnt', md).textContent = 'รวม (' + lines.filter(function (l) { return Number(l.Amount) > 0; }).length + ' รายการ)';
+    };
+    var draw = function () {
+      $('#xLines', md).innerHTML = lines.map(function (l, i) {
+        return '<tr data-i="' + i + '"><td>' + (i + 1) + '</td><td><select class="rt-select" data-k="CategoryID">' + catOpts(l.CategoryID) + '</select></td><td><input class="rt-input" data-k="Description" value="' + esc(l.Description || '') + '" placeholder="เช่น Facebook Ads"></td>' +
+          '<td class="num"><input class="rt-input rt-num" data-k="Amount" inputmode="decimal" style="width:120px" value="' + esc(l.Amount || '') + '"></td><td><input class="rt-input" data-k="Note" value="' + esc(l.Note || '') + '"></td>' +
+          '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-del aria-label="ลบรายการ">' + icon('trash', 'rt-icon--sm') + '</button></td></tr>';
+      }).join('');
+      $$('#xLines tr', md).forEach(function (tr) {
+        var l = lines[Number(tr.getAttribute('data-i'))];
+        $$('[data-k]', tr).forEach(function (inp) {
+          var k = inp.getAttribute('data-k');
+          inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', function () {
+            if (k === 'CategoryID' && inp.value === '__new') {
+              inp.value = l.CategoryID || '';
+              return promptBox('เพิ่มหมวดใหม่', 'ชื่อหมวด', '').then(function (name) {
+                if (!name) return;
+                call('saveMaster', 'ExpenseCategories', { Name: name, Active: true }).then(function (r) {
+                  return getMaster(true).then(function () {
+                    var c = (State.master.expenseCategories || []).filter(function (x) { return x.Name === name; }).pop();
+                    m = State.master; if (c) l.CategoryID = c.ID; draw(); toast('success', 'เพิ่มหมวด ' + name + ' แล้ว');
+                  });
+                });
+              });
+            }
+            l[k] = inp.value;
+            if (k === 'Amount') total();
+          });
+        });
+        $('[data-del]', tr).onclick = function () { if (lines.length > 1) { lines.splice(Number(tr.getAttribute('data-i')), 1); draw(); } };
+      });
+      total();
+    };
+    $('#xAdd', md).onclick = function () { lines.push({}); draw(); };
+    $('#xSave', md).onclick = function () {
+      var use = lines.filter(function (l) { return l.CategoryID || l.Description || l.Amount; });
+      if (!use.length) return toast('error', 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ');
+      call('addExpense', { Date: $('#xDate', md).value, Entity: ent, PayMethod: $('#xPay', md).value, RefDoc: $('#xRef', md).value.trim(),
+        lines: use.map(function (l) { return { CategoryID: l.CategoryID, Description: l.Description, Amount: Number(String(l.Amount || '').replace(/,/g, '')), Note: l.Note || '' }; }) })
+        .then(function (r) { md.close(); toast('success', 'บันทึกค่าใช้จ่ายแล้ว', r.DocNo); self.load(el); });
+    };
+    draw();
+  }
+};
+</script>
