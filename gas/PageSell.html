@@ -1,0 +1,325 @@
+<style>
+.sell-line-sub{font-size:12px;color:var(--ink-muted);margin-top:2px;display:flex;gap:6px;flex-wrap:wrap;align-items:center}
+.sell-borrow{display:flex;flex-direction:column;gap:6px;min-width:150px}
+.sell-borrow .row{display:flex;gap:6px;align-items:center;font-size:13px}
+.tier-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:9999px;background:var(--primary-soft,#e3f3f1);color:var(--primary);font-size:12px;margin:2px 6px 2px 0}
+.sell-nc{border:1px dashed var(--line);border-radius:var(--radius-md);padding:14px;margin-top:12px}
+.sell-notes{display:flex;flex-direction:column;gap:8px;margin-top:12px}
+.sell-notes .n{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:8px 12px;background:var(--surface-2,#f5f7f8);border-radius:var(--radius-sm)}
+</style>
+<script>
+var SALE_STATUS = { OPEN: ['รอส่ง', 'warning'], DELIVERED: ['ส่งครบ', 'success'], CANCELLED: ['ยกเลิก', 'danger'] };
+var SaleTier = {
+  TIERS: [1, 3, 5, 10, 15, 20],
+  ok: function (v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); },
+  merge: function (a, g) { var o = []; for (var i = 0; i < 6; i++) o.push(SaleTier.ok(a && a[i]) ? Number(a[i]) : SaleTier.ok(g && g[i]) ? Number(g[i]) : null); return o; },
+  pick: function (cells, q) { for (var i = 5; i >= 0; i--) if (SaleTier.TIERS[i] <= q && cells && SaleTier.ok(cells[i])) return { price: Number(cells[i]), tier: SaleTier.TIERS[i] }; return null; }
+};
+
+Pages.Sell = {
+  f: null,
+  render: function (el) {
+    var self = this, ents = visibleEntities();
+    this.f = { Type: '', ym: thisYm() };
+    el.innerHTML = '<div class="rt-page-head"><h1>รายการขาย</h1><div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">' +
+      (ents.length > 1 ? '<div class="app-seg" id="slType"><button type="button" data-t="" class="is-active">ทั้งหมด</button><button type="button" data-t="SO">ร้าน (คุณฝน)</button><button type="button" data-t="CO">บริษัท</button></div>' : '') +
+      '<button class="rt-btn rt-btn--primary" type="button" id="slNew">' + icon('plus') + 'สร้างรายการขาย</button></div></div>' +
+      '<div class="app-tabs" role="tablist" id="slTabs"><button class="app-tab is-active" type="button" data-tab="bills">บิลขาย</button><button class="app-tab" type="button" data-tab="pending">รอส่ง <span class="rt-badge" id="slPendN">–</span></button></div>' +
+      '<div id="slBody"></div>';
+    $$('#slType [data-t]', el).forEach(function (b) { b.onclick = function () { $$('#slType [data-t]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.f.Type = b.getAttribute('data-t'); self.load(el); }; });
+    $$('#slTabs [data-tab]', el).forEach(function (b) { b.onclick = function () { $$('#slTabs [data-tab]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.tab = b.getAttribute('data-tab'); self.drawTab(el); }; });
+    $('#slNew', el).onclick = function () { self.create(el); };
+    this.tab = 'bills';
+    getMaster().then(function () { self.drawTab(el); });
+  },
+  drawTab: function (el) {
+    var self = this, body = $('#slBody', el);
+    if (this.tab === 'pending' && this.drawPending) return this.drawPending(el, body);
+    body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="slQ" placeholder="ค้นหาเลขที่ / ลูกค้า / Sale" aria-label="ค้นหา"></div>' +
+      '<select class="rt-select" id="slSt" aria-label="สถานะจัดส่ง"><option value="">ทุกสถานะจัดส่ง</option><option value="OPEN">รอส่ง</option><option value="DELIVERED">ส่งครบ</option><option value="CANCELLED">ยกเลิก</option></select>' +
+      '<select class="rt-select" id="slPay" aria-label="สถานะชำระ"><option value="">ทุกสถานะชำระ</option><option value="UNPAID">ค้างชำระ</option><option value="PARTIAL">ชำระบางส่วน</option><option value="PAID">ชำระแล้ว</option></select>' +
+      '<select class="rt-select" id="slYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select></div>' +
+      '<div class="rt-table-wrap" id="slTable"></div><div class="rt-table-foot" id="slFoot"></div></div>';
+    ['#slQ', '#slSt', '#slPay'].forEach(function (s) { $(s, body).addEventListener('input', function () { self.draw(el); }); });
+    $('#slYm', body).onchange = function () { self.f.ym = this.value; self.load(el); };
+    this.load(el);
+  },
+  load: function (el) {
+    var self = this, t = $('#slTable', el);
+    if (!t) return this.drawTab(el);
+    t.innerHTML = '<div class="app-empty"><span class="rt-spinner"></span></div>';
+    api('listSales', { Type: this.f.Type, ym: this.f.ym }).then(function (rows) { self.rows = rows; self.draw(el); }, function (e) { t.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+    if (this.countPending) this.countPending(el);
+  },
+  draw: function (el) {
+    var self = this, rows = this.rows || [];
+    var q = $('#slQ', el).value.trim().toLowerCase(), st = $('#slSt', el).value, pay = $('#slPay', el).value;
+    var list = rows.filter(function (r) { return (!st || r.Status === st) && (!pay || r.PayStatus === pay) && (!q || (r.DocNo + ' ' + r.CustomerName + ' ' + r.AgentName).toLowerCase().indexOf(q) > -1); });
+    $('#slTable', el).innerHTML = list.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>วันที่</th><th>ขายในนาม</th><th>ลูกค้า / Sale</th><th class="num">ยอดสุทธิ</th><th>ชำระ</th><th>จัดส่ง</th></tr></thead><tbody>' +
+      list.map(function (r) {
+        var cancelled = r.Status === 'CANCELLED', s = SALE_STATUS[r.Status] || [r.Status, ''];
+        var del = cancelled ? badge('ยกเลิก', 'danger') : r.Pending ? badge('รอส่ง' + (r.Pending < r.Lines ? ' ' + r.Pending + ' รายการ' : ''), 'warning') : badge('ส่งครบ', 'success');
+        return '<tr class="is-click" data-d="' + esc(r.DocNo) + '"' + (cancelled ? ' style="opacity:.6"' : '') + '><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + fmtDate(r.Date) + '</td><td>' + (r.Type === 'SO' ? 'ร้าน (คุณฝน)' : 'บริษัท') + '</td>' +
+          '<td class="cell-main">' + esc(r.CustomerName || '–') + (r.AgentName ? '<div class="cell-sub">' + esc(r.AgentName) + '</div>' : '') + '</td><td class="num">' + num(r.Total) + '</td><td>' + (cancelled ? '–' : payBadge(r.PayStatus)) + '</td><td>' + del + '</td></tr>';
+      }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีบิลขายในเดือนนี้</div>';
+    var live = list.filter(function (r) { return r.Status !== 'CANCELLED'; });
+    $('#slFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + rows.length + ' บิลของเดือนนี้ · คลิกแถวเพื่อดูรายละเอียด</span><span>ยอดขาย ' + money(live.reduce(function (a, r) { return a + r.Total; }, 0)) + ' · ค้างชำระ ' + money(live.reduce(function (a, r) { return a + Math.max(0, r.Outstanding); }, 0)) + '</span>';
+    $$('[data-d]', el).forEach(function (tr) { tr.onclick = function () { self.openBill(tr.getAttribute('data-d'), el); }; });
+  },
+  openBill: function (docNo, el) {
+    var self = this;
+    call('getSale', docNo).then(function (d) { self.showBill(d, el); });
+  },
+  /* read-only bill view; Task 10 adds deliver / pay / cancel actions through billActions */
+  showBill: function (d, el) {
+    var self = this, h = d.header, cost = seesCost(h.Entity);
+    var md = modal({ title: h.Type === 'CS' ? 'เอกสารขายบริษัท → คุณฝน' : 'บิลขาย', width: 1100,
+      sub: '<span class="rt-badge rt-badge--doc">' + esc(h.DocNo) + '</span> ' + badge((SALE_STATUS[h.Status] || [h.Status])[0], (SALE_STATUS[h.Status] || [, ''])[1]) + ' ' + (h.Status !== 'CANCELLED' ? payBadge(h.PayStatus) : ''),
+      body: '<div class="rt-grid" style="grid-template-columns:repeat(auto-fill,minmax(200px,1fr));margin-bottom:16px">' +
+          '<div><div class="rt-label">ลูกค้า</div><div>' + esc(h.CustomerName || (h.Type === 'CS' ? 'คุณฝน' : '–')) + '</div></div>' +
+          (h.AgentName ? '<div><div class="rt-label">Sale</div><div>' + esc(h.AgentName) + '</div></div>' : '') +
+          '<div><div class="rt-label">วันที่</div><div>' + fmtDate(h.Date) + '</div></div><div><div class="rt-label">วิธีชำระ</div><div>' + esc(PAY_LABEL[h.PayMethod] || '') + (h.PayNote ? ' · ' + esc(h.PayNote) : '') + '</div></div>' +
+          '<div><div class="rt-label">ผู้ขาย (แอดมิน)</div><div>' + esc(h.CreatedBy) + '</div></div>' +
+          (d.linked ? '<div><div class="rt-label">เอกสารที่เกี่ยวข้อง</div><div class="rt-mono"><a href="#" data-link="' + esc(d.linked.DocNo) + '">' + esc(d.linked.DocNo) + '</a></div></div>' : '') + '</div>' +
+        '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>หน่วย</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงิน</th>' + (cost ? '<th class="num">ต้นทุน</th>' : '') + '<th>จัดส่ง</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="sbLines"></tbody></table></div></div>' +
+        '<div class="doc-sum" style="display:grid;grid-template-columns:minmax(0,1fr) 320px;gap:20px;margin-top:16px"><div id="sbPay"></div><div class="tot" id="sbTot"></div></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button><span id="sbActs" style="display:contents"></span>' });
+    var lineDel = function (l) {
+      if (h.Type === 'CS') return '–';
+      if (l.ClinicBorrow) return l.ReturnedAt ? badge('คืนแล้ว', 'success') : badge('ยืมคลินิก', 'info');
+      return l.DeliveredAt ? badge('ส่งแล้ว', 'success') : badge('รอส่ง ' + fmtDate(l.DeliveryDate), 'warning');
+    };
+    $('#sbLines', md).innerHTML = d.lines.map(function (l) {
+      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + (l.Source === 'CO' ? 'สต๊อกบริษัท' : 'สต๊อกคุณฝน') : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + '</div></td>' +
+        '<td>' + (l.Unit ? UNIT_LABEL[l.Unit] : '–') + '</td><td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
+        '<td>' + lineDel(l) + '</td><td>' + esc(l.Note || '') + '</td><td class="actions" data-la="' + l.LineNo + '"></td></tr>';
+    }).join('');
+    $('#sbTot', md).innerHTML = '<div><span>รวมเป็นเงิน</span><span class="rt-num">' + num(h.Subtotal) + '</span></div>' + (h.Discount ? '<div><span>ส่วนลดท้ายบิล</span><span class="rt-num">-' + num(h.Discount) + '</span></div>' : '') +
+      '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(h.Total) + '</span></div>' +
+      '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(h.Total - Math.round(h.Total * 700 / 107) / 100) + ' / ' + num(Math.round(h.Total * 700 / 107) / 100) + '</span></div>' +
+      (cost && h.CostTotal !== undefined ? '<div><span>ต้นทุนรวม</span><span class="rt-num">' + num(h.CostTotal) + '</span></div>' : '') +
+      (h.Commission ? '<div><span>ค่าคอม ' + esc(h.CreatedBy) + '</span><span class="rt-num">' + money(h.Commission) + '</span></div>' : '');
+    $('#sbPay', md).innerHTML = '<div class="rt-label" style="margin-bottom:6px">การชำระ</div>' + (d.payments.length ? '<table class="rt-table"><tbody>' + d.payments.map(function (p) { return '<tr><td>' + fmtDate(p.Date) + '</td><td>' + esc(PAY_LABEL[p.Method] || p.Method) + (p.Note ? ' · ' + esc(p.Note) : '') + '</td><td class="num">' + num(p.Amount) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div style="color:var(--ink-muted);font-size:14px">ยังไม่มีการชำระ</div>') +
+      '<div style="margin-top:8px;font-size:14px">ชำระแล้ว ' + money(h.Paid) + ' · ค้าง <b style="color:var(--warning)">' + money(Math.max(0, h.Outstanding)) + '</b></div>';
+    $$('[data-link]', md).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); md.remove(); self.openBill(a.getAttribute('data-link'), el); }; });
+    if (this.billActions) this.billActions(d, md, el);
+  },
+
+  /* ---------- create ---------- */
+  create: function (el) {
+    var self = this, m = State.master, canCo = canSee('CO'), canFon = canSee('FON');
+    var st = { type: canFon ? 'SO' : 'CO', newCust: false, lines: [], prices: { box: {}, bottle: {} }, rates: null, priceKey: '' };
+    var products = byId(m.products, 'SKU');
+    var agents = (m.saleAgents || []).filter(function (a) { return a.Active !== false; });
+    var md = modal({ title: 'สร้างรายการขาย', width: 1240, sub: 'บิลใหม่',
+      body: '<div style="display:flex;flex-direction:column;gap:16px">' +
+        '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3></div><div class="rt-card__body">' +
+          '<div class="rt-form-grid" style="grid-template-columns:repeat(4,minmax(0,1fr))">' +
+            '<div class="rt-field"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">ร้าน (คุณฝน)</button>' : '') + (canCo ? '<button type="button" data-t="CO">บริษัท</button>' : '') + '</div></div>' +
+            '<div class="rt-field span-2"><label class="rt-label" for="sCust">ลูกค้า<span class="req">*</span></label><div style="display:flex;gap:10px;align-items:center"><div style="flex:1" id="sCustBox"></div><label style="display:flex;gap:6px;align-items:center;font-size:14px;white-space:nowrap">' + switchHtml('sNew', false, false, 'ลูกค้าใหม่') + 'ลูกค้าใหม่</label></div></div>' +
+            '<div class="rt-field" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent">' + opts(agents, 'AgentID', 'Name', '', 'เลือก Sale') + '</select><span class="rt-help" id="sAgentHelp"></span></div>' +
+            '<div class="rt-field"><label class="rt-label" for="sDate">วันที่ออกเอกสาร<span class="req">*</span></label><input class="rt-input" type="date" id="sDate" value="' + today() + '"><span class="rt-help">วันที่จัดส่งของทุกรายการตั้งต้นจากวันนี้</span></div>' +
+            '<div class="rt-field"><span class="rt-label">แอดมินผู้ขาย (รับค่าคอม)</span><div style="height:40px;display:flex;align-items:center">' + esc(State.user.name) + '</div></div>' +
+            '<div class="rt-field"><label class="rt-label" for="sMethod">วิธีชำระ<span class="req">*</span></label><select class="rt-select" id="sMethod">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '">' + PAY_LABEL[k] + (k === 'OTHER' ? ' (ระบุ)' : '') + '</option>'; }).join('') + '</select><input class="rt-input" id="sPayNote" placeholder="ระบุวิธีชำระ" style="margin-top:6px;display:none"></div>' +
+            '<div class="rt-field"><span class="rt-label">สถานะชำระ</span><label style="display:flex;gap:8px;align-items:center;height:40px">' + switchHtml('sPaid', true, false, 'ชำระแล้ว') + '<span id="sPaidLbl">ชำระแล้ว</span></label></div>' +
+            '<div class="rt-field span-2"><label class="rt-label" for="sNote">หมายเหตุบิล</label><input class="rt-input" id="sNote" placeholder="ไม่บังคับ"></div>' +
+          '</div>' +
+          '<div class="sell-nc" id="sNc" style="display:none"><div style="font-weight:500;margin-bottom:4px">ข้อมูลลูกค้าใหม่</div><div style="font-size:13px;color:var(--ink-muted);margin-bottom:10px">จะบันทึกเข้าหน้าลูกค้าอัตโนมัติเมื่อบันทึกบิล</div><div class="rt-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+            '<div class="rt-field"><label class="rt-label" for="ncType">ประเภทลูกค้า<span class="req">*</span></label><select class="rt-select" id="ncType">' + CUSTOMER_TYPES.map(function (t) { return '<option' + (t === 'ปลีก' ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+            '<div class="rt-field"><label class="rt-label" for="ncPhone">เบอร์โทรศัพท์<span class="req">*</span></label><input class="rt-input" id="ncPhone" inputmode="tel"></div>' +
+            '<div class="rt-field"><label class="rt-label" for="ncDoc">ชื่อสำหรับออกเอกสาร</label><input class="rt-input" id="ncDoc"></div>' +
+            '<div class="rt-field"><label class="rt-label" for="ncTax">เลขประจำตัวผู้เสียภาษี</label><input class="rt-input rt-mono" id="ncTax" inputmode="numeric"></div>' +
+            '<div class="rt-field span-2"><label class="rt-label" for="ncAddr">ที่อยู่สำหรับออกเอกสาร</label><input class="rt-input" id="ncAddr"></div></div></div>' +
+        '</div></section>' +
+        '<section class="rt-card doc-sec" style="overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">2</span>รายการ</h3><span class="rt-help" id="sPriceSrc"></span></div>' +
+          '<div class="rt-table-wrap"><table class="rt-table doc-lines"><thead><tr><th>#</th><th style="min-width:250px">รายการยา</th><th>หน่วย</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงินรวม</th><th>วันที่จัดส่ง</th><th>รายการยืม?</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="sLines"></tbody></table></div>' +
+          '<div style="padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="sAdd">' + icon('plus', 'rt-icon--sm') + 'เพิ่มรายการ</button><span style="font-size:13px;color:var(--ink-muted)">Stock owner มาจากสินค้า (แสดงอย่างเดียว) · ไม่พบใน PriceList? เลือก "กรอกเอง" แล้วใส่ราคาขายและราคาทุน</span></div><div style="padding:0 16px 12px" id="sTiers"></div></section>' +
+        '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">3</span>สรุป</h3></div><div class="rt-card__body doc-sum"><div id="sSumL"></div><div class="tot" id="sSumR"></div></div></section></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="sSave">' + icon('check') + 'บันทึกและออกเอกสาร</button>' });
+
+    /* customer box: select of existing customers, or free text when "ลูกค้าใหม่" is on */
+    var drawCust = function () {
+      $('#sCustBox', md).innerHTML = st.newCust ? '<input class="rt-input" id="sCust" placeholder="ชื่อลูกค้าใหม่">'
+        : '<select class="rt-select" id="sCust">' + opts((m.customers || []).filter(function (c) { return c.Active !== false; }), 'CustomerID', 'Name', st.customerId || '', 'เลือกลูกค้า') + '</select>';
+      $('#sNc', md).style.display = st.newCust ? '' : 'none';
+      var c = $('#sCust', md);
+      if (!st.newCust) c.onchange = function () {
+        st.customerId = c.value;
+        var cu = (m.customers || []).filter(function (x) { return x.CustomerID === c.value; })[0];
+        if (cu && cu.AgentID && st.type === 'SO') { $('#sAgent', md).value = cu.AgentID; onAgent(); }
+      };
+    };
+    var setType = function (t) {
+      if (st.lines.some(function (l) { return l.SKU; }) && t !== st.type) {
+        return confirmBox('เปลี่ยนประเภทบิล', 'รายการสินค้าที่เลือกไว้จะถูกล้าง', 'เปลี่ยน').then(function (ok) { if (ok) { st.lines = []; st.type = ''; setType(t); } });
+      }
+      st.type = t;
+      $$('#sType [data-t]', md).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-t') === t); });
+      $('#sAgentF', md).style.display = t === 'SO' ? '' : 'none';
+      loadPrices();
+    };
+    var agentOf = function () { var id = $('#sAgent', md).value; return agents.filter(function (a) { return a.AgentID === id; })[0] || null; };
+    var onAgent = function () { var a = agentOf(); $('#sAgentHelp', md).textContent = a ? 'ใช้ราคาขั้นบันไดของ ' + a.Name + ' · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) : ''; loadPrices(); };
+
+    /* price preview data: SO → getFonPriceMatrix (box + bottle) for the chosen Sale; CO → getRetailPrices */
+    var loadPrices = function () {
+      var a = agentOf(), key = st.type === 'SO' ? (a ? 'SO|' + a.AgentID : '') : 'CO';
+      if (key === st.priceKey) return draw();
+      st.priceKey = key; st.prices = { box: {}, bottle: {} };
+      if (!key) { $('#sPriceSrc', md).textContent = 'เลือก Sale เพื่อดูราคา'; return draw(); }
+      $('#sPriceSrc', md).textContent = 'กำลังโหลดราคา…';
+      var done = function () { if (st.priceKey === key) { $('#sPriceSrc', md).textContent = st.type === 'SO' ? 'ราคาดึงจาก PriceList ตามขั้นบันไดของ ' + a.Name : 'ราคาขายปลีกบริษัท (ขั้นบันได)'; draw(); } };
+      if (st.type === 'SO') {
+        Promise.all(['box', 'bottle'].map(function (u) { return api('getFonPriceMatrix', { groupId: a.GroupID, agentId: a.AgentID, unit: u }); })).then(function (r) {
+          ['box', 'bottle'].forEach(function (u, i) { r[i].forEach(function (p) { st.prices[u][p.SKU] = SaleTier.merge(p.own, p.inherited); }); });
+          done();
+        }, function (e) { toast('error', cleanErr(e)); });
+      } else {
+        api('getRetailPrices').then(function (r) { r.forEach(function (p) { st.prices[p.Unit][p.SKU] = p.retail; }); done(); }, function (e) { toast('error', cleanErr(e)); });
+      }
+      if (st.type === 'SO' && State.user.role === 'super' && !st.rates) {
+        st.rates = {};
+        ['box', 'bottle'].forEach(function (u) { api('getCommissionRates', u).then(function (r) { r.forEach(function (g) { st.rates[g.GroupID + '|' + u] = g.cells; }); draw(); }); });
+      }
+    };
+
+    /* recompute preview prices with tier quantities per (product group, unit) */
+    var preview = function () {
+      var tq = {};
+      st.lines.forEach(function (l) { if (l.kind === 'product' && l.SKU && Number(l.Qty) > 0) { var k = products[l.SKU].GroupID + '|' + l.Unit; tq[k] = (tq[k] || 0) + Number(l.Qty); } });
+      st.lines.forEach(function (l) {
+        l.err = '';
+        if (l.kind === 'other') { l.price = Number(l.UnitPrice) || 0; l.amount = l.price * (Number(l.Qty) || 0); return; }
+        if (!l.SKU) { l.price = 0; l.amount = 0; return; }
+        var q = tq[products[l.SKU].GroupID + '|' + l.Unit] || 0, hit = SaleTier.pick(st.prices[l.Unit][l.SKU], Math.max(q, 1));
+        if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + UNIT_LABEL[l.Unit] + ')' : ''; return; }
+        l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
+      });
+      return tq;
+    };
+
+    var drawLines = function () {
+      var clinics = (m.clinics || []).filter(function (c) { return c.Active !== false; });
+      $('#sLines', md).innerHTML = st.lines.map(function (l, i) {
+        var p = products[l.SKU], cell;
+        if (l.kind === 'other') cell = '<input class="rt-input" data-k="Description" value="' + esc(l.Description || '') + '" placeholder="ชื่อรายการ"><div class="sell-line-sub">' + badge('ไม่มีใน PriceList · กรอกเอง', '') + ' ไม่ตัดสต๊อก</div>';
+        else cell = '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" data-k="pick" placeholder="พิมพ์ SKU หรือชื่อยา" value="' + esc(p ? p.Name : '') + '"></div>' +
+          (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' ' + badge('Stock owner: ' + (p.StockOwner === 'CO' ? 'บริษัท' : 'คุณฝน'), p.StockOwner === 'CO' ? 'info' : '') + '</div>' : '');
+        var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '><option value="box"' + (l.Unit === 'box' ? ' selected' : '') + '>กล่อง</option><option value="bottle"' + (l.Unit === 'bottle' ? ' selected' : '') + '>ขวด</option></select>';
+        var price = l.kind === 'other' ? '<div style="display:flex;flex-direction:column;gap:4px"><input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '"><input class="rt-input rt-num" data-k="UnitCost" placeholder="ทุน *" value="' + esc(l.UnitCost === undefined ? '' : l.UnitCost) + '"></div>'
+          : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–') + '</span>';
+        var borrow = l.kind === 'other' ? '–' : '<div class="sell-borrow"><label class="row">' + switchHtml('', !!l.ClinicBorrow, false, 'ยืมยาจากคลินิก').replace('class="app-switch"', 'class="app-switch" data-k="ClinicBorrow"') + (l.ClinicBorrow ? 'ยืม' : 'ไม่ยืม') + '</label>' +
+          (l.ClinicBorrow ? '<select class="rt-select" data-k="ClinicID">' + opts(clinics, 'ClinicID', 'Name', l.ClinicID || '', 'เลือกคลินิก') + '</select>' : '') + '</div>';
+        return '<tr data-i="' + i + '"><td>' + (i + 1) + '</td><td>' + cell + '</td><td>' + unit + '</td><td class="num">' + price + '</td>' +
+          '<td class="num"><input class="rt-input rt-num" data-k="Qty" inputmode="numeric" style="width:80px" value="' + esc(l.Qty || '') + '"></td><td class="num" data-amt>' + num(l.amount || 0) + '</td>' +
+          '<td><input class="rt-input" type="date" data-k="DeliveryDate" value="' + esc(l.DeliveryDate || $('#sDate', md).value) + '"></td><td>' + borrow + '</td>' +
+          '<td><input class="rt-input" data-k="Note" value="' + esc(l.Note || '') + '" style="min-width:110px"></td>' +
+          '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-del aria-label="ลบรายการ">' + icon('trash', 'rt-icon--sm') + '</button></td></tr>';
+      }).join('') || '<tr><td colspan="10" class="app-empty">ยังไม่มีรายการ · กด "เพิ่มรายการ"</td></tr>';
+      $$('#sLines tr[data-i]', md).forEach(function (tr) {
+        var i = Number(tr.getAttribute('data-i')), l = st.lines[i];
+        var pick = $('[data-k="pick"]', tr);
+        if (pick) productPicker(pick, function () {
+          return (m.products || []).filter(function (p) { return p.Active !== false && (st.type === 'SO' || p.StockOwner === 'CO'); });
+        }, function (p) { l.SKU = p.SKU; l.Unit = l.Unit || 'box'; l.Qty = l.Qty || 1; draw(); var q = $('#sLines tr[data-i="' + i + '"] [data-k="Qty"]', md); if (q) q.select(); },
+        { label: function (t) { return 'กรอกเอง: "' + t + '" (ไม่มีใน PriceList)'; }, pick: function (t) { st.lines[i] = { kind: 'other', Description: t, Qty: l.Qty || 1, DeliveryDate: l.DeliveryDate }; draw(); } });
+        $$('[data-k]', tr).forEach(function (inp) {
+          var k = inp.getAttribute('data-k');
+          if (k === 'pick') return;
+          if (k === 'ClinicBorrow') { inp.addEventListener('click', function () { setTimeout(function () { l.ClinicBorrow = isOn(inp); if (!l.ClinicBorrow) l.ClinicID = ''; draw(); }, 0); }); return; }
+          inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', function () {
+            l[k] = inp.value;
+            if (k === 'Unit' || k === 'ClinicID') return draw();
+            if (k === 'Qty' || k === 'UnitPrice') { preview(); refreshAmounts(); drawSum(); }
+          });
+        });
+        $('[data-del]', tr).onclick = function () { st.lines.splice(i, 1); draw(); };
+      });
+    };
+    var refreshAmounts = function () {
+      $$('#sLines tr[data-i]', md).forEach(function (tr) {
+        var l = st.lines[Number(tr.getAttribute('data-i'))];
+        $('[data-amt]', tr).textContent = num(l.amount || 0);
+        var pc = $('[data-price]', tr); if (pc) pc.innerHTML = l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–';
+      });
+    };
+    var drawSum = function () {
+      var tq = preview();
+      $('#sTiers', md).innerHTML = Object.keys(tq).map(function (k) {
+        var parts = k.split('|'), q = tq[k], t = SaleTier.TIERS.filter(function (x) { return x <= q; }).pop();
+        return '<span class="tier-chip">' + esc(nameOf(m.groups, 'ID', parts[0])) + ' · ' + UNIT_LABEL[parts[1]] + ' รวม ' + q + ' → ใช้ราคาขั้น ' + t + '+</span>';
+      }).join('');
+      var sub = st.lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
+      var disc = Number(($('#sDisc', md) || {}).value || 0) || 0, total = Math.round((sub - disc) * 100) / 100, vat = Math.round(total * 700 / 107) / 100;
+      var co = st.lines.filter(function (l) { return l.kind === 'product' && l.SKU && products[l.SKU].StockOwner === 'CO'; });
+      var fon = st.lines.filter(function (l) { return l.kind === 'product' && l.SKU && products[l.SKU].StockOwner === 'FON'; });
+      var bor = st.lines.filter(function (l) { return l.ClinicBorrow; });
+      var qtyTxt = function (ls) { var b = 0, t = 0; ls.forEach(function (l) { if (l.Unit === 'box') b += Number(l.Qty) || 0; else t += Number(l.Qty) || 0; }); return [b ? b + ' กล่อง' : '', t ? t + ' ขวด' : ''].filter(Boolean).join(' '); };
+      var comm = null;
+      if (st.type === 'SO' && st.rates) {
+        comm = 0;
+        Object.keys(tq).forEach(function (k) { var h = SaleTier.pick(st.rates[k], tq[k]); if (h) comm += h.price * tq[k]; });
+      }
+      var custName = st.newCust ? ($('#sCust', md) ? $('#sCust', md).value.trim() : '') : '';
+      $('#sSumL', md).innerHTML =
+        (st.type === 'SO' && co.length ? '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">เมื่อบันทึก ระบบจะออกเอกสาร <b>CS-…</b> (บริษัท → คุณฝน) ให้อัตโนมัติ สำหรับรายการที่ Stock owner เป็นบริษัท</div></div>' : '') +
+        (custName ? '<div class="rt-banner rt-banner--info" style="margin-top:8px"><div class="rt-banner__body">จะเพิ่ม <b>' + esc(custName) + '</b> เข้าหน้าลูกค้า</div></div>' : '') +
+        '<div class="sell-notes">' + (co.length ? '<div class="n"><span>ตัดสต๊อกบริษัท (FIFO)</span><span>' + co.length + ' รายการ · ' + qtyTxt(co) + '</span></div>' : '') +
+        (fon.length ? '<div class="n"><span>ตัดสต๊อกคุณฝน (FIFO)</span><span>' + fon.length + ' รายการ · ' + qtyTxt(fon) + '</span></div>' : '') +
+        (bor.length ? '<div class="n"><span>ยืมคลินิก</span><span>' + bor.length + ' รายการ</span></div>' : '') +
+        '<div style="font-size:12px;color:var(--ink-muted)">สต๊อกถูกจองตั้งแต่บันทึก · ราคาที่แสดงเป็นตัวอย่าง ระบบคำนวณราคาจริงอีกครั้งตอนบันทึก</div></div>';
+      var keepDisc = $('#sDisc', md) ? $('#sDisc', md).value : '';
+      $('#sSumR', md).innerHTML = '<div><span>รวมเป็นเงิน (' + st.lines.filter(function (l) { return l.SKU || l.kind === 'other'; }).length + ' รายการ)</span><span class="rt-num">' + num(sub) + '</span></div>' +
+        '<div style="align-items:center"><span>ส่วนลดท้ายบิล (บาท)</span><input class="rt-input rt-num" id="sDisc" inputmode="decimal" style="width:120px;height:32px" value="' + esc(keepDisc) + '"></div>' +
+        '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(total) + '</span></div>' +
+        '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(total - vat) + ' / ' + num(vat) + '</span></div><div style="font-size:12px;color:var(--ink-muted)"><span>(รวมในราคาแล้ว)</span></div>' +
+        (st.type === 'SO' ? '<div><span>ค่าคอม ' + esc(State.user.name) + '</span><span class="rt-num">' + (comm === null ? 'คำนวณเมื่อบันทึก' : money(comm)) + '</span></div>' : '');
+      var d = $('#sDisc', md);
+      d.oninput = function () { var pos = d.selectionStart; drawSum(); var n = $('#sDisc', md); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
+    };
+    var draw = function () { preview(); drawLines(); drawSum(); };
+
+    $$('#sType [data-t]', md).forEach(function (b) { b.onclick = function () { setType(b.getAttribute('data-t')); }; });
+    $('#sAgent', md).onchange = onAgent;
+    $('#sNew', md).addEventListener('click', function () { setTimeout(function () { st.newCust = isOn($('#sNew', md)); drawCust(); drawSum(); }, 0); });
+    $('#sMethod', md).onchange = function () {
+      var v = this.value; $('#sPayNote', md).style.display = v === 'OTHER' ? '' : 'none';
+      var sw = $('#sPaid', md); if (v === 'CREDIT') { sw.setAttribute('aria-checked', 'false'); sw.disabled = true; } else sw.disabled = false;
+      $('#sPaidLbl', md).textContent = isOn(sw) ? 'ชำระแล้ว' : 'ค้างชำระ';
+    };
+    $('#sPaid', md).addEventListener('click', function () { setTimeout(function () { $('#sPaidLbl', md).textContent = isOn($('#sPaid', md)) ? 'ชำระแล้ว' : 'ค้างชำระ'; }, 0); });
+    $('#sDate', md).onchange = function () { var v = this.value; st.lines.forEach(function (l) { if (!l.touchedDate) l.DeliveryDate = v; }); drawLines(); };
+    $('#sAdd', md).onclick = function () { st.lines.push({ kind: 'product', SKU: '', Unit: 'box', Qty: '', DeliveryDate: $('#sDate', md).value }); draw(); var all = $$('#sLines [data-k="pick"]', md); if (all.length) all[all.length - 1].focus(); };
+    $('#sLines', md).addEventListener('input', function (e) { if (e.target.getAttribute('data-k') === 'DeliveryDate') { var tr = e.target.closest('tr'); st.lines[Number(tr.getAttribute('data-i'))].touchedDate = true; } });
+    $('#sCustBox', md).addEventListener('input', function () { if (st.newCust) drawSum(); });
+
+    $('#sSave', md).onclick = function () {
+      var lines = st.lines.filter(function (l) { return l.kind === 'other' || l.SKU; });
+      if (!lines.length) return toast('error', 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ');
+      var method = $('#sMethod', md).value;
+      var payload = { Type: st.type, Date: $('#sDate', md).value, Discount: Number(($('#sDisc', md).value || '0').replace(/,/g, '')) || 0,
+        PayMethod: method, PayNote: $('#sPayNote', md).value.trim(), Paid: method !== 'CREDIT' && isOn($('#sPaid', md)), Note: $('#sNote', md).value.trim(),
+        AgentID: st.type === 'SO' ? $('#sAgent', md).value : '',
+        lines: lines.map(function (l) {
+          return { kind: l.kind, SKU: l.SKU || '', Unit: l.Unit, Qty: Number(l.Qty), Description: l.Description || '', UnitPrice: l.kind === 'other' ? Number(String(l.UnitPrice || '').replace(/,/g, '')) : undefined,
+            UnitCost: l.kind === 'other' ? (l.UnitCost === '' || l.UnitCost === undefined ? null : Number(String(l.UnitCost).replace(/,/g, ''))) : undefined,
+            DeliveryDate: l.DeliveryDate || $('#sDate', md).value, Note: l.Note || '', ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID || '' };
+        }) };
+      if (st.newCust) payload.NewCustomer = { Name: $('#sCust', md).value.trim(), Type: $('#ncType', md).value, Phone: $('#ncPhone', md).value.trim(), DocName: $('#ncDoc', md).value.trim(), TaxID: $('#ncTax', md).value.trim(), Address: $('#ncAddr', md).value.trim() };
+      else payload.CustomerID = $('#sCust', md).value;
+      if (!payload.CustomerID && !payload.NewCustomer) return toast('error', 'กรุณาเลือกลูกค้า');
+      if (st.type === 'SO' && !payload.AgentID) return toast('error', 'กรุณาเลือก Sale');
+      call('createSale', payload).then(function (r) {
+        md.remove();
+        toast('success', 'บันทึกบิลแล้ว', r.DocNo + (r.LinkedDoc ? ' · ออก ' + r.LinkedDoc + ' อัตโนมัติ' : ''));
+        if (payload.NewCustomer) getMaster(true);
+        self.load(el);
+      });
+    };
+
+    drawCust();
+    setType(st.type);
+    onAgent();
+  }
+};
+</script>
