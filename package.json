@@ -1,0 +1,1 @@
+{"name":"fon-erp","private":true,"scripts":{"test":"node --test tests/"}}
