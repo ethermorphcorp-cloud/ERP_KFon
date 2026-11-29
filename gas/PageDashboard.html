@@ -1,6 +1,6 @@
 <style>
 .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gap-grid);margin-bottom:var(--gap-section)}
-.db-row{display:grid;grid-template-columns:2fr 1fr;gap:var(--gap-grid);margin-top:var(--gap-section)}
+.db-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--gap-grid);margin-top:var(--gap-section)}
 .db-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-muted)}
 .db-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
 .db-legend i.ln{height:2px;width:14px;border-radius:0;vertical-align:3px}
@@ -10,7 +10,30 @@
 .db-donut table{width:100%;font-size:13px}
 .db-donut td{padding:4px 0}
 .db-top{display:grid;grid-template-columns:1fr 1fr;gap:16px}
-@media (max-width:1100px){.db-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.db-row,.db-top{grid-template-columns:1fr}}
+.db-kpi .rt-kpi__delta{flex-wrap:wrap;gap:6px}
+.db-delta{display:inline-flex;align-items:center;height:20px;padding:0 7px;border-radius:9999px;font-size:11.5px;font-weight:600;background:var(--surface-sunken);color:var(--ink-muted)}
+.db-delta.is-good{background:var(--success-soft);color:var(--success)}
+.db-delta.is-bad{background:var(--danger-soft);color:var(--danger)}
+.db-canvas{position:relative;width:100%}
+.db-svg:empty{display:none}
+.db-legend-t{width:100%;font-size:13px;margin-top:12px;border-collapse:collapse}
+.db-legend-t td{padding:5px 4px;border-radius:6px}
+.db-legend-t td:nth-child(2),.db-legend-t td:nth-child(3){text-align:right;white-space:nowrap}
+.db-legend-t tr{cursor:pointer}
+.db-legend-t tr:hover td{background:var(--surface-hover)}
+.db-legend-t tr:focus-visible{outline:none;box-shadow:var(--focus-ring)}
+.db-legend-t tr.is-off{opacity:.4;text-decoration:line-through}
+.db-legend-t i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
+.db-muted{color:var(--ink-muted);width:52px}
+.db-topcard{margin-top:var(--gap-section);overflow:hidden}
+.db-topcard .rt-card__head{flex-wrap:wrap;gap:12px}
+.db-top{grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:0;align-items:start}
+.db-top > .rt-table-wrap{border-left:1px solid var(--line);max-height:520px;overflow:auto}
+.db-sort{all:unset;cursor:pointer;font:inherit;color:inherit;white-space:nowrap}
+.db-sort:focus-visible{box-shadow:var(--focus-ring);border-radius:4px}
+@media (max-width:1100px){.db-top > .rt-table-wrap{border-left:0;border-top:1px solid var(--line)}}
+@media (max-width:1100px){.db-grid{grid-template-columns:repeat(3,minmax(0,1fr))}.db-row,.db-top{grid-template-columns:minmax(0,1fr)}}
+@media (max-width:640px){.db-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.db-kpi .rt-kpi__value{font-size:20px;overflow-wrap:anywhere}}
 </style>
 <script>
 var DB_C = { rev: '#0f9488', cost: '#eb6834', profit: '#2a78d6' };
@@ -70,15 +93,37 @@ function dbDonut(rows) {
   return '<div class="db-donut">' + s + (rows.length ? legend : '<div class="app-empty" style="padding:4px">ยังไม่มีค่าใช้จ่าย</div>') + '</div>';
 }
 
+/* Chart.js is loaded only when the Dashboard opens; if it cannot load, the SVG charts above are used instead. */
+var DB_CHARTJS = { src: 'https://cdn.jsdelivr.net/npm/chart.js@4.5.1', sri: 'sha384-jb8JQMbMoBUzgWatfe6COACi2ljcDdZQ2OxczGA3bGNeWe+6DChMTBJemed7ZnvJ', p: null };
+function dbLoadChartJs() {
+  if (window.Chart) return Promise.resolve(true);
+  if (DB_CHARTJS.p) return DB_CHARTJS.p;
+  DB_CHARTJS.p = new Promise(function (resolve) {
+    var s = document.createElement('script');
+    s.src = DB_CHARTJS.src; s.integrity = DB_CHARTJS.sri; s.crossOrigin = 'anonymous';
+    var t = setTimeout(function () { resolve(false); }, 8000);
+    s.onload = function () { clearTimeout(t); resolve(!!window.Chart); };
+    s.onerror = function () { clearTimeout(t); DB_CHARTJS.p = null; resolve(false); };
+    document.head.appendChild(s);
+  });
+  return DB_CHARTJS.p;
+}
+function dbK(v) { var a = Math.abs(v); return (v < 0 ? '-' : '') + (a >= 1e6 ? (a / 1e6).toFixed(1) + 'M' : a >= 1e3 ? (a / 1e3).toFixed(a >= 1e4 ? 0 : 1) + 'k' : String(Math.round(a))); }
+function dbPct(part, whole) { return whole ? (part / whole * 100) : 0; }
+
 Pages.Dashboard = {
+  charts: {},
   render: function (el) {
     var self = this, views = [];
     if (seesCost('CO')) views.push(['CO', ENTITY_LABEL.CO]);
     if (seesCost('FON')) views.push(['FON', ENTITY_LABEL.FON]);
     if (!views.length) { el.innerHTML = '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">Dashboard มีข้อมูลต้นทุนและกำไร จึงไม่แสดงสำหรับบัญชีนี้</div></div>'; return; }
     this.f = { view: views[0][0], ym: thisYm() };
+    this.daily = 'day';
+    this.sort = { k: 'Amount', dir: -1 };
+    this.q = '';
     el.innerHTML = '<div class="rt-page-head"><div><h1>ภาพรวม</h1><div style="font-size:13px;color:var(--ink-muted)" id="dbSub"></div></div><div style="display:flex;gap:8px;align-items:center">' +
-      (views.length > 1 ? '<div class="app-seg" id="dbView">' + views.map(function (v) { return '<button type="button" data-v="' + v[0] + '"' + (v[0] === self.f.view ? ' class="is-active"' : '') + '>' + v[1] + '</button>'; }).join('') + '</div>' : '') +
+      (views.length > 1 ? '<div class="app-seg" id="dbView">' + views.map(function (v) { return '<button type="button" data-v="' + v[0] + '"' + (v[0] === self.f.view ? ' class="is-active"' : '') + '>' + esc(v[1]) + '</button>'; }).join('') + '</div>' : '') +
       '<select class="rt-select" id="dbYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select></div></div><div id="dbBody"><div class="app-empty"><span class="rt-spinner"></span></div></div>';
     $$('#dbView [data-v]', el).forEach(function (b) { b.onclick = function () { $$('#dbView [data-v]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.f.view = b.getAttribute('data-v'); self.load(el); }; });
     $('#dbYm', el).onchange = function () { self.f.ym = this.value; self.load(el); };
@@ -87,34 +132,141 @@ Pages.Dashboard = {
   load: function (el) {
     var self = this;
     $('#dbSub', el).textContent = ymLabel(this.f.ym) + ' · ' + String(ENTITY_LABEL[this.f.view]).trim();
-    api('getDashboard', this.f).then(function (d) { self.draw(el, d); }, function (e) { $('#dbBody', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+    Promise.all([api('getDashboard', this.f), dbLoadChartJs()]).then(function (r) { self.data = r[0]; self.useChartJs = r[1]; self.draw(el); },
+      function (e) { $('#dbBody', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
-  draw: function (el, d) {
-    var c = d.cards;
-    var card = function (label, val, sub, color) { return '<div class="rt-card rt-kpi"><span class="rt-kpi__label">' + label + '</span><span class="rt-kpi__value"' + (color ? ' style="color:' + color + '"' : '') + '>' + val + '</span><span class="rt-kpi__delta">' + sub + '</span></div>'; };
-    var mlabel = function (ym) { return ymLabel(ym).split(' ')[0]; };
+  destroyCharts: function () { var c = this.charts; Object.keys(c).forEach(function (k) { if (c[k]) c[k].destroy(); }); this.charts = {}; },
+
+  draw: function (el) {
+    var self = this, d = this.data, c = d.cards, months = d.monthly || [], prev = months.length > 1 ? months[months.length - 2] : null;
+    this.destroyCharts();
+    var delta = function (now, before, goodUp) {
+      if (!before) return '<span class="db-delta">–</span>';
+      var p = (now - before) / Math.abs(before) * 100, up = p >= 0, good = goodUp ? up : !up;
+      return '<span class="db-delta ' + (Math.abs(p) < .05 ? '' : good ? 'is-good' : 'is-bad') + '" title="เทียบเดือนก่อน">' + (up ? '▲' : '▼') + ' ' + Math.abs(p).toFixed(1) + '%</span>';
+    };
+    var card = function (label, val, sub, extra, color) {
+      return '<div class="rt-card rt-kpi db-kpi"><span class="rt-kpi__label">' + label + '</span><span class="rt-kpi__value"' + (color ? ' style="color:' + color + '"' : '') + '>' + val + '</span><span class="rt-kpi__delta">' + (extra || '') + '<span>' + sub + '</span></span></div>';
+    };
     var html = '<div class="db-grid">' +
-      card('รายได้', money(c.revenue), 'เดือนนี้') +
-      card('ต้นทุน', money(c.cost), (c.revenue ? (c.cost / c.revenue * 100).toFixed(1) : '0') + '% ของรายได้') +
+      card('รายได้', money(c.revenue), 'เทียบเดือนก่อน', prev ? delta(c.revenue, prev.revenue, true) : '') +
+      card('ต้นทุน', money(c.cost), dbPct(c.cost, c.revenue).toFixed(1) + '% ของรายได้') +
       card('กำไร', money(c.profit), 'กำไร ' + c.marginPct + '%') +
       card('จำนวนลูกค้า', c.customers + ' ราย', 'ที่มีบิลเดือนนี้') +
-      card('ค่าใช้จ่าย', money(c.expenses), (c.revenue ? (c.expenses / c.revenue * 100).toFixed(1) : '0') + '% ของรายได้') +
-      card('กำไรสุทธิ', money(c.netProfit), 'กำไรสุทธิ ' + c.netPct + '%', c.netProfit < 0 ? 'var(--danger)' : '') + '</div>' +
-      '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">รายได้ vs ต้นทุน vs %กำไร · รายวัน</h3><div class="db-legend"><span><i style="background:' + DB_C.rev + '"></i>รายได้ (แกนซ้าย, บาท)</span><span><i style="background:' + DB_C.cost + '"></i>ต้นทุน (แกนซ้าย, บาท)</span><span><i class="ln" style="background:' + DB_C.profit + '"></i>%กำไร (แกนขวา)</span></div></div><div class="rt-card__body db-chart">' +
-        dbCombo({ aria: 'รายได้ ต้นทุน และเปอร์เซ็นต์กำไรรายวัน', labels: d.daily.map(function (x) { return 'วันที่ ' + x.day; }), short: d.daily.map(function (x) { return String(x.day); }),
-          bars: [{ name: 'รายได้', color: DB_C.rev, values: d.daily.map(function (x) { return x.revenue; }) }, { name: 'ต้นทุน', color: DB_C.cost, values: d.daily.map(function (x) { return x.cost; }) }],
-          line: { name: '%กำไร', color: DB_C.profit, values: d.daily.map(function (x) { return x.revenue ? x.profit / x.revenue * 100 : null; }) } }) + '</div></section>' +
-      '<div class="db-row"><section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">รายได้ vs ต้นทุน+ค่าใช้จ่าย · 6 เดือน</h3><div class="db-legend"><span><i style="background:' + DB_C.rev + '"></i>รายได้ (แกนซ้าย)</span><span><i style="background:' + DB_C.cost + '"></i>ต้นทุน+ค่าใช้จ่าย (แกนซ้าย)</span><span><i class="ln" style="background:' + DB_C.profit + '"></i>%กำไรสุทธิ (แกนขวา)</span></div></div><div class="rt-card__body db-chart">' +
-        dbCombo({ aria: 'รายได้ ต้นทุนรวมค่าใช้จ่าย และเปอร์เซ็นต์กำไรสุทธิ 6 เดือน', height: 300, labels: d.monthly.map(function (m) { return ymLabel(m.ym); }), short: d.monthly.map(function (m) { return mlabel(m.ym); }),
-          bars: [{ name: 'รายได้', color: DB_C.rev, values: d.monthly.map(function (m) { return m.revenue; }) }, { name: 'ต้นทุน+ค่าใช้จ่าย', color: DB_C.cost, values: d.monthly.map(function (m) { return m.costPlusExpense; }) }],
-          line: { name: '%กำไรสุทธิ', color: DB_C.profit, values: d.monthly.map(function (m) { return m.revenue ? m.netProfit / m.revenue * 100 : null; }) } }) + '</div></section>' +
-        '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">สัดส่วนค่าใช้จ่าย</h3></div><div class="rt-card__body">' + dbDonut(d.expenseShare) + '</div></section></div>' +
-      '<section class="rt-card" style="margin-top:var(--gap-section);overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title">Top 20 สินค้าตามยอดขาย</h3><span class="rt-help">รวม ' + money(d.top20.reduce(function (a, t) { return a + t.Amount; }, 0)) + '</span></div><div class="db-top">' +
-        [d.top20.slice(0, 10), d.top20.slice(10, 20)].map(function (part, k) {
-          return '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th class="num">จำนวน</th><th class="num">ยอดขาย</th></tr></thead><tbody>' +
-            (part.map(function (t, i) { return '<tr><td>' + (k * 10 + i + 1) + '</td><td class="cell-main">' + esc(t.Name) + '<div class="cell-sub rt-mono">' + esc(t.SKU) + '</div></td><td class="num">' + esc(t.Qty) + '</td><td class="num">' + num(t.Amount) + '</td></tr>'; }).join('') || '<tr><td colspan="4" class="app-empty">–</td></tr>') + '</tbody></table></div>';
-        }).join('') + '</div></section>';
+      card('ค่าใช้จ่าย', money(c.expenses), dbPct(c.expenses, c.revenue).toFixed(1) + '% ของรายได้') +
+      card('กำไรสุทธิ', money(c.netProfit), 'สุทธิ ' + c.netPct + '% · เทียบเดือนก่อน', prev ? delta(c.netProfit, prev.netProfit, true) : '', c.netProfit < 0 ? 'var(--danger)' : '') + '</div>' +
+
+      '<section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">รายได้ vs ต้นทุน · ' + (this.daily === 'cum' ? 'สะสม' : 'รายวัน') + '</h3><div class="rt-help">ชี้ที่วันเพื่อดูกำไรและ %กำไร · กดชื่อในคำอธิบายเพื่อซ่อน/แสดง</div></div>' +
+        '<div class="app-seg" id="dbDaily"><button type="button" data-m="day"' + (this.daily === 'day' ? ' class="is-active"' : '') + '>รายวัน</button><button type="button" data-m="cum"' + (this.daily === 'cum' ? ' class="is-active"' : '') + '>สะสม</button></div></div>' +
+        '<div class="rt-card__body"><div class="db-canvas" style="height:300px"><canvas id="dbDayC" aria-label="รายได้และต้นทุนรายวัน" role="img"></canvas></div><div class="db-svg" id="dbDaySvg"></div></div></section>' +
+
+      '<div class="db-row"><section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">รายได้ vs ต้นทุน+ค่าใช้จ่าย · 6 เดือน</h3><div class="rt-help">ชี้ที่เดือนเพื่อดูกำไรสุทธิ</div></div></div>' +
+        '<div class="rt-card__body"><div class="db-canvas" style="height:280px"><canvas id="dbMonC" aria-label="รายได้และต้นทุนรวมค่าใช้จ่าย 6 เดือน" role="img"></canvas></div><div class="db-svg" id="dbMonSvg"></div></div></section>' +
+        '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">สัดส่วนค่าใช้จ่าย</h3><span class="rt-help">' + money(c.expenses) + '</span></div><div class="rt-card__body" id="dbExp"></div></section></div>' +
+
+      '<section class="rt-card db-topcard"><div class="rt-card__head"><div><h3 class="rt-card__title">Top 20 สินค้าตามยอดขาย</h3><div class="rt-help">รวม ' + money(d.top20.reduce(function (a, t) { return a + t.Amount; }, 0)) + ' · กดหัวคอลัมน์เพื่อเรียง</div></div>' +
+        '<div class="rt-input-group" style="max-width:260px">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="dbQ" placeholder="ค้นหาสินค้า / SKU" aria-label="ค้นหาสินค้า" value="' + esc(this.q) + '"></div></div>' +
+        '<div class="db-top"><div class="rt-card__body"><div class="db-canvas" style="height:' + Math.max(160, Math.min(10, d.top20.length) * 30 + 30) + 'px"><canvas id="dbTopC" aria-label="10 อันดับสินค้าตามยอดขาย" role="img"></canvas></div><div class="db-svg" id="dbTopSvg"></div></div>' +
+        '<div class="rt-table-wrap" id="dbTopT"></div></div></section>';
     $('#dbBody', el).innerHTML = html;
+
+    $$('#dbDaily [data-m]', el).forEach(function (b) { b.onclick = function () { if (self.daily === b.getAttribute('data-m')) return; self.daily = b.getAttribute('data-m'); self.draw(el); }; });
+    $('#dbQ', el).oninput = function () { self.q = this.value; self.drawTable(el); };
+    this.drawTable(el);
+    $('#dbExp', el).innerHTML = this.useChartJs ? '<div class="db-canvas" style="height:220px"><canvas id="dbExpC" aria-label="สัดส่วนค่าใช้จ่ายตามหมวด" role="img"></canvas></div><div id="dbExpL"></div>' : dbDonut(d.expenseShare);
+    if (this.useChartJs) this.drawCharts(el); else this.drawSvg(el);
+  },
+
+  drawCharts: function (el) {
+    var self = this, d = this.data, cs = getComputedStyle(document.body);
+    var ink = cs.getPropertyValue('--ink-muted').trim() || '#55626c', line = cs.getPropertyValue('--line').trim() || '#e1e7ea';
+    Chart.defaults.font.family = cs.fontFamily; Chart.defaults.font.size = 12; Chart.defaults.color = ink;
+    var tooltip = { backgroundColor: 'rgba(16,32,42,.92)', padding: 10, cornerRadius: 10, boxPadding: 4, titleFont: { weight: '600' }, usePointStyle: true };
+    var barDs = function (label, data, color) { return { label: label, data: data, backgroundColor: color, hoverBackgroundColor: color, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 22, categoryPercentage: .72, barPercentage: .9 }; };
+    var baseOpts = function (extra) {
+      return Object.assign({ responsive: true, maintainAspectRatio: false, animation: { duration: 250 }, interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { position: 'top', align: 'end', labels: { usePointStyle: true, pointStyle: 'rectRounded', boxWidth: 10, boxHeight: 10, padding: 14 } }, tooltip: tooltip },
+        scales: { x: { grid: { display: false }, border: { color: line } }, y: { beginAtZero: true, grid: { color: line, drawTicks: false }, border: { display: false }, ticks: { padding: 8, callback: function (v) { return dbK(v); } } } } }, extra || {});
+    };
+
+    /* daily (or running total): revenue + cost bars on one baht axis; profit and margin live in the tooltip */
+    var days = d.daily, cum = this.daily === 'cum', run = { r: 0, c: 0 };
+    var rev = [], cost = [];
+    days.forEach(function (x) { run.r += x.revenue; run.c += x.cost; rev.push(cum ? run.r : x.revenue); cost.push(cum ? run.c : x.cost); });
+    var dayTip = Object.assign({}, tooltip, { callbacks: {
+      title: function (it) { return 'วันที่ ' + days[it[0].dataIndex].day + ' ' + ymLabel(d.ym) + (cum ? ' (สะสม)' : ''); },
+      label: function (ctx) { return ' ' + ctx.dataset.label + ': ' + money(ctx.parsed.y); },
+      footer: function (it) { var i = it[0].dataIndex, r = rev[i], k = cost[i]; return r ? 'กำไร ' + money(r - k) + ' · ' + dbPct(r - k, r).toFixed(1) + '%' : 'ไม่มีบิล'; } } });
+    this.charts.day = new Chart($('#dbDayC', el), cum
+      ? { type: 'line', data: { labels: days.map(function (x) { return x.day; }), datasets: [
+          { label: 'รายได้สะสม', data: rev, borderColor: DB_C.rev, backgroundColor: DB_C.rev + '22', fill: true, tension: .25, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5 },
+          { label: 'ต้นทุนสะสม', data: cost, borderColor: DB_C.cost, backgroundColor: 'transparent', tension: .25, borderWidth: 2, pointRadius: 0, pointHoverRadius: 5 }] },
+          options: baseOpts({ plugins: { legend: baseOpts().plugins.legend, tooltip: dayTip } }) }
+      : { type: 'bar', data: { labels: days.map(function (x) { return x.day; }), datasets: [barDs('รายได้', rev, DB_C.rev), barDs('ต้นทุน', cost, DB_C.cost)] },
+          options: baseOpts({ plugins: { legend: baseOpts().plugins.legend, tooltip: dayTip } }) });
+
+    /* 6 months */
+    var mon = d.monthly;
+    this.charts.mon = new Chart($('#dbMonC', el), { type: 'bar',
+      data: { labels: mon.map(function (m) { return ymLabel(m.ym).split(' ')[0]; }), datasets: [barDs('รายได้', mon.map(function (m) { return m.revenue; }), DB_C.rev), barDs('ต้นทุน+ค่าใช้จ่าย', mon.map(function (m) { return m.costPlusExpense; }), DB_C.cost)] },
+      options: baseOpts({ plugins: { legend: baseOpts().plugins.legend, tooltip: Object.assign({}, tooltip, { callbacks: {
+        title: function (it) { return ymLabel(mon[it[0].dataIndex].ym); },
+        label: function (ctx) { return ' ' + ctx.dataset.label + ': ' + money(ctx.parsed.y); },
+        footer: function (it) { var m = mon[it[0].dataIndex]; return m.revenue ? 'กำไรสุทธิ ' + money(m.netProfit) + ' · ' + dbPct(m.netProfit, m.revenue).toFixed(1) + '%' : 'ไม่มีบิล'; } } }) } }) });
+
+    /* expense share: doughnut, largest first, > 6 folds into อื่นๆ */
+    var ex = d.expenseShare.slice();
+    if (ex.length > 6) { var rest = ex.slice(5); ex = ex.slice(0, 5).concat([{ Name: 'อื่นๆ (' + rest.length + ' หมวด)', Amount: rest.reduce(function (a, r) { return a + r.Amount; }, 0), Pct: Math.round(rest.reduce(function (a, r) { return a + r.Pct; }, 0) * 10) / 10 }]); }
+    if (!ex.length) { $('#dbExp', el).innerHTML = '<div class="app-empty">ยังไม่มีค่าใช้จ่ายเดือนนี้</div>'; }
+    else {
+      var total = ex.reduce(function (a, r) { return a + r.Amount; }, 0);
+      var centre = { id: 'dbCentre', afterDraw: function (ch) { var a = ch.chartArea, x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2, g = ch.ctx; g.save(); g.textAlign = 'center'; g.fillStyle = ink; g.font = '12px ' + cs.fontFamily; g.fillText('รวม', x, y - 8); g.fillStyle = cs.getPropertyValue('--ink').trim() || '#14212b'; g.font = '700 15px ' + cs.fontFamily; g.fillText(dbK(total), x, y + 12); g.restore(); } };
+      this.charts.exp = new Chart($('#dbExpC', el), { type: 'doughnut', plugins: [centre],
+        data: { labels: ex.map(function (r) { return r.Name; }), datasets: [{ data: ex.map(function (r) { return r.Amount; }), backgroundColor: ex.map(function (r, i) { return DB_TEAL[i]; }), borderColor: '#fff', borderWidth: 2, hoverOffset: 6 }] },
+        options: { responsive: true, maintainAspectRatio: false, cutout: '64%', plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: { label: function (ctx) { return ' ' + ctx.label + ': ' + money(ctx.parsed) + ' (' + dbPct(ctx.parsed, total).toFixed(1) + '%)'; } } }) } } });
+      $('#dbExpL', el).innerHTML = '<table class="db-legend-t">' + ex.map(function (r, i) {
+        return '<tr data-i="' + i + '" tabindex="0" role="button" aria-label="ซ่อน/แสดง ' + esc(r.Name) + '"><td><i style="background:' + DB_TEAL[i] + '"></i>' + esc(r.Name) + '</td><td class="rt-num">' + num(r.Amount) + '</td><td class="rt-num db-muted">' + r.Pct + '%</td></tr>';
+      }).join('') + '</table>';
+      $$('#dbExpL tr[data-i]', el).forEach(function (tr) {
+        var tog = function () { var i = Number(tr.getAttribute('data-i')); self.charts.exp.toggleDataVisibility(i); self.charts.exp.update(); tr.classList.toggle('is-off', !self.charts.exp.getDataVisibility(i)); };
+        tr.onclick = tog; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
+      });
+    }
+
+    /* top 10 horizontal bars */
+    var top = d.top20.slice(0, 10);
+    if (!top.length) $('#dbTopC', el).parentNode.innerHTML = '<div class="app-empty">ยังไม่มียอดขายเดือนนี้</div>';
+    else this.charts.top = new Chart($('#dbTopC', el), { type: 'bar',
+      data: { labels: top.map(function (t) { return t.Name.length > 22 ? t.Name.slice(0, 21) + '…' : t.Name; }), datasets: [{ label: 'ยอดขาย', data: top.map(function (t) { return t.Amount; }), backgroundColor: DB_C.rev, borderRadius: 4, borderSkipped: 'start', maxBarThickness: 18 }] },
+      options: { indexAxis: 'y', responsive: true, maintainAspectRatio: false, animation: { duration: 250 },
+        plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: { title: function (it) { return top[it[0].dataIndex].Name; }, label: function (ctx) { var t = top[ctx.dataIndex]; return ' ' + money(t.Amount) + ' · ' + t.Qty; } } }) },
+        scales: { x: { beginAtZero: true, grid: { color: line, drawTicks: false }, border: { display: false }, ticks: { callback: function (v) { return dbK(v); } } }, y: { grid: { display: false }, border: { color: line } } } } });
+  },
+
+  /* fallback when Chart.js could not load: the hand-drawn SVG charts (no hover detail beyond titles) */
+  drawSvg: function (el) {
+    var d = this.data;
+    $$('.db-canvas', el).forEach(function (n) { n.style.display = 'none'; });
+    $('#dbDaySvg', el).innerHTML = dbCombo({ aria: 'รายได้และต้นทุนรายวัน', labels: d.daily.map(function (x) { return 'วันที่ ' + x.day; }), short: d.daily.map(function (x) { return String(x.day); }),
+      bars: [{ name: 'รายได้', color: DB_C.rev, values: d.daily.map(function (x) { return x.revenue; }) }, { name: 'ต้นทุน', color: DB_C.cost, values: d.daily.map(function (x) { return x.cost; }) }],
+      line: { name: '%กำไร', color: DB_C.profit, values: d.daily.map(function (x) { return x.revenue ? x.profit / x.revenue * 100 : null; }) } });
+    $('#dbMonSvg', el).innerHTML = dbCombo({ aria: 'รายได้และต้นทุนรวมค่าใช้จ่าย 6 เดือน', height: 300, labels: d.monthly.map(function (m) { return ymLabel(m.ym); }), short: d.monthly.map(function (m) { return ymLabel(m.ym).split(' ')[0]; }),
+      bars: [{ name: 'รายได้', color: DB_C.rev, values: d.monthly.map(function (m) { return m.revenue; }) }, { name: 'ต้นทุน+ค่าใช้จ่าย', color: DB_C.cost, values: d.monthly.map(function (m) { return m.costPlusExpense; }) }],
+      line: { name: '%กำไรสุทธิ', color: DB_C.profit, values: d.monthly.map(function (m) { return m.revenue ? m.netProfit / m.revenue * 100 : null; }) } });
+    $('#dbTopSvg', el).innerHTML = '<div class="rt-help" style="padding:8px 0">โหลดกราฟไม่ได้ · ดูตารางด้านขวา</div>';
+  },
+
+  /* top-20 table: search + click-to-sort headers */
+  drawTable: function (el) {
+    var self = this, q = this.q.trim().toLowerCase(), s = this.sort;
+    var rows = this.data.top20.map(function (t, i) { return Object.assign({ Rank: i + 1 }, t); })
+      .filter(function (t) { return !q || (t.Name + ' ' + t.SKU).toLowerCase().indexOf(q) > -1; })
+      .sort(function (a, b) { var x = a[s.k], y = b[s.k]; return (typeof x === 'string' ? x.localeCompare(y, 'th') : (x || 0) - (y || 0)) * s.dir; });
+    var th = function (k, label, numCls) { var on = s.k === k; return '<th' + (numCls ? ' class="num"' : '') + ' aria-sort="' + (on ? (s.dir > 0 ? 'ascending' : 'descending') : 'none') + '"><button type="button" class="db-sort" data-k="' + k + '">' + label + '<span aria-hidden="true">' + (on ? (s.dir > 0 ? ' ▲' : ' ▼') : '') + '</span></button></th>'; };
+    $('#dbTopT', el).innerHTML = '<table class="rt-table"><thead><tr>' + th('Rank', '#') + th('Name', 'รายการ') + th('Bottles', 'จำนวน', 1) + th('Amount', 'ยอดขาย', 1) + '</tr></thead><tbody>' +
+      (rows.map(function (t) { return '<tr><td>' + t.Rank + '</td><td class="cell-main">' + esc(t.Name) + '<div class="cell-sub rt-mono">' + esc(t.SKU) + '</div></td><td class="num">' + esc(t.Qty) + '</td><td class="num">' + num(t.Amount) + '</td></tr>'; }).join('') ||
+        '<tr><td colspan="4" class="app-empty">' + (q ? 'ไม่พบสินค้าที่ค้นหา' : 'ยังไม่มียอดขายเดือนนี้') + '</td></tr>') + '</tbody></table>';
+    $$('#dbTopT .db-sort', el).forEach(function (b) { b.onclick = function () { var k = b.getAttribute('data-k'); self.sort = { k: k, dir: s.k === k ? -s.dir : (k === 'Name' || k === 'Rank' ? 1 : -1) }; self.drawTable(el); var n = $('#dbTopT .db-sort[data-k="' + k + '"]', el); if (n) n.focus(); }; });
   }
 };
 </script>

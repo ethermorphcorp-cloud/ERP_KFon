@@ -64,7 +64,7 @@ function getDashboard(token, o) {
   var lines = docLines_(month).map(function (l) { l.Bottles = l.Kind === 'product' ? lineBottles_(l, products) : 0; return l; });
   var top20 = ReportCalc.topProducts(lines, 20).map(function (t) {
     var pr = products[t.SKU] || {};
-    return { SKU: t.SKU, Name: pr.Name || t.SKU, Qty: Units.format(t.Bottles, Number(pr.BottlesPerBox) || 1), Amount: t.Amount };
+    return { SKU: t.SKU, Name: pr.Name || t.SKU, Qty: Units.format(t.Bottles, Number(pr.BottlesPerBox) || 1), Bottles: t.Bottles, GroupID: pr.GroupID, Amount: t.Amount };
   });
   return { view: view, ym: ym, cards: cards, daily: ReportCalc.daySeries(month, ym), monthly: monthly, expenseShare: expenseShare, top20: top20 };
 }
