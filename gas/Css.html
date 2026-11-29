@@ -576,3 +576,9 @@ body{background:
 .sg-acts .rt-select{width:auto;min-width:150px;height:32px;padding-top:0;padding-bottom:0;font-size:13px}
 @media (max-width:575px){.sg-acts .rt-select{min-width:0;max-width:140px}}
 </style>
+<style>
+/* document line tables: text cells sit on the same line as the 34px inputs */
+.doc-lines td:first-child,.doc-lines td[data-amt],.doc-lines [data-price]{line-height:34px}
+.doc-lines select.rt-select[data-k="Unit"]{min-width:96px}
+.doc-lines [data-price] > span{display:inline-block;line-height:16px;vertical-align:middle;max-width:140px;white-space:normal}
+</style>
