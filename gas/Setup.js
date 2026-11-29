@@ -44,3 +44,42 @@ function setupProject(password) {
   Logger.log(log.join('\n'));
   return log.join('\n');
 }
+
+/**
+ * Run once from the editor, after setupProject, to load a small demo data set for the acceptance walkthrough.
+ * Skips any table that already has rows. Remove from use after acceptance.
+ */
+function seedDemoData() {
+  _rowsCache_ = {};
+  var log = [];
+  var seed = function (table, rows) {
+    if (getRows_(table).length) { log.push(table + ': มีข้อมูลแล้ว ข้าม'); return; }
+    appendRows_(table, rows);
+    log.push(table + ': +' + rows.length);
+  };
+  var t = function (a) { return { T1: a[0], T3: a[1], T5: a[2], T10: a[3], T15: a[4], T20: a[5] }; };
+  var assign = function (o, p) { Object.keys(p).forEach(function (k) { o[k] = p[k]; }); return o; };
+  seed('Categories', [{ ID: 'CAT-01', Name: 'เวชสำอาง', Active: true }, { ID: 'CAT-02', Name: 'สกินแคร์', Active: true }]);
+  seed('Brands', [{ ID: 'BR-01', Name: 'Brand X', Active: true }, { ID: 'BR-02', Name: 'Brand Y', Active: true }, { ID: 'BR-03', Name: 'Brand Z', Active: true }]);
+  seed('ProductGroups', [{ ID: 'PG-01', Name: 'Product group A', Active: true }, { ID: 'PG-02', Name: 'Product group C', Active: true }]);
+  seed('Products', [
+    { SKU: 'BX-001', Name: 'Brand X รุ่น 1', CategoryID: 'CAT-01', BrandID: 'BR-01', GroupID: 'PG-01', BottlesPerBox: 8, StockOwner: 'CO', Active: true },
+    { SKU: 'BZ-014', Name: 'Brand Z รุ่น Lite', CategoryID: 'CAT-01', BrandID: 'BR-03', GroupID: 'PG-01', BottlesPerBox: 8, StockOwner: 'CO', Active: true },
+    { SKU: 'BY-203', Name: 'Brand Y เซรั่ม S', CategoryID: 'CAT-02', BrandID: 'BR-02', GroupID: 'PG-02', BottlesPerBox: 10, StockOwner: 'FON', Active: true }]);
+  seed('Vendors', [{ VendorID: 'VEN-001', Name: 'ผู้ขายตัวอย่าง', Phone: '02-000-0000', Active: true }]);
+  seed('Clinics', [{ ClinicID: 'CL-001', Name: 'คลินิกสวยใส', Active: true }]);
+  seed('SaleGroups', [{ GroupID: 'SG-01', Name: 'Sale group 1' }]);
+  seed('SaleAgents', [{ AgentID: 'AG-001', Name: 'Sale 2', GroupID: 'SG-01', Active: true }]);
+  seed('Customers', [{ CustomerID: 'CUS-0001', Type: 'ปลีก', Name: 'คุณมาลี', DocName: 'คุณมาลี ใจดี', Address: '', TaxID: '', Phone: '081-000-0000', SaleGroupID: 'SG-01', AgentID: 'AG-001', Active: true }]);
+  seed('CoPrices', [
+    assign({ SKU: 'BX-001', Unit: 'box', StdCost: 1100, KFon: 1400 }, { R1: 2000, R3: 1950, R5: 1900, R10: null, R15: null, R20: null }),
+    assign({ SKU: 'BZ-014', Unit: 'box', StdCost: 1050, KFon: 1350 }, { R1: 1950, R3: 1900, R5: 1850, R10: null, R15: null, R20: null })]);
+  seed('FonPrices', [
+    assign({ Scope: 'G:SG-01', SKU: 'BX-001', Unit: 'box' }, t([1800, 1700, 1650, null, null, null])),
+    assign({ Scope: 'G:SG-01', SKU: 'BZ-014', Unit: 'box' }, t([1750, 1650, 1590, null, null, null])),
+    assign({ Scope: 'G:SG-01', SKU: 'BY-203', Unit: 'bottle' }, t([450, 420, null, null, null, null]))]);
+  seed('CommissionRates', [assign({ GroupID: 'PG-01', Unit: 'box' }, t([20, 22, 24, null, null, null])), assign({ GroupID: 'PG-02', Unit: 'bottle' }, t([2, 2.5, null, null, null, null]))]);
+  invalidateMaster_();
+  Logger.log(log.join('\n'));
+  return log.join('\n');
+}
