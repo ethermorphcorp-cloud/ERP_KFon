@@ -191,6 +191,33 @@ Pages.Report = {
       td.onclick = go; td.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     });
   },
+  /* P&L drill-down: summary + every sale line of the range, in the right-hand drawer */
+  openProfit: function (from, to) {
+    var c = this.cur, side = String(ENTITY_LABEL[c.e]).trim();
+    var dw = drawer({ title: 'กำไรขาดทุน · ' + ymLabel(from.slice(0, 7).replace('-', '')), width: 860,
+      sub: '<span>' + esc(side) + ' · ' + fmtDate(from) + ' – ' + fmtDate(to) + ' · บิลที่ไม่ยกเลิก</span>',
+      body: '<div id="pfBody">' + skelTable(6) + '</div>',
+      foot: '<span class="sp"></span><button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
+    api('getProfitDetail', { Entity: c.e, from: from, to: to }).then(function (d) {
+      var S = d.summary, kv = function (l, v, sub, color) { return '<div><div class="rt-label">' + l + '</div><div class="rt-num" style="font-weight:600' + (color ? ';color:' + color : '') + '">' + v + '</div>' + (sub ? '<div class="cell-sub">' + sub + '</div>' : '') + '</div>'; };
+      var red = function (v) { return v < 0 ? 'var(--danger)' : ''; };
+      var cell = function (v, unit, show) { return '<td class="num">' + (v < 0 ? '<span style="color:var(--danger)">' + num(v) + '</span>' : num(v)) + (show ? '<div class="cell-sub">@ ' + num(unit) + '</div>' : '') + '</td>'; };
+      var tc = 0, ts = 0;
+      var body = d.rows.map(function (r) {
+        tc += r.Cost; ts += r.Sales;
+        return '<tr' + (r.disc ? ' style="color:var(--ink-muted)"' : '') + '><td>' + fmtDate(r.Date) + '</td><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Item) + (r.SKU ? '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div>' : '') + '</td>' +
+          '<td class="num">' + (r.disc ? '' : esc(r.Qty + (r.Unit ? ' ' + r.Unit : ''))) + '</td>' + (r.disc ? '<td class="num"></td>' : cell(r.Cost, r.UnitCost, true)) + cell(r.Sales, r.UnitPrice, !r.disc) + '</tr>';
+      }).join('');
+      $('#pfBody', dw).innerHTML = '<div class="dw-kv" style="margin-bottom:16px">' +
+        kv('ยอดขาย', money(S.Sales), S.Bills + ' บิล · ' + S.Lines + ' รายการ') + kv('ต้นทุน', money(S.Cost)) +
+        kv('กำไรขั้นต้น', money(S.Gross), 'Margin ' + S.MarginPct + '%', red(S.Gross)) + kv('ค่าใช้จ่าย', money(S.Expenses), 'จากเมนูค่าใช้จ่าย') +
+        kv('กำไรสุทธิ', money(S.Profit), 'ขั้นต้น − ค่าใช้จ่าย', red(S.Profit) || 'var(--success)') + '</div>' +
+        (d.rows.length ? '<div style="overflow-x:auto"><table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่รายการ</th><th>รายการ</th><th class="num">จำนวน</th><th class="num">ต้นทุน<div class="cell-sub" style="font-weight:400">(ทุนต่อหน่วย)</div></th><th class="num">ยอดขาย<div class="cell-sub" style="font-weight:400">(ราคาขายต่อหน่วย)</div></th></tr></thead><tbody>' + body +
+          '</tbody><tfoot><tr><td colspan="4" style="font-weight:700">รวม</td><td class="num" style="font-weight:700">' + num(tc) + '</td><td class="num" style="font-weight:700">' + num(ts) + '</td></tr></tfoot></table></div>' +
+          (c.e === 'CO' ? '<p class="rt-help" style="margin-top:10px">บิล CS = สินค้าสต๊อก' + esc(String(ENTITY_LABEL.CO).trim()) + 'ที่ขายให้' + esc(String(ENTITY_LABEL.FON).trim()) + ' · ราคาขาย = ขาย K.Fon · ทุน = ต้นทุน Lot (FIFO)</p>' : '')
+          : '<div class="app-empty">ไม่มีบิลขายในช่วงนี้</div>');
+    }, function (e) { $('#pfBody', dw).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+  },
   /* the moves of one product on one day, in the right-hand drawer */
   openMoves: function (sku, k) {
     var D = this.mvData, c = this.cur, it = D.items.filter(function (x) { return x.SKU === sku; })[0], day = D.days[k];
@@ -244,8 +271,9 @@ Pages.Report = {
     var first = (this.page - 1) * size, shown = all ? units : units.slice(first, first + size);
     var cols = d.headers.length + (act ? 1 : 0);
     var rowHtml = function (r, gi, closed) {
-      var sr = c.r === 'sales_by_agent' && r.AgentID ? ' data-sr="' + esc(r.AgentID + '|' + r.Date) + '" tabindex="0" role="button" title="ดูใบสรุปยอดของวันนี้"' : '';
-      return '<tr' + (r.neg ? ' class="neg"' : sr ? ' class="rp-link"' : '') + sr + (gi !== undefined ? ' data-in="' + gi + '"' + (closed ? ' hidden' : '') : '') + '>' + d.headers.map(function (h, i) {
+      var sr = c.r === 'sales_by_agent' && r.AgentID ? ' data-sr="' + esc(r.AgentID + '|' + r.Date) + '" tabindex="0" role="button" title="ดูใบสรุปยอดของวันนี้"'
+        : c.r === 'profit' && r.Month ? ' data-pf="' + esc(r.Month) + '" tabindex="0" role="button" title="ดูรายการของเดือนนี้"' : '';
+      return '<tr' + (sr ? ' class="rp-link' + (r.neg ? ' neg' : '') + '"' : r.neg ? ' class="neg"' : '') + sr + (gi !== undefined ? ' data-in="' + gi + '"' + (closed ? ' hidden' : '') : '') + '>' + d.headers.map(function (h, i) {
         return '<td' + (h.num ? ' class="num"' : i === 0 && gi !== undefined ? ' class="pv-in"' : '') + '>' + (h.key === 'Status' && act ? badge(r.Status, r.open ? 'warning' : 'success') : gi !== undefined && h.key === pv ? '' : fmt(h, r[h.key])) + '</td>';
       }).join('') + (act ? '<td class="actions">' + (r.open ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-ret="' + esc(r.DocNo) + '|' + r.LineNo + '">คืนแล้ว</button>' : '') + '</td>' : '') + '</tr>';
     };
@@ -275,6 +303,10 @@ Pages.Report = {
       tr.onclick = go; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     });
     $$('#rpTable [data-srg]', el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var p = b.getAttribute('data-srg').split('|'); openAgentSummary(p[0], p[1], p[2]); }; b.onkeydown = function (e) { e.stopPropagation(); }; });
+    $$('#rpTable [data-pf]', el).forEach(function (tr) {
+      var go = function () { var m = tr.getAttribute('data-pf'), a = m + '-01', b = m + '-31'; self.openProfit(a < self.f.from ? self.f.from : a, b > self.f.to ? self.f.to : b); };
+      tr.onclick = go; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
+    });
     var srAll = $('#rpSrAll', el); if (srAll) srAll.onclick = function () { openAgentSummary('', self.f.from, self.f.to); };
     $$('[data-ret]', el).forEach(function (b) {
       b.onclick = function () {

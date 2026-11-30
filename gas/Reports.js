@@ -108,6 +108,50 @@ function getReportRaw_(token, name, f) {
   return out;
 }
 
+/** Expense lines of one side in a date range: [{Date, Amount}]. */
+function expenseLinesFor_(ent, from, to) {
+  var heads = {};
+  getRows_('Expenses').forEach(function (e) { if (e.Entity === ent && inRange_(e.Date, from, to)) heads[e.DocNo] = e; });
+  return getRows_('ExpenseLines').filter(function (l) { return heads[l.DocNo]; }).map(function (l) { return { Date: heads[l.DocNo].Date, Amount: l.Amount }; });
+}
+
+/** P&L drill-down for a date range: the summary plus every sale line with its cost and price.
+ *  CS lines (company -> K.Fon) are the SO's company-stock lines: sold at the K.Fon price, costed at their FIFO lots. */
+function getProfitDetail(token, f) {
+  var s = requireAuth_(token);
+  f = f || {};
+  var ent = f.Entity, from = f.from || '', to = f.to || '';
+  Perm.assert(CONFIG.ENTITIES.indexOf(ent) > -1 && Perm.canSee(s, ent), 'ไม่มีสิทธิ์ดูรายงานฝั่งนี้');
+  Perm.assert(Perm.seesCost(s, ent), 'รายงานนี้มีข้อมูลต้นทุน');
+  return cachedRead_(s, 'getProfitDetail', [f], function () {
+    var docs = ReportCalc.activeDocs(saleDocsFor_(s, ent, from, to)), own = {}, csOf = {};
+    docs.forEach(function (d) { if (d.Type === 'CS') csOf[d.LinkedDoc] = d; else own[d.DocNo] = d; });
+    var products = byKeyOf_(getRows_('Products'), 'SKU'), lotCost = {}, rows = [];
+    getRows_('Lots').forEach(function (l) { lotCost[l.LotID] = Number(l.CostPerBottle) || 0; });
+    var r4 = function (n) { return Math.round(n * 10000) / 10000; };
+    getRows_('SaleLines').forEach(function (l) {
+      var d = own[l.DocNo], cs = l.Source === 'CO' ? csOf[l.DocNo] : null;
+      if (!d && !cs) return;
+      var qty = Number(l.Qty) || 0, prod = l.Kind === 'product';
+      var base = { Item: prod ? ((products[l.SKU] || {}).Name || l.SKU) : (l.Description || 'รายการอื่น'), SKU: prod ? l.SKU : '', Qty: qty, Unit: prod ? (l.Unit === 'box' ? 'กล่อง' : 'ขวด') : '', LineNo: Number(l.LineNo) || 0 };
+      if (d) rows.push(Object.assign({ Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Cost: Number(l.CostTotal) || 0, UnitCost: Number(l.UnitCost) || 0, Sales: Number(l.Amount) || 0, UnitPrice: Number(l.UnitPrice) || 0 }, base));
+      if (cs) {
+        var c = 0;
+        try { JSON.parse(l.AllocJSON || '[]').forEach(function (a) { c += (Number(a.Bottles) || 0) * (lotCost[a.LotID] || 0); }); } catch (e) {}
+        c = round2_(c);
+        rows.push(Object.assign({ Date: String(cs.Date).slice(0, 10), DocNo: cs.DocNo, Cost: c, UnitCost: qty ? r4(c / qty) : 0, Sales: Number(l.CostTotal) || 0, UnitPrice: Number(l.UnitCost) || 0 }, base));
+      }
+    });
+    docs.forEach(function (d) {
+      if (Number(d.Discount)) rows.push({ Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Item: 'ส่วนลดท้ายบิล', SKU: '', Qty: 0, Unit: '', LineNo: 1e6, Cost: 0, UnitCost: 0, Sales: -Number(d.Discount), UnitPrice: 0, disc: true });
+    });
+    rows.sort(function (a, b) { return a.Date !== b.Date ? (a.Date < b.Date ? -1 : 1) : a.DocNo !== b.DocNo ? (a.DocNo < b.DocNo ? -1 : 1) : a.LineNo - b.LineNo; });
+    var p = ReportCalc.profit(docs, expenseLinesFor_(ent, from, to));
+    return { from: from, to: to, rows: rows,
+      summary: { Bills: docs.length, Lines: rows.filter(function (r) { return !r.disc; }).length, Sales: p.Sales, Cost: p.Cost, Gross: round2_(p.Sales - p.Cost), MarginPct: pct_(p.Sales - p.Cost, p.Sales), Expenses: p.Expenses, Profit: p.Profit } };
+  });
+}
+
 function saleDocsFor_(s, ent, from, to) {
   return getRows_('Sales').filter(function (d) { return d.Entity === ent && (d.Type === 'SO' || d.Type === 'CO' || (d.Type === 'CS' && canOpenSale_(s, d))) && inRange_(d.Date, from, to); });
 }
@@ -176,9 +220,7 @@ var REPORT_BUILDERS_ = {
   },
   profit: function (s, ent, from, to) {
     var docs = ReportCalc.activeDocs(saleDocsFor_(s, ent, from, to));
-    var heads = {};
-    getRows_('Expenses').forEach(function (e) { if (e.Entity === ent && inRange_(e.Date, from, to)) heads[e.DocNo] = e; });
-    var ex = getRows_('ExpenseLines').filter(function (l) { return heads[l.DocNo]; }).map(function (l) { return { Date: heads[l.DocNo].Date, Amount: l.Amount }; });
+    var ex = expenseLinesFor_(ent, from, to);
     var months = {};
     docs.forEach(function (d) { months[String(d.Date).slice(0, 7)] = 1; });
     ex.forEach(function (e) { months[String(e.Date).slice(0, 7)] = 1; });
