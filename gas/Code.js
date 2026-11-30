@@ -57,3 +57,41 @@ function getDocHtml(token, docNo) {
   t.d = d;
   return t.evaluate().getContent();
 }
+
+var TH_MONTH_ = ['มกราคม', 'กุมภาพันธ์', 'มีนาคม', 'เมษายน', 'พฤษภาคม', 'มิถุนายน', 'กรกฎาคม', 'สิงหาคม', 'กันยายน', 'ตุลาคม', 'พฤศจิกายน', 'ธันวาคม'];
+/** 'YYYY-MM-DD' → '25 พฤศจิกายน 2569'. */
+function thaiLongDate_(s) { var m = String(s || '').match(/^(\d{4})-(\d{2})-(\d{2})/); return m ? Number(m[3]) + ' ' + TH_MONTH_[Number(m[2]) - 1] + ' ' + (Number(m[1]) + 543) : String(s || ''); }
+
+/** Printable summary of one Sale's bills over [from, to] (คุณฝน side, SO, not cancelled): each bill with its lines,
+ *  goods, shipping fee (collected from the Sale, not revenue) and net, then the grand totals. */
+function getAgentSummaryHtml(token, o) {
+  var s = requireAuth_(token);
+  o = o || {};
+  Perm.assert(Perm.canSee(s, 'FON'), 'ไม่มีสิทธิ์ดูข้อมูลฝั่ง' + stockName_('FON'));
+  var from = String(o.from || ''), to = String(o.to || from), agentId = String(o.AgentID || '');
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('ช่วงวันที่ไม่ถูกต้อง');
+  var agent = getRows_('SaleAgents').filter(function (a) { return a.AgentID === agentId; })[0];
+  if (!agent) throw new Error('ไม่พบ Sale ' + agentId);
+  var heads = getRows_('Sales').filter(function (d) { return d.Entity === 'FON' && d.Type === 'SO' && d.Status !== 'CANCELLED' && d.AgentID === agentId && inRange_(d.Date, from, to); })
+    .sort(function (a, b) { return a.Date === b.Date ? (a.DocNo < b.DocNo ? -1 : 1) : (a.Date < b.Date ? -1 : 1); });
+  var byDoc = {}, products = byKeyOf_(getRows_('Products'), 'SKU'), cust = byKeyOf_(getRows_('Customers'), 'CustomerID');
+  heads.forEach(function (h) { byDoc[h.DocNo] = []; });
+  getRows_('SaleLines').forEach(function (l) { if (byDoc[l.DocNo]) byDoc[l.DocNo].push(l); });
+  var T = { goods: 0, ship: 0, discount: 0, net: 0 };
+  var bills = heads.map(function (h, i) {
+    var lines = byDoc[h.DocNo].sort(function (a, b) { return a.LineNo - b.LineNo; }).map(function (l) {
+      return { name: l.Kind === 'other' ? l.Description : ((products[l.SKU] || {}).Name || l.SKU), qty: Number(l.Qty) || 0, unit: l.Unit ? (l.Unit === 'box' ? 'กล่อง' : 'ขวด') : '', price: Number(l.UnitPrice) || 0, amount: Number(l.Amount) || 0, product: l.Kind === 'product' };
+    });
+    var goods = round2_(lines.reduce(function (a, l) { return a + l.amount; }, 0)), ship = Number(h.ShippingFee) || 0, disc = Number(h.Discount) || 0;
+    var net = round2_((Number(h.Total) || 0) + ship);
+    T.goods += goods; T.ship += ship; T.discount += disc; T.net += net;
+    return { n: i + 1, docNo: h.DocNo, date: dmy_(h.Date), customer: (cust[h.CustomerID] || {}).Name || '–', note: h.Note || '', lines: lines,
+      goods: goods, ship: ship, discount: disc, net: net, pieces: lines.reduce(function (a, l) { return a + (l.product ? l.qty : 0); }, 0) };
+  });
+  Object.keys(T).forEach(function (k) { T[k] = round2_(T[k]); });
+  var now = nowBkk_();   // 'yyyy-MM-dd HH:mm:ss'
+  var t = HtmlService.createTemplateFromFile('AgentSummary');
+  t.d = { settings: settingsMap_(), agent: agent.Name, docNo: 'SR-' + to.replace(/-/g, '') + '-' + agent.Name, dateText: from === to ? thaiLongDate_(from) : thaiLongDate_(from) + ' – ' + thaiLongDate_(to),
+    bills: bills, totals: T, printedAt: now.slice(8, 10) + '/' + now.slice(5, 7) + '/' + (Number(now.slice(0, 4)) + 543) + ' ' + now.slice(11, 16) };
+  return t.evaluate().getContent();
+}

@@ -77,6 +77,7 @@ table.items td { padding: 8px 10px; border: 1px solid var(--line-soft); vertical
 table.items .c { text-align: center; }
 table.items .r { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 table.items tbody td.c { color: var(--ink-soft); }
+table.items td.sku { font-variant-numeric: tabular-nums; color: var(--ink-soft); white-space: nowrap; }
 table.items tbody tr:nth-child(even) { background: var(--zebra); }
 table.items .sub { color: var(--ink-soft); font-size: 11.5px; }
 table.items tfoot td { padding: 6px 10px; }
@@ -149,29 +150,31 @@ table.items tfoot .grand .amt { font-size: 15px; color: var(--accent-deep); }
   </div>
 
   <table class="items">
-    <colgroup><col style="width:<?= a5 ? 30 : 46 ?>px"><col><col style="width:<?= a5 ? 70 : 96 ?>px"><col style="width:<?= a5 ? 70 : 100 ?>px"><col style="width:<?= a5 ? 78 : 112 ?>px"></colgroup>
-    <thead><tr><th class="c">ลำดับ</th><th>รายการ</th><th class="r">จำนวน</th><th class="r">ราคา/หน่วย</th><th class="r">จำนวนเงิน</th></tr></thead>
+    <colgroup><col style="width:<?= a5 ? 28 : 42 ?>px"><col style="width:<?= a5 ? 62 : 90 ?>px"><col><col style="width:<?= a5 ? 62 : 90 ?>px"><col style="width:<?= a5 ? 42 : 60 ?>px"><col style="width:<?= a5 ? 40 : 56 ?>px"><col style="width:<?= a5 ? 72 : 104 ?>px"></colgroup>
+    <thead><tr><th class="c">ลำดับ</th><th>รหัสสินค้า</th><th>ชื่อสินค้า</th><th class="r">ราคา/หน่วย</th><th class="r">จำนวน</th><th class="c">หน่วย</th><th class="r">จำนวนเงิน</th></tr></thead>
     <tbody>
       <? for (var j = 0; j < d.lines.length; j++) { var l = d.lines[j]; ?>
       <tr>
         <td class="c"><?= j + 1 ?></td>
-        <td><?= l.name ?><? if (l.sku || l.note) { ?><div class="sub"><?= l.sku ?><? if (l.sku && l.note) { ?> · <? } ?><?= l.note ?></div><? } ?></td>
-        <td class="r"><?= l.qty ?> <?= l.unit ?></td>
+        <td class="sku"><?= l.sku || '–' ?></td>
+        <td><?= l.name ?><? if (l.note) { ?><div class="sub"><?= l.note ?></div><? } ?></td>
         <td class="r"><?= f(l.price) ?></td>
+        <td class="r"><?= l.qty ?></td>
+        <td class="c"><?= l.unit || '–' ?></td>
         <td class="r"><?= f(l.amount) ?></td>
       </tr>
       <? } ?>
     </tbody>
     <tfoot>
       <? if (d.totals.Discount) { ?>
-      <tr><td class="lbl" colspan="4">รวมเป็นเงิน</td><td class="r"><?= f(d.totals.Subtotal) ?></td></tr>
-      <tr><td class="lbl" colspan="4">ส่วนลด</td><td class="r">-<?= f(d.totals.Discount) ?></td></tr>
+      <tr><td class="lbl" colspan="6">รวมเป็นเงิน</td><td class="r"><?= f(d.totals.Subtotal) ?></td></tr>
+      <tr><td class="lbl" colspan="6">ส่วนลด</td><td class="r">-<?= f(d.totals.Discount) ?></td></tr>
       <? } ?>
       <? if (d.vat) { ?>
-      <tr><td class="lbl" colspan="4">มูลค่าก่อน VAT</td><td class="r"><?= f(d.totals.BeforeVat) ?></td></tr>
-      <tr><td class="lbl" colspan="4">VAT 7%</td><td class="r"><?= f(d.totals.Vat) ?></td></tr>
+      <tr><td class="lbl" colspan="6">มูลค่าก่อน VAT</td><td class="r"><?= f(d.totals.BeforeVat) ?></td></tr>
+      <tr><td class="lbl" colspan="6">VAT 7%</td><td class="r"><?= f(d.totals.Vat) ?></td></tr>
       <? } ?>
-      <tr class="grand"><td colspan="4">จำนวนเงินทั้งสิ้น<? if (!d.vat) { ?> <span class="sub">(ราคาไม่รวม VAT)</span><? } ?><div class="words"><?= bahtText(d.totals.Total) ?></div></td><td class="r amt"><?= f(d.totals.Total) ?></td></tr>
+      <tr class="grand"><td colspan="6">จำนวนเงินทั้งสิ้น<? if (!d.vat) { ?> <span class="sub">(ราคาไม่รวม VAT)</span><? } ?><div class="words"><?= bahtText(d.totals.Total) ?></div></td><td class="r amt"><?= f(d.totals.Total) ?></td></tr>
     </tfoot>
   </table>
 
@@ -183,24 +186,6 @@ table.items tfoot .grand .amt { font-size: 15px; color: var(--accent-deep); }
     </div>
   </div>
 </div>
-<script>
-/* Save as PDF in the browser (same approach as the ARICH receipt): html2canvas 1.4.1 and jsPDF load first,
-   because the html2pdf bundle's own html2canvas drops Thai vowel and tone marks. */
-function savePdf(done) {
-  var el = document.getElementById("sheet"), name = el.getAttribute("data-file"), fmt = el.getAttribute("data-paper");
-  if (!el.offsetWidth) { if (done) done(false); return; }
-  var run = function () {
-    document.body.classList.add("capturing");
-    var end = function (ok) { document.body.classList.remove("capturing"); if (done) done(ok); };
-    window.html2pdf().set({ margin: 0, filename: name, image: { type: "jpeg", quality: 0.96 }, html2canvas: { scale: 2, useCORS: true, backgroundColor: "#ffffff" }, jsPDF: { unit: "mm", format: fmt, orientation: "portrait" } })
-      .from(el).save().then(function () { end(true); }, function () { end(false); });
-  };
-  if (window.html2pdf) return run();
-  var load = function (src) { return new Promise(function (ok, fail) { var s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = fail; document.head.appendChild(s); }); };
-  Promise.all([load("https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"), load("https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js")])
-    .then(function () { return load("https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.min.js"); })
-    .then(run, function () { if (done) done(false); });
-}
-</script>
+<?!= include_("DocPdf") ?>
 </body>
 </html>

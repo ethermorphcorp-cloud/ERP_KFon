@@ -110,6 +110,7 @@ Pages.Sell = {
     }).join('');
     $('#sbTot', dw).innerHTML = '<div><span>รวมเป็นเงิน</span><span class="rt-num">' + num(h.Subtotal) + '</span></div>' + (h.Discount ? '<div><span>ส่วนลดท้ายบิล</span><span class="rt-num">-' + num(h.Discount) + '</span></div>' : '') +
       '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(h.Total) + '</span></div>' +
+      (h.ShippingFee ? '<div><span>ค่าจัดส่ง (เก็บจาก Sale)</span><span class="rt-num">' + num(h.ShippingFee) + '</span></div>' : '') +
       '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(h.Total - Math.round(h.Total * 700 / 107) / 100) + ' / ' + num(Math.round(h.Total * 700 / 107) / 100) + '</span></div>' +
       (cost && h.CostTotal !== undefined ? '<div><span>ต้นทุนรวม</span><span class="rt-num">' + num(h.CostTotal) + '</span></div>' : '') +
       (h.Commission ? '<div><span>ค่าคอม ' + esc(h.CreatedBy) + '</span><span class="rt-num">' + money(h.Commission) + '</span></div>' : '');
@@ -284,14 +285,17 @@ Pages.Sell = {
         (fon.length ? '<div class="n"><span>ตัดสต๊อก' + esc(ENTITY_LABEL.FON) + ' (FIFO)</span><span>' + fon.length + ' รายการ · ' + qtyTxt(fon) + '</span></div>' : '') +
         (bor.length ? '<div class="n"><span>ยืมคลินิก</span><span>' + bor.length + ' รายการ</span></div>' : '') +
         '<div style="font-size:12px;color:var(--ink-muted)">สต๊อกถูกจองตั้งแต่บันทึก · ราคาที่แสดงเป็นตัวอย่าง ระบบคำนวณราคาจริงอีกครั้งตอนบันทึก</div></div>';
-      var keepDisc = $('#sDisc', md) ? $('#sDisc', md).value : '';
+      var keepDisc = $('#sDisc', md) ? $('#sDisc', md).value : '', keepShip = $('#sShip', md) ? $('#sShip', md).value : '';
+      var ship = Number(String(keepShip || '0').replace(/,/g, '')) || 0;
       $('#sSumR', md).innerHTML = '<div><span>รวมเป็นเงิน (' + st.lines.filter(function (l) { return l.SKU || l.kind === 'other'; }).length + ' รายการ)</span><span class="rt-num">' + num(sub) + '</span></div>' +
         '<div style="align-items:center"><span>ส่วนลดท้ายบิล (บาท)</span><input class="rt-input rt-num" id="sDisc" inputmode="decimal" style="width:120px;height:32px" value="' + esc(keepDisc) + '"></div>' +
         '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(total) + '</span></div>' +
         '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(total - vat) + ' / ' + num(vat) + '</span></div><div style="font-size:12px;color:var(--ink-muted)"><span>(รวมในราคาแล้ว)</span></div>' +
-        (st.type === 'SO' ? '<div><span>ค่าคอม ' + esc(State.user.name) + '</span><span class="rt-num">' + (comm === null ? 'คำนวณเมื่อบันทึก' : money(comm)) + '</span></div>' : '');
-      var d = $('#sDisc', md);
-      d.oninput = function () { var pos = d.selectionStart; drawSum(); var n = $('#sDisc', md); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } };
+        (st.type === 'SO' ? '<div style="align-items:center;border-top:1px dashed var(--line);padding-top:8px"><span>ค่าจัดส่ง (เก็บจาก Sale)</span><input class="rt-input rt-num" id="sShip" inputmode="decimal" placeholder="0" style="width:120px;height:32px" value="' + esc(keepShip) + '"></div>' +
+          (ship > 0 ? '<div><span>Sale ชำระรวมค่าจัดส่ง</span><span class="rt-num">' + money(total + ship) + '</span></div>' : '') +
+          '<div style="font-size:12px;color:var(--ink-muted)"><span>ค่าจัดส่งไม่นับเป็นรายได้หรือค่าใช้จ่าย</span></div>' +
+          '<div><span>ค่าคอม ' + esc(State.user.name) + '</span><span class="rt-num">' + (comm === null ? 'คำนวณเมื่อบันทึก' : money(comm)) + '</span></div>' : '');
+      ['#sDisc', '#sShip'].forEach(function (id) { var d = $(id, md); if (d) d.oninput = function () { var pos = d.selectionStart; drawSum(); var n = $(id, md); n.focus(); try { n.setSelectionRange(pos, pos); } catch (e) { } }; });
     };
     var draw = function () { preview(); drawLines(); drawSum(); };
 
@@ -313,7 +317,7 @@ Pages.Sell = {
       var lines = st.lines.filter(function (l) { return l.kind === 'other' || l.SKU; });
       if (!lines.length) return toast('error', 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ');
       var method = $('#sMethod', md).value;
-      var payload = { Type: st.type, Date: $('#sDate', md).value, Discount: Number(($('#sDisc', md).value || '0').replace(/,/g, '')) || 0,
+      var payload = { Type: st.type, Date: $('#sDate', md).value, Discount: Number(($('#sDisc', md).value || '0').replace(/,/g, '')) || 0, ShippingFee: $('#sShip', md) ? $('#sShip', md).value.trim() : '',
         PayMethod: method, PayNote: $('#sPayNote', md).value.trim(), Paid: method !== 'CREDIT' && isOn($('#sPaid', md)), Note: $('#sNote', md).value.trim(),
         AgentID: st.type === 'SO' ? $('#sAgent', md).value : '',
         lines: lines.map(function (l) {
@@ -406,6 +410,7 @@ Object.assign(Pages.Sell, {
           '<div class="rt-field" style="grid-column:span 2"><label class="rt-label" for="eiCust">ลูกค้า</label><select class="rt-select" id="eiCust">' + opts(custs, 'CustomerID', function (c) { return c.Name + (c.Phone ? ' · ' + c.Phone : ''); }, h.CustomerID) + '</select></div>' +
           '<div class="rt-field"><label class="rt-label" for="eiPay">วิธีชำระ</label><select class="rt-select" id="eiPay">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '"' + (k === h.PayMethod ? ' selected' : '') + '>' + PAY_LABEL[k] + '</option>'; }).join('') + '</select></div>' +
           '<div class="rt-field"><label class="rt-label" for="eiPayNote">หมายเหตุการชำระ</label><input class="rt-input" id="eiPayNote" value="' + esc(h.PayNote || '') + '" placeholder="อื่นๆ ต้องระบุ"></div>' +
+          (h.Type === 'SO' ? '<div class="rt-field"><label class="rt-label" for="eiShip">ค่าจัดส่ง (เก็บจาก Sale)</label><input class="rt-input rt-num" id="eiShip" inputmode="decimal" placeholder="0" value="' + esc(h.ShippingFee || '') + '"></div>' : '') +
           '<div class="rt-field" style="grid-column:1/-1"><label class="rt-label" for="eiNote">หมายเหตุบิล</label><input class="rt-input" id="eiNote" value="' + esc(h.Note || '') + '"></div></div>' +
         '<div class="rt-card" style="overflow:hidden;margin-top:14px"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>วันที่ส่ง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
           d.lines.map(function (l) {
@@ -416,7 +421,7 @@ Object.assign(Pages.Sell, {
           }).join('') + '</tbody></table></div></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="eiSave">' + icon('check') + 'บันทึก</button>' });
     $('#eiSave', md).onclick = function () {
-      var o = { Date: $('#eiDate', md).value, CustomerID: $('#eiCust', md).value, PayMethod: $('#eiPay', md).value, PayNote: $('#eiPayNote', md).value.trim(), Note: $('#eiNote', md).value.trim(),
+      var o = { Date: $('#eiDate', md).value, CustomerID: $('#eiCust', md).value, PayMethod: $('#eiPay', md).value, PayNote: $('#eiPayNote', md).value.trim(), Note: $('#eiNote', md).value.trim(), ShippingFee: $('#eiShip', md) ? $('#eiShip', md).value.trim() : undefined,
         lines: $$('tr[data-ln]', md).map(function (tr) { var r = { LineNo: Number(tr.getAttribute('data-ln')), Note: $('[data-k="Note"]', tr).value }; var dd = $('[data-k="DeliveryDate"]', tr); if (dd) r.DeliveryDate = dd.value; return r; }) };
       if (!o.Date) return toast('error', 'กรุณาระบุวันที่');
       if (o.PayMethod === 'OTHER' && !o.PayNote) return toast('error', 'ระบุวิธีชำระ');

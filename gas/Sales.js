@@ -15,6 +15,7 @@ function createSale(token, o) {
   Perm.assert(Perm.canSee(s, entity), 'ไม่มีสิทธิ์ขายฝั่งนี้');
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(o.Date || ''))) throw new Error('กรุณาระบุวันที่');
   Order.validatePay(o);
+  var shipFee = type === 'SO' ? Order.shippingFee(o.ShippingFee) : 0;   // charged to the Sale: not revenue, not an expense
   var lines = (o.lines || []).map(function (l) {
     return { kind: l.kind === 'other' ? 'other' : 'product', SKU: String(l.SKU || '').trim(), Unit: l.Unit, Qty: Number(l.Qty),
       UnitPrice: l.UnitPrice, UnitCost: l.UnitCost, Description: String(l.Description || '').trim(), DeliveryDate: l.DeliveryDate || o.Date,
@@ -98,10 +99,10 @@ function createSale(token, o) {
     var csNo = hasCo ? DocNo.format(prefix_('CS'), ym, seq) : '';
     var heads = [{ DocNo: docNo, Type: type, Entity: entity, Date: o.Date, CustomerID: customerId, AgentID: agent ? agent.AgentID : '', GroupID: groupId,
       CreatedBy: s.name, Subtotal: tot.Subtotal, Discount: tot.Discount, Total: tot.Total, CostTotal: costTotal, PayMethod: o.PayMethod,
-      PayNote: String(o.PayNote || '').trim(), Status: 'OPEN', LinkedDoc: csNo, Note: String(o.Note || '').trim() }];
+      PayNote: String(o.PayNote || '').trim(), Status: 'OPEN', LinkedDoc: csNo, Note: String(o.Note || '').trim(), ShippingFee: shipFee }];
     if (hasCo) heads.push({ DocNo: csNo, Type: 'CS', Entity: 'CO', Date: o.Date, CustomerID: '', AgentID: '', GroupID: '', CreatedBy: s.name,
       Subtotal: round2_(csTotal), Discount: 0, Total: round2_(csTotal), CostTotal: round2_(csCost), PayMethod: 'CREDIT', PayNote: '',
-      Status: 'OPEN', LinkedDoc: docNo, Note: 'สร้างอัตโนมัติจาก ' + docNo });
+      Status: 'OPEN', LinkedDoc: docNo, Note: 'สร้างอัตโนมัติจาก ' + docNo, ShippingFee: 0 });
     appendRows_('Sales', heads);
     appendRows_('SaleLines', priced.map(function (l, i) {
       return { DocNo: docNo, LineNo: i + 1, Kind: l.kind, SKU: l.kind === 'product' ? l.SKU : '', Unit: l.kind === 'product' ? l.Unit : '',
@@ -335,6 +336,7 @@ function updateSaleInfo(token, docNo, o) {
     if (o.CustomerID && o.CustomerID !== head.CustomerID && !getRows_('Customers').some(function (c) { return c.CustomerID === o.CustomerID; })) throw new Error('ไม่พบลูกค้า');
     var moved = o.Date !== head.Date;
     Object.assign(head, { Date: o.Date, CustomerID: o.CustomerID || head.CustomerID, PayMethod: o.PayMethod, PayNote: String(o.PayNote || '').trim(), Note: String(o.Note || '').trim() });
+    if (o.ShippingFee !== undefined && head.Type === 'SO') head.ShippingFee = Order.shippingFee(o.ShippingFee);
     var heads = [head];
     if (moved && head.LinkedDoc) { var cs = saleHead_(head.LinkedDoc); if (cs) { cs.Date = o.Date; heads.push(cs); } }
     writeRows_('Sales', heads);

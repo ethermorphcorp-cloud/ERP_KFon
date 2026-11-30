@@ -1,0 +1,118 @@
+<?
+/* AgentSummary.html: one Sale's bills over a date range (getAgentSummaryHtml in Code.js builds d).
+   A4, one card per bill (customer, delivery note, lines, goods + shipping, net), then the grand totals.
+   The shipping fee is collected from the Sale; it is neither revenue nor expense.
+   Never write the template-tag delimiter characters inside a comment in this file. */
+var f = function (n) { return Number(n || 0).toLocaleString("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }); };
+var q = function (n) { return Number(n || 0).toLocaleString("en-US", { maximumFractionDigits: 2 }); };
+?>
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title><?= d.docNo ?> · ใบสรุปยอดตัวแทน</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Thai:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root { --ink: #14212b; --ink-soft: #6b7880; --line: #d9e3e6; --accent: #0d7068; --accent-tint: #e3f3f1; --dark: #1d2b34; --zebra: #f6faf9; }
+* { box-sizing: border-box; }
+@page { size: A4 portrait; margin: 0; }
+html, body { margin: 0; padding: 0; background: #e9efef; font-family: "Noto Sans Thai", "Leelawadee UI", Tahoma, sans-serif; }
+body { padding: 22px; color: var(--ink); font-size: 13px; line-height: 1.55; }
+.sheet { width: 210mm; min-height: 297mm; margin: 0 auto; background: #fff; border-radius: 4px; padding: 14mm 14mm 12mm; box-shadow: 0 1px 3px rgba(20, 33, 43, .12); }
+.num { font-variant-numeric: tabular-nums; }
+
+.head { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; border-bottom: 3px solid var(--dark); padding-bottom: 10px; margin-bottom: 14px; }
+.head h1 { margin: 0; font-size: 22px; font-weight: 700; letter-spacing: .2px; }
+.head .co { font-size: 12px; color: var(--ink-soft); margin-top: 2px; }
+.head .agent { font-size: 17px; font-weight: 700; color: var(--accent); text-align: right; }
+
+.info { display: grid; grid-template-columns: 1fr 1fr 1fr; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 16px; }
+.info > div { padding: 9px 12px; }
+.info > div + div { border-left: 1px solid var(--line); }
+.info .k { display: block; font-size: 12px; color: var(--ink-soft); }
+.info .v { font-weight: 600; font-size: 13px; word-break: break-word; }
+
+.bill { border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; overflow: hidden; break-inside: avoid; page-break-inside: avoid; }
+.bill-head { display: flex; justify-content: space-between; align-items: baseline; padding: 8px 12px; background: var(--zebra); border-bottom: 1px solid var(--line); }
+.bill-head b { font-size: 13.5px; }
+.bill-head .doc { color: var(--ink-soft); font-weight: 500; }
+.bill-head .dt { font-size: 12px; color: var(--ink-soft); }
+.who { margin: 10px 12px 8px; padding: 8px 10px; border-radius: 6px; background: var(--accent-tint); font-size: 12.5px; }
+.who .ship { color: var(--accent); margin-top: 2px; white-space: pre-line; }
+table { width: calc(100% - 24px); margin: 0 12px; border-collapse: collapse; }
+th { text-align: left; font-size: 12px; font-weight: 600; color: var(--ink-soft); border-bottom: 1px solid var(--line); padding: 5px 6px; }
+td { padding: 5px 6px; border-bottom: 1px solid #edf2f3; vertical-align: top; }
+th.r, td.r { text-align: right; white-space: nowrap; }
+.split { text-align: right; font-size: 12px; color: var(--ink-soft); padding: 7px 12px 8px; }
+.net { display: flex; justify-content: space-between; align-items: center; background: var(--dark); color: #fff; padding: 8px 12px; font-weight: 600; }
+.net .amt { font-size: 15px; }
+
+.grand { margin-top: 16px; background: var(--dark); color: #fff; border-radius: 10px; padding: 14px 16px; break-inside: avoid; page-break-inside: avoid; }
+.grand .top { display: flex; justify-content: space-between; align-items: baseline; }
+.grand .top span { font-size: 15px; font-weight: 600; }
+.grand .top b { font-size: 24px; }
+.grand .cells { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 12px; }
+.grand .cells div { background: rgba(255, 255, 255, .1); border-radius: 6px; padding: 7px 10px; }
+.grand .cells .k { display: block; font-size: 12px; opacity: .8; }
+.grand .cells .v { font-weight: 600; font-size: 14px; }
+.empty { text-align: center; color: var(--ink-soft); padding: 40px 0; border: 1px dashed var(--line); border-radius: 8px; }
+.foot { margin-top: 18px; text-align: center; font-size: 12px; color: var(--ink-soft); }
+
+.capturing { padding: 0; background: #fff; }
+.capturing .sheet { box-shadow: none; border-radius: 0; margin: 0; }
+@media print {
+  * { -webkit-print-color-adjust: exact !important; print-color-adjust: exact !important; }
+  html, body { background: #fff; }
+  body { padding: 0; }
+  .sheet { box-shadow: none; border-radius: 0; margin: 0; min-height: 0; }
+}
+</style>
+</head>
+<body>
+<div class="sheet" id="sheet" data-file="<?= d.docNo ?>.pdf" data-paper="a4">
+  <div class="head">
+    <div><h1>ใบสรุปยอดตัวแทน</h1><div class="co"><?= d.settings.CO_NAME || "" ?></div></div>
+    <div class="agent"><?= d.agent ?></div>
+  </div>
+
+  <div class="info">
+    <div><span class="k">วันที่สรุป</span><span class="v"><?= d.dateText ?></span></div>
+    <div><span class="k">เลขที่เอกสาร</span><span class="v"><?= d.docNo ?></span></div>
+    <div><span class="k">จำนวนรายการ</span><span class="v"><?= d.bills.length ?> บิล</span></div>
+  </div>
+
+  <? if (!d.bills.length) { ?><div class="empty">ไม่มีบิลในช่วงนี้</div><? } ?>
+  <? for (var i = 0; i < d.bills.length; i++) { var b = d.bills[i]; ?>
+  <div class="bill">
+    <div class="bill-head"><b>บิล <?= b.n ?> <span class="doc">· #<?= b.docNo ?></span></b><span class="dt"><?= b.date ?></span></div>
+    <div class="who"><div>ลูกค้า: <b><?= b.customer ?></b></div><? if (b.note) { ?><div class="ship">จัดส่ง: <?= b.note ?></div><? } ?></div>
+    <table>
+      <thead><tr><th>สินค้า</th><th class="r">จำนวน</th><th class="r">ราคา</th><th class="r">รวม</th></tr></thead>
+      <tbody>
+        <? for (var j = 0; j < b.lines.length; j++) { var l = b.lines[j]; ?>
+        <tr><td><?= l.name ?></td><td class="r num"><?= q(l.qty) ?> <?= l.unit ?></td><td class="r num">฿<?= f(l.price) ?></td><td class="r num">฿<?= f(l.amount) ?></td></tr>
+        <? } ?>
+      </tbody>
+    </table>
+    <div class="split num">สินค้า ฿<?= f(b.goods) ?><? if (b.discount) { ?> · ส่วนลด ฿<?= f(b.discount) ?><? } ?> · ค่าส่ง ฿<?= f(b.ship) ?></div>
+    <div class="net"><span>รวมสุทธิ (<?= q(b.pieces) ?> ชิ้น)</span><span class="amt num">฿<?= f(b.net) ?></span></div>
+  </div>
+  <? } ?>
+
+  <div class="grand">
+    <div class="top"><span>ยอดสรุปรวมทั้งสิ้น</span><b class="num">฿<?= f(d.totals.net) ?></b></div>
+    <div class="cells">
+      <div><span class="k">ค่าสินค้า</span><span class="v num">฿<?= f(d.totals.goods) ?></span></div>
+      <div><span class="k">ค่าส่ง</span><span class="v num">฿<?= f(d.totals.ship) ?></span></div>
+      <div><span class="k">ส่วนลด</span><span class="v num">฿<?= f(d.totals.discount) ?></span></div>
+    </div>
+  </div>
+
+  <div class="foot">พิมพ์เมื่อ <?= d.printedAt ?> · ระบบบริหารจัดการ ERP</div>
+</div>
+<?!= include_("DocPdf") ?>
+</body>
+</html>

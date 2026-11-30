@@ -27,3 +27,7 @@ test('receive: whole, non-negative numbers on known lines only', () => {
 test('receive: the PO total follows what actually arrived', () => {
   assert.equal(O.receivedTotal([{LineNo:1, Qty:10, UnitCost:1250.5, QtyRecv:8}, {LineNo:2, Qty:3, UnitCost:100, QtyRecv:0}, {LineNo:3, Qty:2, UnitCost:10}]), 10024);
 });
+test('shipping fee: blank is 0, money is rounded, negative or text is refused', () => {
+  assert.equal(O.shippingFee(''), 0); assert.equal(O.shippingFee(undefined), 0); assert.equal(O.shippingFee('1,210.456'), 1210.46); assert.equal(O.shippingFee(210), 210);
+  assert.throws(() => O.shippingFee(-1), /ค่าจัดส่ง/); assert.throws(() => O.shippingFee('abc'), /ค่าจัดส่ง/);
+});

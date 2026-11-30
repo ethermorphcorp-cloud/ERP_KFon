@@ -60,6 +60,14 @@ var Order = (function () {
     return r2(lines.reduce(function (a, l) { var q = l.QtyRecv === null || l.QtyRecv === undefined || l.QtyRecv === '' ? l.Qty : l.QtyRecv; return a + (Number(q) || 0) * (Number(l.UnitCost) || 0); }, 0));
   }
 
-  return { METHODS: METHODS, totals: totals, payStatus: payStatus, validatePay: validatePay, validateLines: validateLines, receiveQty: receiveQty, receivedTotal: receivedTotal };
+  /** Shipping fee on a bill (charged to the Sale, not revenue): blank = 0, '1,210' ok, negative or not a number is refused. */
+  function shippingFee(v) {
+    if (v === undefined || v === null || String(v).trim() === '') return 0;
+    var n = Number(String(v).replace(/,/g, ''));
+    if (!(n >= 0) || !isFinite(n)) throw new Error('ค่าจัดส่งต้องเป็นตัวเลขตั้งแต่ 0');
+    return r2(n);
+  }
+
+  return { shippingFee: shippingFee, METHODS: METHODS, totals: totals, payStatus: payStatus, validatePay: validatePay, validateLines: validateLines, receiveQty: receiveQty, receivedTotal: receivedTotal };
 })();
 if (typeof module !== 'undefined') module.exports = Order;

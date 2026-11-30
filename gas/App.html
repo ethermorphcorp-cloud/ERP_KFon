@@ -288,15 +288,16 @@ function drawer(o) {
 }
 
 /* ---- documents: preview (iframe), print, save as PDF ---- */
-function docHtml(docNo) {
+function docHtml(docNo, load) {
+  if (load) return load();   // a custom document (e.g. the agent summary): always fresh
   if (DocCache[docNo]) return Promise.resolve(DocCache[docNo]);
   return api('getDocHtml', docNo).then(function (h) { DocCache[docNo] = h; return h; });
 }
-/** Renders the printable document inside `box`, scaled to the box width. Resolves with the iframe. */
-function docPreview(box, docNo) {
+/** Renders the printable document inside `box`, scaled to the box width. Resolves with the iframe. `load` (optional) fetches the HTML instead of getDocHtml. */
+function docPreview(box, docNo, load) {
   box.classList.add('doc-pv');
   box.innerHTML = '<div class="doc-pv__skel" aria-label="กำลังเตรียมเอกสาร" role="status"><span class="rt-skel rt-skel--lg" style="width:45%"></span><span class="rt-skel" style="width:70%"></span><span class="rt-skel" style="width:60%"></span><span class="rt-skel" style="width:100%;height:120px"></span><span class="rt-skel" style="width:40%;margin-left:auto"></span></div>';
-  return docHtml(docNo).then(function (html) {
+  return docHtml(docNo, load).then(function (html) {
     var f = document.createElement('iframe'), W = /size:\s*A5/.test(html) ? 640 : 860;
     f.className = 'doc-pv__frame'; f.title = 'ตัวอย่างเอกสาร ' + docNo; f.style.width = W + 'px';
     var fit = function () {

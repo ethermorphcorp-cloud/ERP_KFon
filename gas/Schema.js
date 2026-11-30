@@ -22,7 +22,7 @@ var SCHEMA = {
   Lots: ['LotID','Entity','SKU','ReceivedDate','SourceDoc','BottlesIn','BottlesLeft','CostPerBottle','Expiry'],
   StockMoves: ['MoveID','Date','Entity','SKU','LotID','Bottles','Type','RefDoc'],
   Adjustments: ['DocNo','Date','Entity','SKU','ReasonType','CountedBottles','Bottles','Note','By'],
-  Sales: ['DocNo','Type','Entity','Date','CustomerID','AgentID','GroupID','CreatedBy','Subtotal','Discount','Total','CostTotal','PayMethod','PayNote','Status','LinkedDoc','Note'],
+  Sales: ['DocNo','Type','Entity','Date','CustomerID','AgentID','GroupID','CreatedBy','Subtotal','Discount','Total','CostTotal','PayMethod','PayNote','Status','LinkedDoc','Note','ShippingFee'],
   SaleLines: ['DocNo','LineNo','Kind','SKU','Unit','Description','Qty','UnitPrice','Amount','UnitCost','CostTotal','Source','DeliveryDate','DeliveredAt','Note','ClinicBorrow','ClinicID','ReturnedAt','AllocJSON'],
   Commissions: ['Date','DocNo','UserID','GroupID','Unit','Qty','PerUnit','Amount'],
   Payments: ['PayID','DocNo','Date','Amount','Method','Note','By'],
