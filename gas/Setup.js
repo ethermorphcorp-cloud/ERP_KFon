@@ -97,6 +97,8 @@ var DEMO_USERNAMES_ = ['co_admin', 'staff1', 'staff2', 'staff3'];
  * Run from the editor on a COPY of the spreadsheet (or before go-live), after setupProject.
  * Loads 3 months of demo data (2026-09-01 … 2026-11-28) so every report and the Dashboard have rows.
  * Refuses when transactions or demo master data already exist. New users get temporary passwords (see the log).
+ * Also fills sample letterheads (บริษัท / คุณฝน, only the fields still empty) and adds one bill dated today:
+ * company stock + คุณฝน stock + an "other" line, with discount and shipping, so SO + CS and both sides' profit can be checked.
  */
 function seedDemoData3m(seed) {
   assertOwner_();
@@ -157,9 +159,46 @@ function seedDemoData3m(seed) {
 
   _rowsCache_ = {};
   CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  log.push(seedLetterheads_());
+  log.push(seedTodayBill_(existing.filter(function (u) { return u.Role === 'super'; })[0]));
   bumpDataVer_();
   Logger.log(log.join('\n'));
   return log.join('\n');
+}
+
+var DEMO_LETTERHEADS_ = {
+  CO_NAME: 'บริษัท ตัวอย่าง เฮลท์แคร์ จำกัด', CO_ADDRESS: '88/8 อาคารตัวอย่าง ชั้น 5 ถ.รัชดาภิเษก แขวงดินแดง เขตดินแดง กรุงเทพฯ 10400', CO_TAXID: '0105569000123', CO_PHONE: '02-000-1234',
+  FON_NAME: 'ร้านคุณฝน บิวตี้ช็อป', FON_ADDRESS: '99/1 ถ.นิมมานเหมินท์ ต.สุเทพ อ.เมือง จ.เชียงใหม่ 50200', FON_TAXID: '3500100000001', FON_PHONE: '089-000-5678'
+};
+/** Sample letterheads for both sides; a field that already has a value is left alone. */
+function seedLetterheads_() {
+  var cur = settingsMap_(), out = {};
+  Object.keys(DEMO_LETTERHEADS_).forEach(function (k) { if (!String(cur[k] || '').trim()) out[k] = DEMO_LETTERHEADS_[k]; });
+  if (!Object.keys(out).length) return 'หัวกระดาษ: มีข้อมูลอยู่แล้ว ไม่เปลี่ยน';
+  setSettings_(out);
+  CacheService.getScriptCache().remove(CONFIG.CACHE.SETTINGS);
+  return 'หัวกระดาษตัวอย่าง: ' + Object.keys(out).join(', ');
+}
+
+/** Today's sample bill (Sale ต้น → คุณมาลี): 2 company products, 2 คุณฝน products and one service line,
+ *  discount 100, shipping 60 (collected from the Sale). Made with createSale, so it also creates the CS and the commission. */
+function seedTodayBill_(superUser) {
+  if (!superUser) return 'บิลวันนี้: ข้าม (ไม่พบ Super admin)';
+  var token = 'seed-' + Utilities.getUuid(), s = sessionUser_(superUser), day = todayBkk_();
+  s.exp = Date.now() + 10 * 60000;
+  CacheService.getScriptCache().put(CONFIG.CACHE.SESSION_PREFIX + token, JSON.stringify(s), 600);
+  var line = function (sku, unit, qty) { return { kind: 'product', SKU: sku, Unit: unit, Qty: qty, DeliveryDate: day, Note: '', ClinicBorrow: false, ClinicID: '' }; };
+  try {
+    var r = createSale(token, { Type: 'SO', Date: day, AgentID: 'AG-002', CustomerID: 'CUS-0001', Discount: 100, ShippingFee: '60', PayMethod: 'TRANSFER', PayNote: '', Paid: true,
+      Note: 'ส่ง Kerry · ตัวอย่างบิลผสม (บริษัท → คุณฝน → ลูกค้า)',
+      lines: [line('BX-001', 'box', 2), line('BY-002', 'bottle', 3), line('BZ-015', 'box', 1), line('BW-016', 'bottle', 2),
+        { kind: 'other', Description: 'ค่าบริการแพ็กของขวัญ', Qty: 1, UnitPrice: 150, UnitCost: 50, DeliveryDate: day }] });
+    return 'บิลวันนี้ (' + day + '): ' + r.DocNo + (r.LinkedDoc ? ' + ' + r.LinkedDoc : '');
+  } catch (e) {
+    return 'บิลวันนี้: สร้างไม่สำเร็จ · ' + e.message;
+  } finally {
+    CacheService.getScriptCache().remove(CONFIG.CACHE.SESSION_PREFIX + token);
+  }
 }
 
 /**
