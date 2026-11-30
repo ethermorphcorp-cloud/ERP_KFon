@@ -623,8 +623,8 @@ body{background:
 @media (max-width:640px){.app-drawer__head,.app-drawer__body,.app-drawer__foot{padding-left:14px;padding-right:14px}.app-drawer__foot .rt-btn{flex:1 1 auto}.app-drawer__foot .sp{display:none}}
 @media (prefers-reduced-motion:reduce){.app-drawer,.app-drawer-bd{animation:none!important}}
 /* ---- document preview ---- */
-.doc-pv{position:relative;overflow:hidden;border:1px solid var(--line);border-radius:var(--radius-md);background:#e9efef;min-height:240px}
-.doc-pv__frame{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#e9efef}
+.doc-pv{position:relative;overflow:hidden;flex:none;border:1px solid var(--line);border-radius:var(--radius-md);background:#e9efef;min-height:240px}
+.doc-pv__frame{position:absolute;left:0;top:0;border:0;transform-origin:0 0;background:#e9efef;pointer-events:none}/* a picture of the page: wheel / touch scroll the drawer, not the frame */
 .doc-pv__skel{display:flex;flex-direction:column;gap:12px;margin:20px;padding:28px;background:#fff;border-radius:6px;box-shadow:0 2px 10px rgba(0,0,0,.06)}
 .dw-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:-4px 0 0}
 .dw-tabs button{all:unset;cursor:pointer;padding:8px 12px;font-size:14px;color:var(--ink-muted);border-bottom:2px solid transparent;margin-bottom:-1px}

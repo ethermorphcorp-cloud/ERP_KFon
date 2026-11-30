@@ -58,6 +58,8 @@ th.r, td.r { text-align: right; white-space: nowrap; }
 .grand .cells div { background: rgba(255, 255, 255, .1); border-radius: 6px; padding: 7px 10px; }
 .grand .cells .k { display: block; font-size: 12px; opacity: .8; }
 .grand .cells .v { font-weight: 600; font-size: 14px; }
+.per { border: 1px solid var(--line); border-radius: 8px; padding: 0 0 8px; margin-top: 16px; break-inside: avoid; page-break-inside: avoid; }
+.per-t { padding: 8px 12px; font-weight: 600; background: var(--zebra); border-bottom: 1px solid var(--line); margin-bottom: 4px; }
 .empty { text-align: center; color: var(--ink-soft); padding: 40px 0; border: 1px dashed var(--line); border-radius: 8px; }
 .foot { margin-top: 18px; text-align: center; font-size: 12px; color: var(--ink-soft); }
 
@@ -74,7 +76,7 @@ th.r, td.r { text-align: right; white-space: nowrap; }
 <body>
 <div class="sheet" id="sheet" data-file="<?= d.docNo ?>.pdf" data-paper="a4">
   <div class="head">
-    <div><h1>ใบสรุปยอดตัวแทน</h1><div class="co"><?= d.settings.CO_NAME || "" ?></div></div>
+    <div><h1>ใบสรุปยอดตัวแทน</h1><div class="co"><?= d.head.name || "" ?></div></div>
     <div class="agent"><?= d.agent ?></div>
   </div>
 
@@ -88,7 +90,7 @@ th.r, td.r { text-align: right; white-space: nowrap; }
   <? for (var i = 0; i < d.bills.length; i++) { var b = d.bills[i]; ?>
   <div class="bill">
     <div class="bill-head"><b>บิล <?= b.n ?> <span class="doc">· #<?= b.docNo ?></span></b><span class="dt"><?= b.date ?></span></div>
-    <div class="who"><div>ลูกค้า: <b><?= b.customer ?></b></div><? if (b.note) { ?><div class="ship">จัดส่ง: <?= b.note ?></div><? } ?></div>
+    <div class="who"><div>ลูกค้า: <b><?= b.customer ?></b><? if (b.agent) { ?> · Sale: <b><?= b.agent ?></b><? } ?></div><? if (b.note) { ?><div class="ship">จัดส่ง: <?= b.note ?></div><? } ?></div>
     <table>
       <thead><tr><th>สินค้า</th><th class="r">จำนวน</th><th class="r">ราคา</th><th class="r">รวม</th></tr></thead>
       <tbody>
@@ -99,6 +101,20 @@ th.r, td.r { text-align: right; white-space: nowrap; }
     </table>
     <div class="split num">สินค้า ฿<?= f(b.goods) ?><? if (b.discount) { ?> · ส่วนลด ฿<?= f(b.discount) ?><? } ?> · ค่าส่ง ฿<?= f(b.ship) ?></div>
     <div class="net"><span>รวมสุทธิ (<?= q(b.pieces) ?> ชิ้น)</span><span class="amt num">฿<?= f(b.net) ?></span></div>
+  </div>
+  <? } ?>
+
+  <? if (d.byAgent.length) { ?>
+  <div class="per">
+    <div class="per-t">สรุปแยกตาม Sale</div>
+    <table>
+      <thead><tr><th>Sale</th><th class="r">บิล</th><th class="r">ค่าสินค้า</th><th class="r">ส่วนลด</th><th class="r">ค่าส่ง</th><th class="r">รวมสุทธิ</th></tr></thead>
+      <tbody>
+        <? for (var k = 0; k < d.byAgent.length; k++) { var a = d.byAgent[k]; ?>
+        <tr><td><?= a.name ?></td><td class="r num"><?= a.bills ?></td><td class="r num">฿<?= f(a.goods) ?></td><td class="r num">฿<?= f(a.discount) ?></td><td class="r num">฿<?= f(a.ship) ?></td><td class="r num"><b>฿<?= f(a.net) ?></b></td></tr>
+        <? } ?>
+      </tbody>
+    </table>
   </div>
   <? } ?>
 

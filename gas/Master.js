@@ -190,7 +190,7 @@ function prefix_(type) {
   return v ? String(v) : type;
 }
 
-var SETTING_KEYS_ = ['CO_NAME', 'CO_ADDRESS', 'CO_TAXID', 'CO_PHONE', 'CO_LOGO', 'STOCK_NAME_CO', 'STOCK_NAME_FON'];
+var SETTING_KEYS_ = ['CO_NAME', 'CO_ADDRESS', 'CO_TAXID', 'CO_PHONE', 'CO_LOGO', 'FON_NAME', 'FON_ADDRESS', 'FON_TAXID', 'FON_PHONE', 'FON_LOGO', 'STOCK_NAME_CO', 'STOCK_NAME_FON'];
 
 var LOGO_MAX_CHARS_ = 45000; // one Sheets cell holds 50,000 characters
 var STOCK_NAME_DEFAULT_ = { CO: 'บริษัท', FON: 'คุณฝน' };
@@ -220,10 +220,11 @@ function saveSettings(token, kv) {
     if (!out[k]) throw new Error('กรุณาตั้งชื่อสต๊อก ' + e);
     if (out[k].length > 30) throw new Error('ชื่อสต๊อกยาวได้ไม่เกิน 30 ตัวอักษร');
   });
-  if (out.CO_LOGO) {
-    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(out.CO_LOGO) && !/^https:\/\/\S+$/.test(out.CO_LOGO)) throw new Error('รูปโลโก้ไม่ถูกต้อง');
-    if (out.CO_LOGO.length > LOGO_MAX_CHARS_) throw new Error('รูปโลโก้ใหญ่เกินไป');
-  }
+  ['CO_LOGO', 'FON_LOGO'].forEach(function (k) {
+    if (!out[k]) return;
+    if (!/^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+\/=]+$/.test(out[k]) && !/^https:\/\/\S+$/.test(out[k])) throw new Error('รูปโลโก้ไม่ถูกต้อง');
+    if (out[k].length > LOGO_MAX_CHARS_) throw new Error('รูปโลโก้ใหญ่เกินไป');
+  });
   var nCo = out.STOCK_NAME_CO !== undefined ? out.STOCK_NAME_CO : stockName_('CO'), nFon = out.STOCK_NAME_FON !== undefined ? out.STOCK_NAME_FON : stockName_('FON');
   if (nCo === nFon) throw new Error('ชื่อสต๊อกทั้ง 2 ต้องไม่ซ้ำกัน');
   var prefixes = {};

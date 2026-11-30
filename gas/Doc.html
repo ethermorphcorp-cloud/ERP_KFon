@@ -127,14 +127,14 @@ table.items tfoot .grand .amt { font-size: 15px; color: var(--accent-deep); }
   <div class="head">
     <div class="head-left">
       <div class="logo">
-        <div class="logo-fallback"><?= String(d.settings.CO_NAME || "บ").charAt(0) ?></div>
-        <? if (d.settings.CO_LOGO) { ?><img class="logo-img" src="<?= d.settings.CO_LOGO ?>" alt="" onerror="this.style.display='none'"><? } ?>
+        <div class="logo-fallback"><?= String(d.head.name || "บ").charAt(0) ?></div>
+        <? if (d.head.logo) { ?><img class="logo-img" src="<?= d.head.logo ?>" alt="" onerror="this.style.display='none'"><? } ?>
       </div>
       <div>
-        <p class="co-name"><?= d.settings.CO_NAME || "บริษัท" ?></p>
-        <p class="co-meta">ที่อยู่ : <?= d.settings.CO_ADDRESS || "-" ?></p>
-        <p class="co-meta">เลขผู้เสียภาษี : <?= d.settings.CO_TAXID || "-" ?></p>
-        <p class="co-meta">โทรศัพท์ : <?= d.settings.CO_PHONE || "-" ?></p>
+        <p class="co-name"><?= d.head.name || "บริษัท" ?></p>
+        <p class="co-meta">ที่อยู่ : <?= d.head.address || "-" ?></p>
+        <p class="co-meta">เลขผู้เสียภาษี : <?= d.head.taxId || "-" ?></p>
+        <p class="co-meta">โทรศัพท์ : <?= d.head.phone || "-" ?></p>
       </div>
     </div>
     <div class="head-right">

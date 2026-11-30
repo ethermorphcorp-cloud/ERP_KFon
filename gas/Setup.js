@@ -35,7 +35,7 @@ function setupProject(password) {
 
   var have = {};
   getRows_('Settings').forEach(function (r) { have[r.Key] = true; });
-  var defaults = { CO_NAME: '', CO_ADDRESS: '', CO_TAXID: '', CO_PHONE: '', CO_LOGO: '',
+  var defaults = { CO_NAME: '', CO_ADDRESS: '', CO_TAXID: '', CO_PHONE: '', CO_LOGO: '', FON_NAME: '', FON_ADDRESS: '', FON_TAXID: '', FON_PHONE: '', FON_LOGO: '',
     ROOT_FOLDER_ID: CONFIG.DEFAULT_ROOT_FOLDER_ID, BACKUP_LAST_AT: '', BACKUP_LAST_STATUS: '' };
   CONFIG.DOC_TYPES.forEach(function (t) { defaults['PREFIX_' + t] = t; });
   appendRows_('Settings', Object.keys(defaults).filter(function (k) { return !have[k]; })

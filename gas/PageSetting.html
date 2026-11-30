@@ -239,39 +239,56 @@ Pages.Setting = {
   },
   openBusiness: function (target) {
     call('getSettings').then(function (st) {
-      var fields = [
-        { key: 'CO_NAME', label: 'ชื่อบริษัท (หัวเอกสาร)', req: true, span: true },
-        { key: 'CO_ADDRESS', label: 'ที่อยู่', type: 'textarea', span: true },
-        { key: 'CO_TAXID', label: 'เลขประจำตัวผู้เสียภาษี' },
-        { key: 'CO_PHONE', label: 'เบอร์โทร' }];
-      var logo = st.CO_LOGO || '';
-      var m = modal({ inline: target, title: 'ข้อมูลกิจการ', sub: 'ใช้เป็นหัวเอกสาร SO / CO / CS / PO (หัวบริษัทเท่านั้น)', width: 680, body: '<div class="lg-pick"><div class="lg-pick__img" id="biLogoImg"></div><div class="lg-pick__txt"><div class="rt-label" style="margin:0">โลโก้บริษัท</div>' +
-          '<div class="rt-help" style="margin:2px 0 10px">ใช้ที่หัวเอกสารและแถบเมนูด้านซ้าย · PNG / JPG / WebP ไม่เกิน 5 MB (ระบบย่อให้อัตโนมัติ)</div>' +
-          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="biLogoBtn">' + icon('cloud', 'rt-icon--sm') + '<span id="biLogoUp">อัปโหลดรูป</span></button><input type="file" id="biLogoFile" accept="image/png,image/jpeg,image/webp" hidden>' +
-          '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="biLogoDel">' + icon('trash', 'rt-icon--sm') + 'ลบรูป</button></div></div></div>' + formHtml(fields, st),
+      var cur = 'CO', logos = { CO: st.CO_LOGO || '', FON: st.FON_LOGO || '' };
+      var USE = { CO: 'หัวเอกสาร CO / CS / PO ของ' + ENTITY_LABEL.CO + ' และโลโก้ที่แถบเมนูด้านซ้าย', FON: 'หัวเอกสาร SO / PO ของ' + ENTITY_LABEL.FON + ' และใบสรุปยอดตัวแทน · เว้นชื่อว่างไว้ = ใช้หัว' + ENTITY_LABEL.CO };
+      var fieldsOf = function (e) { return [
+        { key: e + '_NAME', label: 'ชื่อกิจการ (หัวเอกสาร)', req: e === 'CO', span: true },
+        { key: e + '_ADDRESS', label: 'ที่อยู่', type: 'textarea', span: true },
+        { key: e + '_TAXID', label: 'เลขประจำตัวผู้เสียภาษี' },
+        { key: e + '_PHONE', label: 'เบอร์โทร' }]; };
+      var pane = function (e) {
+        return '<div data-biz="' + e + '"' + (e === cur ? '' : ' hidden') + '><p class="rt-help" style="margin:0 0 12px">' + esc(USE[e]) + '</p>' +
+          '<div class="lg-pick"><div class="lg-pick__img" data-lg-img></div><div class="lg-pick__txt"><div class="rt-label" style="margin:0">โลโก้</div>' +
+          '<div class="rt-help" style="margin:2px 0 10px">PNG / JPG / WebP ไม่เกิน 5 MB (ระบบย่อให้อัตโนมัติ)</div>' +
+          '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-lg-btn>' + icon('cloud', 'rt-icon--sm') + '<span data-lg-up>อัปโหลดรูป</span></button><input type="file" data-lg-file accept="image/png,image/jpeg,image/webp" hidden>' +
+          '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-lg-del>' + icon('trash', 'rt-icon--sm') + 'ลบรูป</button></div></div></div>' + formHtml(fieldsOf(e), st) + '</div>';
+      };
+      var m = modal({ inline: target, title: 'ข้อมูลกิจการ', sub: 'หัวเอกสารแยกตามเจ้าของสต๊อก', width: 680,
+        body: '<div class="app-seg" role="radiogroup" aria-label="หัวเอกสารของ" id="biEnt" style="margin-bottom:16px">' + ['CO', 'FON'].map(function (e) { return '<button type="button" role="radio" data-e="' + e + '">' + esc(ENTITY_LABEL[e]) + '</button>'; }).join('') + '</div>' + pane('CO') + pane('FON'),
         foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="biSave">บันทึก</button>' });
-      var showLogo = function () {
-        $('#biLogoImg', m).innerHTML = logo ? '<img src="' + esc(logo) + '" alt="โลโก้บริษัท">' : icon('building');
-        $('#biLogoImg', m).classList.toggle('is-empty', !logo);
-        $('#biLogoUp', m).textContent = logo ? 'เปลี่ยนรูป' : 'อัปโหลดรูป';
-        $('#biLogoDel', m).hidden = !logo;
+      var showLogo = function (e) {
+        var box = $('[data-biz="' + e + '"]', m), lg = logos[e];
+        $('[data-lg-img]', box).innerHTML = lg ? '<img src="' + esc(lg) + '" alt="โลโก้ ' + esc(ENTITY_LABEL[e]) + '">' : icon('building');
+        $('[data-lg-img]', box).classList.toggle('is-empty', !lg);
+        $('[data-lg-up]', box).textContent = lg ? 'เปลี่ยนรูป' : 'อัปโหลดรูป';
+        $('[data-lg-del]', box).hidden = !lg;
       };
-      showLogo();
-      $('#biLogoFile', m).onchange = function () {
-        var f = this.files && this.files[0]; this.value = '';
-        if (!f) return;
-        if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return toast('error', 'รองรับเฉพาะ PNG / JPG / WebP');
-        if (f.size > 5 * 1024 * 1024) return toast('error', 'ไฟล์ใหญ่เกิน 5 MB');
-        logoDataUrl(f).then(function (d) { logo = d; showLogo(); }, function (e) { toast('error', e.message || 'อ่านรูปไม่สำเร็จ'); });
+      var showEnt = function () {
+        $$('#biEnt [data-e]', m).forEach(function (b) { var on = b.getAttribute('data-e') === cur; b.classList.toggle('is-active', on); b.setAttribute('aria-checked', on); });
+        $$('[data-biz]', m).forEach(function (d) { d.hidden = d.getAttribute('data-biz') !== cur; });
       };
-      $('#biLogoBtn', m).onclick = function () { $('#biLogoFile', m).click(); };
-      $('#biLogoDel', m).onclick = function () { logo = ''; showLogo(); };
+      $$('#biEnt [data-e]', m).forEach(function (b) { b.onclick = function () { cur = b.getAttribute('data-e'); showEnt(); }; });
+      ['CO', 'FON'].forEach(function (e) {
+        var box = $('[data-biz="' + e + '"]', m);
+        $('[data-lg-file]', box).onchange = function () {
+          var f = this.files && this.files[0]; this.value = '';
+          if (!f) return;
+          if (!/^image\/(png|jpeg|webp)$/.test(f.type)) return toast('error', 'รองรับเฉพาะ PNG / JPG / WebP');
+          if (f.size > 5 * 1024 * 1024) return toast('error', 'ไฟล์ใหญ่เกิน 5 MB');
+          logoDataUrl(f).then(function (d) { logos[e] = d; showLogo(e); }, function (err) { toast('error', err.message || 'อ่านรูปไม่สำเร็จ'); });
+        };
+        $('[data-lg-btn]', box).onclick = function () { $('[data-lg-file]', box).click(); };
+        $('[data-lg-del]', box).onclick = function () { logos[e] = ''; showLogo(e); };
+        showLogo(e);
+      });
+      showEnt();
       $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
       $('#biSave', m).onclick = function () {
-        var o = readForm(fields, m), miss = missingReq(fields, o);
-        if (miss) return toast('error', miss);
-        o.CO_LOGO = logo;
-        call('saveSettings', o).then(function () { toast('success', 'บันทึกข้อมูลกิจการแล้ว'); return getMaster(true); });
+        var o = {}, miss = '';
+        ['CO', 'FON'].forEach(function (e) { var f = fieldsOf(e), r = readForm(f, m); miss = miss || missingReq(f, r); Object.keys(r).forEach(function (k) { o[k] = r[k]; }); });
+        if (miss) { cur = 'CO'; showEnt(); return toast('error', miss); }
+        o.CO_LOGO = logos.CO; o.FON_LOGO = logos.FON;
+        call('saveSettings', o).then(function () { toast('success', 'บันทึกข้อมูลกิจการแล้ว', ENTITY_LABEL.CO + ' · ' + ENTITY_LABEL.FON); return getMaster(true); });
       };
     });
   },

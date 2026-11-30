@@ -62,8 +62,8 @@ function reportPager(page, pages) {
 }
 /** ใบสรุปยอดตัวแทน: one Sale's bills over [from, to], with print / save PDF. */
 function openAgentSummary(agentId, from, to) {
-  var a = (State.master.saleAgents || []).filter(function (x) { return x.AgentID === agentId; })[0], name = a ? a.Name : agentId;
-  var key = 'SR-' + String(to).replace(/-/g, '') + '-' + name, frame = null;
+  var a = (State.master.saleAgents || []).filter(function (x) { return x.AgentID === agentId; })[0], name = !agentId ? 'ทุก Sale' : a ? a.Name : agentId;
+  var key = 'SR-' + String(to).replace(/-/g, '') + '-' + (agentId ? name : 'ALL'), frame = null;
   var dw = drawer({ title: 'ใบสรุปยอดตัวแทน · ' + name, width: 920, sub: '<span>' + fmtDate(from) + (to !== from ? ' – ' + fmtDate(to) : '') + ' · บิลขายที่ไม่ยกเลิก · ค่าส่งเก็บจาก Sale</span>',
     body: '<div id="srDoc"></div>', foot: docButtons() + '<span class="sp"></span><button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
   docPreview($('#srDoc', dw), key, function () { return api('getAgentSummaryHtml', { AgentID: agentId, from: from, to: to }); }).then(function (f) { frame = f; }, function () { /* message shown in the box */ });
@@ -225,7 +225,8 @@ Pages.Report = {
     if (this.pv && !dims.some(function (x) { return x.k === self.pv; })) this.pv = '';
     var pv = this.pv;
     $('#rpPv', el).innerHTML = dims.length ? '<label class="rt-label" for="rpDim" style="margin:0">จัดกลุ่มตาม</label><select class="rt-select" id="rpDim" style="max-width:220px"><option value="">ไม่จัดกลุ่ม</option>' + dims.map(function (x) { return '<option value="' + esc(x.k) + '"' + (x.k === pv ? ' selected' : '') + '>' + esc(x.l) + '</option>'; }).join('') + '</select>' +
-      (pv ? '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-pvall="open">ขยายทั้งหมด</button><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-pvall="close">ย่อทั้งหมด</button>' : '') : '';
+      (pv ? '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-pvall="open">ขยายทั้งหมด</button><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-pvall="close">ย่อทั้งหมด</button>' : '') +
+      (c.r === 'sales_by_agent' && rows.length ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="rpSrAll" style="margin-left:auto" title="ใบสรุปของทุก Sale ตามช่วงวันที่ที่เลือก">' + icon('copy', 'rt-icon--sm') + 'ใบสรุปทั้งช่วง (ทุก Sale)</button>' : '') : '';
     var keyOf = function (r) { if (pv === '@month') return String(r.Date || '').slice(0, 7) || '–'; var v = r[pv]; return v === undefined || v === null || v === '' ? '–' : String(v); };
     var labelOf = function (k) { return pv === '@month' && /^\d{4}-\d{2}$/.test(k) ? ymLabel(k.replace('-', '')) : k; };
     var sumKeys = d.headers.filter(function (h) { return h.num && typeof d.totals[h.key] === 'number'; }).map(function (h) { return h.key; });
@@ -252,7 +253,8 @@ Pages.Report = {
     var span = firstSum > 0 ? firstSum : d.headers.length + (act ? 1 : 0);   // the group label spans the text columns
     var body = pv ? shown.map(function (g, n) {
       var gi = first + n, closed = !all && !!self.pvClosed[g.k];
-      return '<tr class="pv-g" data-g="' + esc(g.k) + '" tabindex="0" role="button" aria-expanded="' + !closed + '"><td colspan="' + span + '"><span class="pv-caret" aria-hidden="true">' + (closed ? '▸' : '▾') + '</span>' + esc(labelOf(g.k)) + '<span class="pv-n">' + g.rows.length + ' รายการ</span>' + (c.r === 'sales_by_agent' && pv === 'Agent' && g.rows[0].AgentID ? '<button class="rt-btn rt-btn--secondary rt-btn--sm pv-sr" type="button" data-srg="' + esc(g.rows[0].AgentID) + '">' + icon('copy', 'rt-icon--sm') + 'ใบสรุปทั้งช่วง</button>' : '') + '</td>' +
+      return '<tr class="pv-g" data-g="' + esc(g.k) + '" tabindex="0" role="button" aria-expanded="' + !closed + '"><td colspan="' + span + '"><span class="pv-caret" aria-hidden="true">' + (closed ? '▸' : '▾') + '</span>' + esc(labelOf(g.k)) + '<span class="pv-n">' + g.rows.length + ' รายการ</span>' + (c.r === 'sales_by_agent' && pv === 'Agent' && g.rows[0].AgentID ? '<button class="rt-btn rt-btn--secondary rt-btn--sm pv-sr" type="button" data-srg="' + esc(g.rows[0].AgentID + '|' + self.f.from + '|' + self.f.to) + '">' + icon('copy', 'rt-icon--sm') + 'ใบสรุปทั้งช่วง</button>'
+        : c.r === 'sales_by_agent' && pv === 'Date' && /^\d{4}-\d{2}-\d{2}$/.test(g.k) ? '<button class="rt-btn rt-btn--secondary rt-btn--sm pv-sr" type="button" data-srg="' + esc('|' + g.k + '|' + g.k) + '" title="ใบสรุปของทุก Sale ในวันนี้">' + icon('copy', 'rt-icon--sm') + 'ใบสรุปทั้งวัน</button>' : '') + '</td>' +
         d.headers.slice(span).map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.num && g.sum[h.key] !== undefined ? fmt(h, g.sum[h.key]) : '') + '</td>'; }).join('') + (act && span < d.headers.length ? '<td></td>' : '') + '</tr>' + g.rows.map(function (r) { return rowHtml(r, gi, closed); }).join('');
     }).join('') : shown.map(function (r) { return rowHtml(r); }).join('');
     $('#rpTable', el).innerHTML = rows.length ? '<table class="rt-table' + (pv ? ' rp-pivot' : '') + '"><thead><tr>' + d.headers.map(function (h) { return '<th' + (h.num ? ' class="num"' : '') + '>' + esc(h.label) + '</th>'; }).join('') + (act ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' + body +
@@ -272,7 +274,8 @@ Pages.Report = {
       var go = function () { var p = tr.getAttribute('data-sr').split('|'); openAgentSummary(p[0], p[1], p[1]); };
       tr.onclick = go; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); go(); } };
     });
-    $$('#rpTable [data-srg]', el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); openAgentSummary(b.getAttribute('data-srg'), self.f.from, self.f.to); }; b.onkeydown = function (e) { e.stopPropagation(); }; });
+    $$('#rpTable [data-srg]', el).forEach(function (b) { b.onclick = function (e) { e.stopPropagation(); var p = b.getAttribute('data-srg').split('|'); openAgentSummary(p[0], p[1], p[2]); }; b.onkeydown = function (e) { e.stopPropagation(); }; });
+    var srAll = $('#rpSrAll', el); if (srAll) srAll.onclick = function () { openAgentSummary('', self.f.from, self.f.to); };
     $$('[data-ret]', el).forEach(function (b) {
       b.onclick = function () {
         var p = b.getAttribute('data-ret').split('|'), r = rows.filter(function (x) { return x.DocNo === p[0] && String(x.LineNo) === p[1]; })[0];
