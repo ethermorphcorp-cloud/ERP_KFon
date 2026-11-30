@@ -98,9 +98,11 @@ function createSale(token, o) {
     var docNo = DocNo.format(prefix_(type), ym, seq);
     var hasCo = type === 'SO' && priced.some(function (l) { return l.Source === 'CO'; });
     var csNo = hasCo ? DocNo.format(prefix_('CS'), ym, seq) : '';
+    var now = nowBkk_(), sameDay = function (l) { return !l.ClinicBorrow && String(l.DeliveryDate) === String(o.Date); };   // delivered on the bill date = delivered at save
+    var allDone = priced.every(sameDay);
     var heads = [{ DocNo: docNo, Type: type, Entity: entity, Date: o.Date, CustomerID: customerId, AgentID: agent ? agent.AgentID : '', GroupID: groupId,
       CreatedBy: s.name, Subtotal: tot.Subtotal, Discount: tot.Discount, Total: tot.Total, CostTotal: costTotal, PayMethod: o.PayMethod,
-      PayNote: String(o.PayNote || '').trim(), Status: 'OPEN', LinkedDoc: csNo, Note: String(o.Note || '').trim(), ShippingFee: shipFee }];
+      PayNote: String(o.PayNote || '').trim(), Status: allDone ? 'DELIVERED' : 'OPEN', LinkedDoc: csNo, Note: String(o.Note || '').trim(), ShippingFee: shipFee }];
     if (hasCo) heads.push({ DocNo: csNo, Type: 'CS', Entity: 'CO', Date: o.Date, CustomerID: '', AgentID: '', GroupID: '', CreatedBy: s.name,
       Subtotal: round2_(csTotal), Discount: 0, Total: round2_(csTotal), CostTotal: round2_(csCost), PayMethod: 'CREDIT', PayNote: '',
       Status: 'OPEN', LinkedDoc: docNo, Note: 'สร้างอัตโนมัติจาก ' + docNo, ShippingFee: 0 });
@@ -108,7 +110,7 @@ function createSale(token, o) {
     appendRows_('SaleLines', priced.map(function (l, i) {
       return { DocNo: docNo, LineNo: i + 1, Kind: l.kind, SKU: l.kind === 'product' ? l.SKU : '', Unit: l.kind === 'product' ? l.Unit : '',
         Description: l.Description, Qty: l.Qty, UnitPrice: l.UnitPrice, Amount: l.Amount, UnitCost: l.UnitCost, CostTotal: l.CostTotal,
-        Source: l.Source, DeliveryDate: l.DeliveryDate, DeliveredAt: '', Note: l.Note, ClinicBorrow: l.ClinicBorrow, ClinicID: l.ClinicID,
+        Source: l.Source, DeliveryDate: l.DeliveryDate, DeliveredAt: sameDay(l) ? now : '', Note: l.Note, ClinicBorrow: l.ClinicBorrow, ClinicID: l.ClinicID,
         ReturnedAt: '', AllocJSON: l.AllocJSON };
     }));
     var moves = [];

@@ -218,7 +218,15 @@ function missingReq(fields, o) { var f = fields.filter(function (x) { return x.r
 /* ---- product search box: attaches a dropdown to `input`; list() returns products; onPick(product) ---- */
 function productPicker(input, list, onPick, extraItem) {
   var menu = null, items = [];
-  var close = function () { if (menu) { menu.remove(); menu = null; } };
+  var place = function () {
+    if (!menu) return;
+    var r = input.getBoundingClientRect();
+    if (!r.width || r.bottom < 0 || r.top > window.innerHeight) return close();   // field scrolled out of view
+    var below = window.innerHeight - r.bottom - 8, h = menu.offsetHeight;
+    menu.style.top = (h > below && r.top > below ? Math.max(8, r.top - 4 - h) : r.bottom + 4) + 'px';
+    menu.style.left = r.left + 'px'; menu.style.minWidth = Math.max(r.width, 280) + 'px';
+  };
+  var close = function () { if (menu) { menu.remove(); menu = null; window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); } };
   var open = function () {
     var q = input.value.trim().toLowerCase();
     items = list().filter(function (p) { return !q || (p.SKU + ' ' + p.Name).toLowerCase().indexOf(q) > -1; }).slice(0, 30);
@@ -238,6 +246,8 @@ function productPicker(input, list, onPick, extraItem) {
       var p = items[Number(b.getAttribute('data-i'))]; close(); onPick(p);
     });
     document.body.appendChild(menu);
+    place();
+    window.addEventListener('scroll', place, true); window.addEventListener('resize', place);
   };
   input.addEventListener('focus', open);
   input.addEventListener('input', open);

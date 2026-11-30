@@ -88,6 +88,7 @@ Pages.Sell = {
           '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงิน</th>' + (cost ? '<th class="num">ต้นทุน</th>' : '') + '<th>จัดส่ง</th><th class="actions"></th></tr></thead><tbody id="sbLines"></tbody></table></div></div>' +
           '<div class="doc-sum" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px"><div id="sbPay"></div><div class="tot" id="sbTot"></div></div></div>',
       foot: docButtons() + (d.linked && d.linked.Type === 'CS' ? '<button class="rt-btn rt-btn--ghost" type="button" id="sbPrintCs">' + icon('print') + esc(d.linked.DocNo) + '</button>' : '') + '<span class="sp"></span>' +
+        (own && live && h.Type !== 'CS' && d.lines.some(function (l) { return !l.ClinicBorrow && !l.DeliveredAt; }) ? '<button class="rt-btn rt-btn--secondary" type="button" data-act="deliverAll">' + icon('truck') + 'จัดส่งทั้งหมด</button>' : '') +
         (own && live ? '<button class="rt-btn rt-btn--secondary" type="button" data-act="edit">' + icon('edit') + 'แก้ไขข้อมูล</button><button class="rt-btn rt-btn--danger" type="button" data-act="cancel">ยกเลิกบิล</button>' : '') +
         (own && live && h.Outstanding > 0 ? '<button class="rt-btn rt-btn--primary" type="button" data-act="pay">' + icon('coins') + 'รับชำระ</button>' : '') });
     var frame = null;
@@ -148,7 +149,7 @@ Pages.Sell = {
         '</div></section>' +
         '<section class="rt-card doc-sec" style="overflow:hidden"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">2</span>รายการ</h3><span class="rt-help" id="sPriceSrc"></span></div>' +
           '<div class="rt-table-wrap"><table class="rt-table doc-lines"><thead><tr><th>#</th><th style="min-width:330px">รายการยา</th><th>หน่วย</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงินรวม</th><th>วันที่จัดส่ง</th><th>รายการยืม?</th><th>หมายเหตุ</th><th class="actions"></th></tr></thead><tbody id="sLines"></tbody></table></div>' +
-          '<div style="padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="sAdd">' + icon('plus', 'rt-icon--sm') + 'เพิ่มรายการ</button><span style="font-size:13px;color:var(--ink-muted)">Stock owner มาจากสินค้า (แสดงอย่างเดียว) · ไม่พบใน PriceList? เลือก "กรอกเอง" แล้วใส่ราคาขายและราคาทุน</span></div><div style="padding:0 16px 12px" id="sTiers"></div></section>' +
+          '<div style="padding:12px 16px;display:flex;gap:12px;align-items:center;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="sAdd">' + icon('plus', 'rt-icon--sm') + 'เพิ่มรายการ</button><span style="font-size:13px;color:var(--ink-muted)">Stock owner มาจากสินค้า (แสดงอย่างเดียว) · ไม่พบใน PriceList? เลือก "กรอกเอง" แล้วใส่ราคาขายและราคาทุน · วันส่งตรงกับวันที่บิล = บันทึกเป็นส่งแล้ว</span></div><div style="padding:0 16px 12px" id="sTiers"></div></section>' +
         '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">3</span>สรุป</h3></div><div class="rt-card__body doc-sum"><div id="sSumL"></div><div class="tot" id="sSumR"></div></div></section></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="sSave">' + icon('check') + 'บันทึกและออกเอกสาร</button>' });
 
@@ -269,9 +270,6 @@ Pages.Sell = {
       var sub = st.lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
       var disc = Number(($('#sDisc', md) || {}).value || 0) || 0, total = Math.round((sub - disc) * 100) / 100, vat = Math.round(total * 700 / 107) / 100;
       var co = st.lines.filter(function (l) { return l.kind === 'product' && l.SKU && products[l.SKU].StockOwner === 'CO'; });
-      var fon = st.lines.filter(function (l) { return l.kind === 'product' && l.SKU && products[l.SKU].StockOwner === 'FON'; });
-      var bor = st.lines.filter(function (l) { return l.ClinicBorrow; });
-      var qtyTxt = function (ls) { var b = 0, t = 0; ls.forEach(function (l) { if (l.Unit === 'box') b += Number(l.Qty) || 0; else t += Number(l.Qty) || 0; }); return [b ? b + ' กล่อง' : '', t ? t + ' ขวด' : ''].filter(Boolean).join(' '); };
       var comm = null;
       if (st.type === 'SO' && st.rates) {
         comm = 0;
@@ -280,11 +278,7 @@ Pages.Sell = {
       var custName = st.newCust ? ($('#sCust', md) ? $('#sCust', md).value.trim() : '') : '';
       $('#sSumL', md).innerHTML =
         (st.type === 'SO' && co.length ? '<div class="rt-banner rt-banner--info"><div class="rt-banner__body">เมื่อบันทึก ระบบจะออกเอกสาร <b>CS-…</b> (' + esc(ENTITY_LABEL.CO) + ' → ' + esc(ENTITY_LABEL.FON) + ') ให้อัตโนมัติ สำหรับรายการที่ Stock owner เป็น' + esc(ENTITY_LABEL.CO) + '</div></div>' : '') +
-        (custName ? '<div class="rt-banner rt-banner--info" style="margin-top:8px"><div class="rt-banner__body">จะเพิ่ม <b>' + esc(custName) + '</b> เข้าหน้าลูกค้า</div></div>' : '') +
-        '<div class="sell-notes">' + (co.length ? '<div class="n"><span>ตัดสต๊อก' + esc(ENTITY_LABEL.CO) + ' (FIFO)</span><span>' + co.length + ' รายการ · ' + qtyTxt(co) + '</span></div>' : '') +
-        (fon.length ? '<div class="n"><span>ตัดสต๊อก' + esc(ENTITY_LABEL.FON) + ' (FIFO)</span><span>' + fon.length + ' รายการ · ' + qtyTxt(fon) + '</span></div>' : '') +
-        (bor.length ? '<div class="n"><span>ยืมคลินิก</span><span>' + bor.length + ' รายการ</span></div>' : '') +
-        '<div style="font-size:12px;color:var(--ink-muted)">สต๊อกถูกจองตั้งแต่บันทึก · ราคาที่แสดงเป็นตัวอย่าง ระบบคำนวณราคาจริงอีกครั้งตอนบันทึก</div></div>';
+        (custName ? '<div class="rt-banner rt-banner--info" style="margin-top:8px"><div class="rt-banner__body">จะเพิ่ม <b>' + esc(custName) + '</b> เข้าหน้าลูกค้า</div></div>' : '');
       var keepDisc = $('#sDisc', md) ? $('#sDisc', md).value : '', keepShip = $('#sShip', md) ? $('#sShip', md).value : '';
       var ship = Number(String(keepShip || '0').replace(/,/g, '')) || 0;
       $('#sSumR', md).innerHTML = '<div><span>รวมเป็นเงิน (' + st.lines.filter(function (l) { return l.SKU || l.kind === 'other'; }).length + ' รายการ)</span><span class="rt-num">' + num(sub) + '</span></div>' +
@@ -385,6 +379,12 @@ Object.assign(Pages.Sell, {
         });
       };
     });
+    var da = $('[data-act="deliverAll"]', dw);
+    if (da) da.onclick = function () {
+      var ns = d.lines.filter(function (l) { return !l.ClinicBorrow && !l.DeliveredAt; }).map(function (l) { return l.LineNo; });
+      da.disabled = true;
+      call('deliverLines', h.DocNo, ns).then(function (r) { toast('success', 'จัดส่งแล้ว ' + ns.length + ' รายการ', h.DocNo + (r.Status === 'DELIVERED' ? ' · ส่งครบทั้งบิล' : ' · เหลือรายการยืมคลินิก')); reopen('info'); }, function () { da.disabled = false; });
+    };
     var pb = $('[data-act="pay"]', dw);
     if (pb) pb.onclick = function () { openPaymentModal(h.DocNo, h.Outstanding, function () { reopen(); }, 'รับชำระ'); };
     $('[data-act="edit"]', dw).onclick = function () { self.editInfo(d, function () { reopen(); }); };
