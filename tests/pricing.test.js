@@ -1,7 +1,7 @@
 const test = require('node:test'); const assert = require('node:assert/strict');
 const P = require('../gas/Pricing.js');
 const { products, agentRows, groupRows, lines } = require('./fixtures.js');
-test('mergeRow per cell', () => assert.deepEqual(P.mergeRow([1800,null,1650,null,null,null], [1900,1800,1700,1650,1600,1550]), [1800,1800,1650,1650,1600,1550]));
+test('mergeRow per cell', () => assert.deepEqual(P.mergeRow([1800,null,1650,null,null,null], [1900,1800,1700,1650,1600,1550]), [1800,1800,1650,1650,1600,1550,null,null,null,null]));
 test('tierQty sums group+unit', () => assert.deepEqual(P.tierQty(lines, products), {'A|box':5, 'B|bottle':4}));
 test('pickTier falls back to lower filled tier', () => { assert.equal(P.pickTier([450,420,null,null,null,null], 12), 420); assert.equal(P.pickTier([null,420,null,null,null,null], 2), null); });
 test('mockup order prices', () => {
@@ -11,5 +11,35 @@ test('mockup order prices', () => {
 });
 test('missing price is refused', () => assert.throws(() => P.priceOrder([{kind:'product', SKU:'BY-203', Unit:'box', Qty:1}], {productsBySku:products, agentRows, groupRows}), /ยังไม่ได้ตั้งราคา: BY-203 \(กล่อง\)/));
 test('input lines are not mutated', () => { P.priceOrder(lines, {productsBySku:products, agentRows, groupRows}); assert.equal(lines[0].UnitPrice, undefined); });
-test('a 0 agent cell falls back to the group (never a ฿0 price)', () => assert.deepEqual(P.mergeRow([0,null,null,null,null,null], [1900,null,null,null,null,null]), [1900,null,null,null,null,null]));
+test('a 0 agent cell falls back to the group (never a ฿0 price)', () => assert.deepEqual(P.mergeRow([0,null,null,null,null,null], [1900,null,null,null,null,null]), [1900,null,null,null,null,null,null,null,null,null]));
 test('a 0 or negative price is refused like a missing one', () => assert.throws(() => P.priceOrder([{kind:'product', SKU:'BY-203', Unit:'box', Qty:1}], {productsBySku:products, agentRows:{}, groupRows:{'BY-203|box':[0,null,null,null,null,null]}}), /ยังไม่ได้ตั้งราคา: BY-203/));
+
+/* ---- configurable tiers per product group ---- */
+test('normTiers accepts a rising list starting at 1, from text or array', () => {
+  assert.deepEqual(P.normTiers('1, 2, 6, 11'), [1, 2, 6, 11]);
+  assert.deepEqual(P.normTiers([1, 5]), [1, 5]);
+});
+test('normTiers refuses a bad list', () => {
+  assert.throws(() => P.normTiers([2, 5]), /ขั้นแรกต้องเริ่มที่ 1/);
+  assert.throws(() => P.normTiers([1, 5, 5]), /มากกว่าขั้นก่อนหน้า/);
+  assert.throws(() => P.normTiers([1, 2.5]), /จำนวนเต็ม/);
+  assert.throws(() => P.normTiers([]), /อย่างน้อย 1 ขั้น/);
+  assert.throws(() => P.normTiers([1,2,3,4,5,6,7,8,9,10,11]), /ไม่เกิน 10 ขั้น/);
+});
+test('tierRanges gives min–max, the last one open', () => assert.deepEqual(P.tierRanges([1, 3, 10]), [{min:1,max:2},{min:3,max:9},{min:10,max:null}]));
+test('tiersFor falls back to the default set', () => {
+  assert.deepEqual(P.tiersFor({A:[1,2]}, 'A'), [1, 2]);
+  assert.deepEqual(P.tiersFor({A:[1,2]}, 'B'), [1, 3, 5, 10, 15, 20]);
+  assert.deepEqual(P.tiersFor(null, 'B'), P.DEFAULT_TIERS);
+});
+test('pickTier uses the given mins and ignores slots past them', () => {
+  assert.equal(P.pickTier([100, 90, 80], 2, [1, 2]), 90);
+  assert.equal(P.pickTier([100, 90, 80], 50, [1, 2]), 90);
+  assert.equal(P.pickTier([100, 90, 80, 70, 60, 50, 40], 7, [1, 2, 3, 4, 5, 6, 7]), 40);
+});
+test('mergeRow covers all ten slots', () => assert.equal(P.mergeRow(null, [1,2,3,4,5,6,7,8,9,10]).length, 10));
+test('priceOrder steps each group on its own tiers', () => {
+  const ctx = {productsBySku:products, agentRows:{}, groupRows:{'BX-001|box':[1000, 900, 800], 'BY-203|bottle':[500, 400, 300]}, tiers:{A:[1, 4, 6]}};
+  const out = P.priceOrder([{kind:'product', SKU:'BX-001', Unit:'box', Qty:5}, {kind:'product', SKU:'BY-203', Unit:'bottle', Qty:5}], ctx);
+  assert.deepEqual(out.map(l => l.UnitPrice), [900, 300]);   // A on 1/4/6: qty 5 → 2nd tier; B on the default 1/3/5…: qty 5 → 3rd tier
+});

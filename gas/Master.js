@@ -32,7 +32,8 @@ function getMaster(token) {
       clinics: getRows_('Clinics').map(clean_),
       expenseCategories: getRows_('ExpenseCategories').map(clean_),
       saleGroups: getRows_('SaleGroups').map(clean_),
-      saleAgents: getRows_('SaleAgents').map(clean_)
+      saleAgents: getRows_('SaleAgents').map(clean_),
+      tiers: loadTiers_()
     };
     try { cache.put(CONFIG.CACHE.MASTER, JSON.stringify(m), CONFIG.CACHE.MASTER_TTL); } catch (e) { /* over 100KB: serve uncached */ }
   }

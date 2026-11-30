@@ -1,6 +1,7 @@
 // Price storage: CO cost / retail tiers / ขาย K.Fon, FON other-vendor cost, FON tiered sale prices, admin commission.
-var T_COLS_ = ['T1', 'T3', 'T5', 'T10', 'T15', 'T20'];
-var R_COLS_ = ['R1', 'R3', 'R5', 'R10', 'R15', 'R20'];
+// Tier slots 1..10, positional (the column names are historical: slot 4 is T10 whatever tier 4 is).
+var T_COLS_ = ['T1', 'T3', 'T5', 'T10', 'T15', 'T20', 'T_7', 'T_8', 'T_9', 'T_10'];
+var R_COLS_ = ['R1', 'R3', 'R5', 'R10', 'R15', 'R20', 'R_7', 'R_8', 'R_9', 'R_10'];
 
 function cells_(row, cols) { return cols.map(function (c) { return row && row[c] !== null && row[c] !== undefined && row[c] !== '' ? Number(row[c]) : null; }); }
 function setCells_(row, cols, cells) { cols.forEach(function (c, i) { var v = cells ? cells[i] : null; row[c] = v === null || v === undefined || v === '' || isNaN(Number(v)) ? '' : Number(v); }); }
@@ -92,7 +93,7 @@ function getFonPriceMatrix(token, o) {
   });
   return activeProducts_(null).filter(function (p) { return matchQ_(p, o.q); }).map(function (p) {
     return { SKU: p.SKU, Name: p.Name, GroupID: p.GroupID, StockOwner: p.StockOwner,
-      own: cells_(mine[p.SKU], T_COLS_), inherited: o.agentId ? cells_(grp[p.SKU], T_COLS_) : [null, null, null, null, null, null] };
+      own: cells_(mine[p.SKU], T_COLS_), inherited: o.agentId ? cells_(grp[p.SKU], T_COLS_) : cells_(null, T_COLS_) };
   });
 }
 
@@ -222,6 +223,50 @@ function saveCommissionRates(token, unit, rows) {
     appendRows_('CommissionRates', add);
     if (Object.keys(del).length) deleteWhere_('CommissionRates', function (r) { return r.Unit === unit && del[r.GroupID]; });
     return { saved: upd.length + add.length };
+  });
+}
+
+/* ---------- tier lists per Product group ---------- */
+/** {groupId: [mins]} for the groups that have their own list (others use Pricing.DEFAULT_TIERS). */
+function loadTiers_() {
+  var out = {};
+  getRows_('PriceTiers').forEach(function (r) { try { out[r.GroupID] = Pricing.normTiers(r.Mins); } catch (e) { /* a broken row falls back to the default */ } });
+  return out;
+}
+/** Every active Product group with its tiers; custom = has its own list. */
+function getPriceTiers(token) {
+  requireAuth_(token);
+  var t = loadTiers_();
+  return getRows_('ProductGroups').filter(function (g) { return g.Active !== false; })
+    .map(function (g) { return { GroupID: g.ID, Name: g.Name, mins: Pricing.tiersFor(t, g.ID), custom: !!t[g.ID] }; });
+}
+/** rows: [{GroupID, mins}] (mins null / empty = back to the default). Super admin only: tiers drive every price and commission. */
+function savePriceTiers(token, rows) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super', 'เฉพาะ Super admin ตั้งขั้นบันไดได้');
+  var groups = byKeyOf_(getRows_('ProductGroups'), 'ID'), def = Pricing.DEFAULT_TIERS.join(',');
+  var clean = (rows || []).map(function (r) {
+    if (!groups[r.GroupID]) throw new Error('ไม่พบ Product group ' + r.GroupID);
+    var empty = r.mins === null || r.mins === undefined || (Array.isArray(r.mins) && !r.mins.length) || String(r.mins).trim() === '';
+    var mins = empty ? null : Pricing.normTiers(r.mins);
+    if (mins && mins.join(',') === def) mins = null;   // the default needs no row
+    return { GroupID: r.GroupID, mins: mins };
+  });
+  return withLock_(function () {
+    var existing = {}, upd = [], add = [], del = {};
+    getRows_('PriceTiers').forEach(function (r) { existing[r.GroupID] = r; });
+    clean.forEach(function (r) {
+      var row = existing[r.GroupID];
+      if (!r.mins) { if (row) del[r.GroupID] = 1; return; }
+      row = row || { GroupID: r.GroupID };
+      row.Mins = r.mins.join(',');
+      (row._row ? upd : add).push(row);
+    });
+    writeRows_('PriceTiers', upd);
+    appendRows_('PriceTiers', add);
+    if (Object.keys(del).length) deleteWhere_('PriceTiers', function (r) { return del[r.GroupID]; });
+    invalidateMaster_();
+    return { saved: upd.length + add.length, reset: Object.keys(del).length };
   });
 }
 

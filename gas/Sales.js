@@ -48,6 +48,7 @@ function createSale(token, o) {
 
     // 1. prices (server-side; client prices for product lines are ignored)
     var ctx = type === 'SO' ? loadPriceCtx_(groupId, agent.AgentID) : { agentRows: {}, groupRows: loadRetailRows_() };
+    ctx.tiers = loadTiers_();
     ctx.productsBySku = products;
     var priced = Pricing.priceOrder(lines, ctx);
     var tot = Order.totals(priced, o.Discount);
@@ -117,7 +118,7 @@ function createSale(token, o) {
     addMoves_(moves);
     writeRows_('Lots', Object.keys(touched).map(function (id) { return touched[id]; }));
     if (type === 'SO') {
-      var comm = Commission.compute(priced, products, loadCommissionRates_());
+      var comm = Commission.compute(priced, products, loadCommissionRates_(), loadTiers_());
       appendRows_('Commissions', comm.map(function (c) {
         return { Date: o.Date, DocNo: docNo, UserID: s.userId, GroupID: c.GroupID, Unit: c.Unit, Qty: c.Qty, PerUnit: c.PerUnit, Amount: c.Amount };
       }));

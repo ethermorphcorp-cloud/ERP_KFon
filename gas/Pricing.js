@@ -1,24 +1,53 @@
-// Pure: tiered prices. A row is 6 cells for the tiers 1+, 3+, 5+, 10+, 15+, 20+ (null = not set).
+// Pure: tiered prices. Each Product group has its own tiers: a rising list of minimum quantities starting at 1
+// (each tier runs up to the next one's minimum − 1; the last is open-ended). A price row is up to 10 slots, slot i
+// belonging to tier i (null = not set). Groups without their own list use DEFAULT_TIERS.
 var Pricing = (function () {
-  var TIERS = [1, 3, 5, 10, 15, 20];
+  var DEFAULT_TIERS = [1, 3, 5, 10, 15, 20];
+  var MAX_TIERS = 10;
   var UNIT_TH = { box: 'กล่อง', bottle: 'ขวด' };
 
   function cellOk_(v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); }
 
+  /** Validates a tier list ('1,3,5' or [1,3,5]) and returns it as numbers. */
+  function normTiers(v) {
+    var a = Array.isArray(v) ? v : String(v === null || v === undefined ? '' : v).split(',');
+    a = a.map(function (x) { return String(x).trim(); }).filter(function (x) { return x !== ''; }).map(Number);
+    if (!a.length) throw new Error('ต้องมีอย่างน้อย 1 ขั้น');
+    if (a.length > MAX_TIERS) throw new Error('ตั้งได้ไม่เกิน ' + MAX_TIERS + ' ขั้น');
+    a.forEach(function (n, i) {
+      if (!(n >= 1) || Math.floor(n) !== n) throw new Error('จำนวนขั้นต่ำต้องเป็นจำนวนเต็มตั้งแต่ 1');
+      if (i === 0 && n !== 1) throw new Error('ขั้นแรกต้องเริ่มที่ 1');
+      if (i > 0 && n <= a[i - 1]) throw new Error('ขั้นที่ ' + (i + 1) + ' ต้องมากกว่าขั้นก่อนหน้า');
+    });
+    return a;
+  }
+
+  /** [{min, max}] with max = next min − 1; the last tier has max null (and up). */
+  function tierRanges(mins) {
+    return mins.map(function (m, i) { return { min: m, max: i + 1 < mins.length ? mins[i + 1] - 1 : null }; });
+  }
+
+  /** The tiers of a Product group, or the default. */
+  function tiersFor(tiersByGroup, groupId) {
+    var t = tiersByGroup && tiersByGroup[groupId];
+    return t && t.length ? t : DEFAULT_TIERS;
+  }
+
   /** Per-cell fallback: the agent's cell when set, else the group's. */
   function mergeRow(agentCells, groupCells) {
     var out = [];
-    for (var i = 0; i < TIERS.length; i++) {
+    for (var i = 0; i < MAX_TIERS; i++) {
       var a = agentCells ? agentCells[i] : null, g = groupCells ? groupCells[i] : null;
       out.push(cellOk_(a) && Number(a) > 0 ? Number(a) : cellOk_(g) && Number(g) > 0 ? Number(g) : null);
     }
     return out;
   }
 
-  /** The cell of the largest tier <= qty that has a value; null when none. */
-  function pickTier(cells, qty) {
-    for (var i = TIERS.length - 1; i >= 0; i--) {
-      if (TIERS[i] <= qty && cells && cellOk_(cells[i])) return Number(cells[i]);
+  /** The cell of the largest tier <= qty that has a value; null when none. Slots past the tier list are ignored. */
+  function pickTier(cells, qty, mins) {
+    mins = mins || DEFAULT_TIERS;
+    for (var i = mins.length - 1; i >= 0; i--) {
+      if (mins[i] <= qty && cells && cellOk_(cells[i])) return Number(cells[i]);
     }
     return null;
   }
@@ -38,16 +67,16 @@ var Pricing = (function () {
 
   function round2_(n) { return Math.round(n * 100) / 100; }
 
-  /** Returns copies of lines with UnitPrice and Amount set. ctx = {productsBySku, agentRows, groupRows} keyed sku|unit. */
+  /** Returns copies of lines with UnitPrice and Amount set. ctx = {productsBySku, agentRows, groupRows (keyed sku|unit), tiers ({groupId: mins})}. */
   function priceOrder(lines, ctx) {
     var tq = tierQty(lines, ctx.productsBySku);
     return lines.map(function (l) {
       var c = {};
       for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) c[k] = l[k];
       if (l.kind === 'product') {
-        var key = l.SKU + '|' + l.Unit;
+        var key = l.SKU + '|' + l.Unit, gid = ctx.productsBySku[l.SKU].GroupID;
         var row = mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null);
-        var price = pickTier(row, tq[ctx.productsBySku[l.SKU].GroupID + '|' + l.Unit]);
+        var price = pickTier(row, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid));
         if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (UNIT_TH[l.Unit] || l.Unit) + ')');
         c.UnitPrice = price;
       } else {
@@ -58,6 +87,7 @@ var Pricing = (function () {
     });
   }
 
-  return { TIERS: TIERS, mergeRow: mergeRow, pickTier: pickTier, tierQty: tierQty, priceOrder: priceOrder };
+  return { DEFAULT_TIERS: DEFAULT_TIERS, TIERS: DEFAULT_TIERS, MAX_TIERS: MAX_TIERS, normTiers: normTiers, tierRanges: tierRanges, tiersFor: tiersFor,
+    mergeRow: mergeRow, pickTier: pickTier, tierQty: tierQty, priceOrder: priceOrder };
 })();
 if (typeof module !== 'undefined') module.exports = Pricing;

@@ -58,7 +58,12 @@ var ENTITY_LABEL = { CO: 'บริษัท', FON: 'คุณฝน' };
 function joinName(n) { n = String(n || '').trim(); return (/^[A-Za-z0-9]/.test(n) ? ' ' : '') + n + (/[A-Za-z0-9.)]$/.test(n) ? ' ' : ''); }
 var UNIT_LABEL = { box: 'กล่อง', bottle: 'ขวด' };
 var PAY_LABEL = { TRANSFER: 'โอน', CASH: 'เงินสด', CREDIT: 'เครดิต', OTHER: 'อื่นๆ' };
-var TIERS = [1, 3, 5, 10, 15, 20];
+var TIERS = [1, 3, 5, 10, 15, 20];   // default tiers (min qty of each); a Product group may have its own list (master.tiers)
+var MAX_TIERS = 10;
+/** The tier list of a Product group. */
+function tiersOf(groupId) { var t = (State.master && State.master.tiers) || {}; return t[groupId] && t[groupId].length ? t[groupId] : TIERS; }
+/** '1–2', '5', '20+' for tier i of a list. */
+function tierLabel(mins, i) { var mx = i + 1 < mins.length ? mins[i + 1] - 1 : null; return mx === null ? mins[i] + '+' : mx === mins[i] ? String(mins[i]) : mins[i] + '–' + mx; }
 
 /* ---- permissions (mirror of Perm.js; the server enforces) ---- */
 function canSee(entity) { var s = State.user; if (!s) return false; if (s.role === 'super') return true; if (s.role === 'company') return entity === 'CO'; return entity === 'FON' || (entity === 'CO' && s.companyAccess); }

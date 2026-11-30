@@ -8,3 +8,7 @@ test('mockup order = 130', () => {
 });
 test('no table → no rows', () => assert.deepEqual(C.compute(lines, products, {}), []));
 test('negate', () => assert.equal(C.negate([{Qty:5,Amount:120}])[0].Amount, -120));
+test('commission steps on the group tiers when given', () => {
+  const rows = C.compute(lines, products, rates, {A:[1, 6]});
+  assert.equal(rows[0].PerUnit, 20);   // A box qty 5 < 6 → first tier
+});

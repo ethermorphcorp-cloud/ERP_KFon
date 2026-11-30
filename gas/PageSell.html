@@ -10,10 +10,10 @@
 <script>
 var SALE_STATUS = { OPEN: ['รอส่ง', 'warning'], DELIVERED: ['ส่งครบ', 'success'], CANCELLED: ['ยกเลิก', 'danger'] };
 var SaleTier = {
-  TIERS: [1, 3, 5, 10, 15, 20],
   ok: function (v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); },
-  merge: function (a, g) { var o = []; for (var i = 0; i < 6; i++) o.push(SaleTier.ok(a && a[i]) ? Number(a[i]) : SaleTier.ok(g && g[i]) ? Number(g[i]) : null); return o; },
-  pick: function (cells, q) { for (var i = 5; i >= 0; i--) if (SaleTier.TIERS[i] <= q && cells && SaleTier.ok(cells[i])) return { price: Number(cells[i]), tier: SaleTier.TIERS[i] }; return null; }
+  merge: function (a, g) { var o = []; for (var i = 0; i < MAX_TIERS; i++) o.push(SaleTier.ok(a && a[i]) ? Number(a[i]) : SaleTier.ok(g && g[i]) ? Number(g[i]) : null); return o; },
+  /* mins = the Product group's tiers (tiersOf) */
+  pick: function (cells, q, mins) { mins = mins || TIERS; for (var i = mins.length - 1; i >= 0; i--) if (mins[i] <= q && cells && SaleTier.ok(cells[i])) return { price: Number(cells[i]), tier: mins[i], i: i }; return null; }
 };
 
 Pages.Sell = {
@@ -208,7 +208,7 @@ Pages.Sell = {
         l.err = '';
         if (l.kind === 'other') { l.price = Number(l.UnitPrice) || 0; l.amount = l.price * (Number(l.Qty) || 0); return; }
         if (!l.SKU) { l.price = 0; l.amount = 0; return; }
-        var q = tq[products[l.SKU].GroupID + '|' + l.Unit] || 0, hit = SaleTier.pick(st.prices[l.Unit][l.SKU], Math.max(q, 1));
+        var q = tq[products[l.SKU].GroupID + '|' + l.Unit] || 0, hit = SaleTier.pick(st.prices[l.Unit][l.SKU], Math.max(q, 1), tiersOf(products[l.SKU].GroupID));
         if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + UNIT_LABEL[l.Unit] + ')' : ''; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
       });
@@ -263,8 +263,8 @@ Pages.Sell = {
     var drawSum = function () {
       var tq = preview();
       $('#sTiers', md).innerHTML = Object.keys(tq).map(function (k) {
-        var parts = k.split('|'), q = tq[k], t = SaleTier.TIERS.filter(function (x) { return x <= q; }).pop();
-        return '<span class="tier-chip">' + esc(nameOf(m.groups, 'ID', parts[0])) + ' · ' + UNIT_LABEL[parts[1]] + ' รวม ' + q + ' → ใช้ราคาขั้น ' + t + '+</span>';
+        var parts = k.split('|'), q = tq[k], mins = tiersOf(parts[0]), ti = mins.filter(function (x) { return x <= q; }).length - 1;
+        return '<span class="tier-chip">' + esc(nameOf(m.groups, 'ID', parts[0])) + ' · ' + UNIT_LABEL[parts[1]] + ' รวม ' + q + ' → ใช้ราคาขั้น ' + (ti + 1) + ' (' + tierLabel(mins, Math.max(ti, 0)) + ')</span>';
       }).join('');
       var sub = st.lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
       var disc = Number(($('#sDisc', md) || {}).value || 0) || 0, total = Math.round((sub - disc) * 100) / 100, vat = Math.round(total * 700 / 107) / 100;
@@ -275,7 +275,7 @@ Pages.Sell = {
       var comm = null;
       if (st.type === 'SO' && st.rates) {
         comm = 0;
-        Object.keys(tq).forEach(function (k) { var h = SaleTier.pick(st.rates[k], tq[k]); if (h) comm += h.price * tq[k]; });
+        Object.keys(tq).forEach(function (k) { var h = SaleTier.pick(st.rates[k], tq[k], tiersOf(k.split('|')[0])); if (h) comm += h.price * tq[k]; });
       }
       var custName = st.newCust ? ($('#sCust', md) ? $('#sCust', md).value.trim() : '') : '';
       $('#sSumL', md).innerHTML =
