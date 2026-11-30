@@ -96,17 +96,25 @@ var DEMO_USERNAMES_ = ['co_admin', 'staff1', 'staff2', 'staff3'];
 /**
  * Run from the editor on a COPY of the spreadsheet (or before go-live), after setupProject.
  * Loads 3 months of demo data (2026-09-01 … 2026-11-28) so every report and the Dashboard have rows.
- * Refuses when transactions or demo master data already exist. New users get temporary passwords (see the log).
+ * New users get temporary passwords (see the log).
  * Also fills sample letterheads (บริษัท / คุณฝน, only the fields still empty) and adds one bill dated today:
  * company stock + คุณฝน stock + an "other" line, with discount and shipping, so SO + CS and both sides' profit can be checked.
+ * When the sheet already has data, the 3 months are not loaded again (they would duplicate): only the letterheads and
+ * today's bill are added (the bill once per day). Sheet headers are left as they are; columns added later sit at the end.
  */
 function seedDemoData3m(seed) {
   assertOwner_();
   _rowsCache_ = {};
   var busy = DEMO_TX_TABLES_.concat(DEMO_MASTER_TABLES_).filter(function (n) { return getRows_(n).length; });
-  if (busy.length) throw new Error('มีข้อมูลอยู่แล้วใน: ' + busy.join(', ') + ' · รัน clearDemoData() ก่อน');
   var existing = getRows_('Users');
   if (!existing.some(function (u) { return u.Role === 'super'; })) throw new Error('รัน setupProject() ก่อน');
+  if (busy.length) {
+    var top = ['มีข้อมูลอยู่แล้ว (' + busy.length + ' ตาราง) · ไม่โหลดข้อมูล 3 เดือนซ้ำ · เพิ่มเฉพาะส่วนใหม่', seedLetterheads_(),
+      seedTodayBill_(existing.filter(function (u) { return u.Role === 'super'; })[0])];
+    bumpDataVer_();
+    Logger.log(top.join('\n'));
+    return top.join('\n');
+  }
 
   var prefix = {};
   CONFIG.DOC_TYPES.forEach(function (t) { prefix[t] = prefix_(t); });
@@ -180,17 +188,21 @@ function seedLetterheads_() {
   return 'หัวกระดาษตัวอย่าง: ' + Object.keys(out).join(', ');
 }
 
+var SEED_TODAY_MARK_ = 'ตัวอย่างบิลผสม (บริษัท → คุณฝน → ลูกค้า)';
 /** Today's sample bill (Sale ต้น → คุณมาลี): 2 company products, 2 คุณฝน products and one service line,
  *  discount 100, shipping 60 (collected from the Sale). Made with createSale, so it also creates the CS and the commission. */
 function seedTodayBill_(superUser) {
   if (!superUser) return 'บิลวันนี้: ข้าม (ไม่พบ Super admin)';
-  var token = 'seed-' + Utilities.getUuid(), s = sessionUser_(superUser), day = todayBkk_();
+  var day = todayBkk_();
+  var had = getRows_('Sales').filter(function (h) { return h.Type === 'SO' && h.Date === day && h.Status !== 'CANCELLED' && String(h.Note).indexOf(SEED_TODAY_MARK_) > -1; })[0];
+  if (had) return 'บิลวันนี้: มีแล้ว ' + had.DocNo + ' (ไม่สร้างซ้ำ)';
+  var token = 'seed-' + Utilities.getUuid(), s = sessionUser_(superUser);
   s.exp = Date.now() + 10 * 60000;
   CacheService.getScriptCache().put(CONFIG.CACHE.SESSION_PREFIX + token, JSON.stringify(s), 600);
   var line = function (sku, unit, qty) { return { kind: 'product', SKU: sku, Unit: unit, Qty: qty, DeliveryDate: day, Note: '', ClinicBorrow: false, ClinicID: '' }; };
   try {
     var r = createSale(token, { Type: 'SO', Date: day, AgentID: 'AG-002', CustomerID: 'CUS-0001', Discount: 100, ShippingFee: '60', PayMethod: 'TRANSFER', PayNote: '', Paid: true,
-      Note: 'ส่ง Kerry · ตัวอย่างบิลผสม (บริษัท → คุณฝน → ลูกค้า)',
+      Note: 'ส่ง Kerry · ' + SEED_TODAY_MARK_,
       lines: [line('BX-001', 'box', 2), line('BY-002', 'bottle', 3), line('BZ-015', 'box', 1), line('BW-016', 'bottle', 2),
         { kind: 'other', Description: 'ค่าบริการแพ็กของขวัญ', Qty: 1, UnitPrice: 150, UnitCost: 50, DeliveryDate: day }] });
     return 'บิลวันนี้ (' + day + '): ' + r.DocNo + (r.LinkedDoc ? ' + ' + r.LinkedDoc : '');
