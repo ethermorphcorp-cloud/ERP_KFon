@@ -32,7 +32,7 @@ function savePO(token, o) {
       head = getRows_('PO').filter(function (p) { return p.DocNo === docNo; })[0];
       if (!head) throw new Error('ไม่พบใบสั่งซื้อ ' + docNo);
       Perm.assert(Perm.seesCost(s, head.Entity), 'ไม่มีสิทธิ์แก้ใบสั่งซื้อนี้');
-      if (head.Status !== 'OPEN') throw new Error('ใบสั่งซื้อรับเข้าแล้ว แก้ไขไม่ได้');
+      if (head.Status !== 'OPEN') throw new Error(head.Status === 'CANCELLED' ? 'ใบสั่งซื้อนี้ถูกยกเลิกแล้ว แก้ไขไม่ได้' : 'ใบสั่งซื้อรับเข้าแล้ว แก้ไขไม่ได้');
       Object.assign(head, { Entity: o.Entity, VendorID: o.VendorID, VendorBillNo: o.VendorBillNo || '', Date: o.Date,
         ReceivedDate: o.ReceivedDate || '', VatIncluded: !!o.VatIncluded, Total: total, Note: o.Note || '' });
       writeRows_('PO', [head]);
@@ -56,7 +56,7 @@ function receivePO(token, docNo, receivedDate, recv) {
     var head = getRows_('PO').filter(function (p) { return p.DocNo === docNo; })[0];
     if (!head) throw new Error('ไม่พบใบสั่งซื้อ ' + docNo);
     Perm.assert(Perm.seesCost(s, head.Entity), 'ไม่มีสิทธิ์รับเข้าใบสั่งซื้อนี้');
-    if (head.Status !== 'OPEN') throw new Error('ใบสั่งซื้อนี้รับเข้าแล้ว');
+    if (head.Status !== 'OPEN') throw new Error(head.Status === 'CANCELLED' ? 'ใบสั่งซื้อนี้ถูกยกเลิกแล้ว' : 'ใบสั่งซื้อนี้รับเข้าแล้ว');
     var products = byKeyOf_(getRows_('Products'), 'SKU');
     var lines = getRows_('POLines').filter(function (l) { return l.DocNo === docNo; }).sort(function (a, b) { return a.LineNo - b.LineNo; });
     if (!lines.length) throw new Error('ใบสั่งซื้อไม่มีรายการ');
