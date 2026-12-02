@@ -531,6 +531,7 @@ body{background:var(--bg)}
 <style>
 /* Setting › section dropdown in the page header */
 .st-head{position:relative;z-index:6}
+.st-head:has([aria-expanded="true"]){z-index:var(--z-dropdown)}
 .st-dd{position:relative;display:flex;align-items:center;gap:8px}
 .st-dd__lbl{font-size:13px;color:var(--ink-muted)}
 .st-dd__btn{all:unset;box-sizing:border-box;display:inline-flex;align-items:center;gap:8px;height:40px;min-width:240px;padding:0 12px;border-radius:12px;background:var(--surface);border:1px solid rgba(20,33,43,.16);box-shadow:none;font-size:14px;font-weight:500;color:var(--ink);cursor:pointer}
