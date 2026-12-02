@@ -50,6 +50,7 @@
   <aside class="rt-sidebar">
     <div class="rt-brand"><span class="rt-brand__logo">ฝ</span><div>ERP ระบบจัดการร้าน<small id="roleLabel"></small></div></div>
     <nav class="rt-nav" aria-label="เมนูหลัก" id="nav"></nav>
+    <div class="rt-side-ver">v<?= appVersion ?></div>
   </aside>
   <main class="rt-main">
     <header class="rt-topbar">
@@ -67,8 +68,6 @@
   <button class="rt-menu__item" type="button" role="menuitem" onclick="openChangePassword(false)">เปลี่ยนรหัสผ่าน</button>
   <div class="rt-menu__sep"></div>
   <button class="rt-menu__item rt-menu__item--danger" type="button" role="menuitem" onclick="doLogout()">ออกจากระบบ</button>
-  <div class="rt-menu__sep"></div>
-  <div class="app-menu-ver">เวอร์ชัน <?= appVersion ?></div>
 </div>
 
 <div id="modalRoot"></div>
