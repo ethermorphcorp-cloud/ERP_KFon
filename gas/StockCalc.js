@@ -2,8 +2,10 @@
 var StockCalc = (function () {
   function U_() { return typeof Units !== 'undefined' ? Units : require('./Units.js'); }
 
-  /** Available = Σ BottlesLeft; Reserved = Σ bottles on undelivered lines; OnHand = Available + Reserved. */
-  function summary(lots, openAllocs, productsBySku) {
+  /** Available = Σ BottlesLeft − owed; Reserved = Σ bottles on undelivered lines + owed; OnHand = Available + Reserved.
+   *  owed = bottles borrowed from clinics and not yet handed back ([{SKU, Bottles}]): they are promised out of our stock,
+   *  so they sit in Reserved and come off Available (which goes below 0 while we are still short). */
+  function summary(lots, openAllocs, productsBySku, owed) {
     var by = {}, order = [];
     function row_(sku) {
       if (!by[sku]) { by[sku] = { SKU: sku, Available: 0, Reserved: 0, OnHand: 0, Value: 0 }; order.push(sku); }
@@ -15,6 +17,7 @@ var StockCalc = (function () {
       r.Value += left * (Number(l.CostPerBottle) || 0);
     });
     (openAllocs || []).forEach(function (a) { row_(a.SKU).Reserved += Number(a.Bottles) || 0; });
+    (owed || []).forEach(function (a) { var r = row_(a.SKU), b = Number(a.Bottles) || 0; r.Reserved += b; r.Available -= b; });
     return order.map(function (sku) {
       var r = by[sku], p = productsBySku[sku] || {};
       r.OnHand = r.Available + r.Reserved;

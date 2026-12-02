@@ -18,7 +18,9 @@ function getStockRaw_(token, entity) {
   var products = getRows_('Products').filter(function (p) { return p.StockOwner === entity; });
   var bySku = byKeyOf_(products, 'SKU');
   var lots = getRows_('Lots').filter(function (l) { return l.Entity === entity; });
-  var sum = byKeyOf_(StockCalc.summary(lots, listOpenLines_(entity), bySku), 'SKU');
+  var owedMap = clinicOwed_(byKeyOf_(getRows_('Products'), 'SKU')), owed = [];
+  Object.keys(owedMap).forEach(function (k) { var i = k.indexOf('|'); if (k.slice(0, i) === entity) owed.push({ SKU: k.slice(i + 1), Bottles: owedMap[k] }); });
+  var sum = byKeyOf_(StockCalc.summary(lots, listOpenLines_(entity), bySku, owed), 'SKU');
   var next = {};
   lots.filter(function (l) { return Number(l.BottlesLeft) > 0; }).sort(fifoOrder_).forEach(function (l) { if (!next[l.SKU]) next[l.SKU] = l.LotID; });
   var rows = products.map(function (p) {
@@ -42,11 +44,12 @@ function getReserved(token) {
   var heads = {}, cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), products = byKeyOf_(getRows_('Products'), 'SKU');
   getRows_('Sales').forEach(function (d) { if (d.Status !== 'CANCELLED' && (d.Type === 'SO' || d.Type === 'CO')) heads[d.DocNo] = d; });
   return getRows_('SaleLines').filter(function (l) {
-    return heads[l.DocNo] && !l.DeliveredAt && l.Kind === 'product' && Perm.canSee(s, l.Source);
+    if (!heads[l.DocNo] || l.Kind !== 'product' || !Perm.canSee(s, l.Source)) return false;
+    return Borrow.isPending(l) ? !l.ReturnedAt : !l.DeliveredAt;   // owed to a clinic until handed back; otherwise until shipped
   }).map(function (l) {
     var d = heads[l.DocNo], p = products[l.SKU] || {};
     return { DocNo: l.DocNo, Date: d.Date, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '', SKU: l.SKU, Name: p.Name || l.SKU, Entity: l.Source,
-      Display: l.Qty + ' ' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด'), DeliveryDate: l.DeliveryDate, ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID };
+      Display: l.Qty + ' ' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด'), DeliveryDate: l.DeliveryDate, ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID, Owed: Borrow.isPending(l) && !l.ReturnedAt, Delivered: !!l.DeliveredAt };
   }).sort(function (a, b) { return a.DeliveryDate < b.DeliveryDate ? -1 : a.DeliveryDate > b.DeliveryDate ? 1 : 0; });
 }
 
@@ -114,7 +117,7 @@ function getStockMovementRaw_(token, f) {
 }
 
 /** Day a move belongs to in reports: the receive date for PO_IN, the bill date for SALE_ALLOC, the adjustment date for ADJ_*;
- *  cancellations (CANCEL_RETURN, PO_CANCEL) count on the day they were made. */
+ *  cancellations (CANCEL_RETURN, PO_CANCEL) count on the day they were made; CLINIC_RETURN carries the hand-back date itself. */
 function moveDayFn_() {
   var lots = byKeyOf_(getRows_('Lots'), 'LotID'), sales = byKeyOf_(getRows_('Sales'), 'DocNo'), adj = byKeyOf_(getRows_('Adjustments'), 'DocNo');
   return function (m) {

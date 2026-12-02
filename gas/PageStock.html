@@ -39,7 +39,7 @@ Pages.Stock = {
           return '<tr class="is-click" data-sku="' + esc(r.SKU) + '"' + (r.Active === false ? ' style="opacity:.55"' : '') + '><td>' + esc(nameOf(m.groups, 'ID', r.GroupID) || '–') + '<div class="cell-sub">' + esc(nameOf(m.brands, 'ID', r.BrandID) || '–') + '</div></td>' +
             '<td>' + esc(nameOf(m.categories, 'ID', r.CategoryID)) + '</td><td class="rt-mono">' + esc(r.SKU) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub">1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div></td>' +
             '<td class="num"' + (r.MinStock ? '' : ' style="color:var(--ink-muted)" title="ยังไม่ตั้ง · เตือนเมื่อต่ำกว่า 5 กล่อง"') + '>' + (r.MinStock ? unitDisplay(r.MinStock, r.BottlesPerBox) : '–') + '</td>' +
-            '<td class="num">' + unitStack(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitStack(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num u2-strong">' + unitStack(r.Available, r.BottlesPerBox) + '</td>' +
+            '<td class="num">' + unitStack(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitStack(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num u2-strong' + (r.Available < 0 ? ' neg' : '') + '"' + (r.Available < 0 ? ' title="ติดลบ = ต้องรับของเข้าก่อนจึงจะคืนคลินิกได้ครบ"' : '') + '>' + unitStack(r.Available, r.BottlesPerBox) + '</td>' +
             (cost ? '<td class="num">' + num(r.Value) + '</td>' : '') + '<td>' + badge(st[0], st[1]) + '</td>' +
             (canEdit ? '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-edit="' + esc(r.SKU) + '" aria-label="แก้ไขสินค้า">' + icon('edit', 'rt-icon--sm') + '</button></td>' : '') + '</tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบสินค้า</div>';
@@ -55,11 +55,11 @@ Pages.Stock = {
     body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap" id="rsTable">' + skelTable(7, 5) + '</div><div class="rt-table-foot" id="rsFoot"></div></div>';
     api('getReserved').then(function (rows) {
       var b = $('#stResN', el); if (b) b.textContent = rows.length;
-      $('#rsTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>สต๊อก</th><th>สินค้า</th><th class="num">จำนวน</th><th>กำหนดส่ง</th><th>ยืมคลินิก</th></tr></thead><tbody>' +
+      $('#rsTable', body).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>เลขที่</th><th>ลูกค้า</th><th>สต๊อก</th><th>สินค้า</th><th class="num">จำนวน</th><th>กำหนดส่ง</th><th>คลินิก</th></tr></thead><tbody>' +
         rows.map(function (r) {
-          return '<tr><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Customer || '–') + '</td><td>' + esc(ENTITY_LABEL[r.Entity]) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td class="num">' + esc(r.Display) + '</td><td>' + fmtDate(r.DeliveryDate) + '</td><td>' + (r.ClinicBorrow ? badge(nameOf(m.clinics, 'ClinicID', r.ClinicID), 'info') : '–') + '</td></tr>';
+          return '<tr><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Customer || '–') + '</td><td>' + esc(ENTITY_LABEL[r.Entity]) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td class="num">' + esc(r.Display) + '</td><td>' + (r.Delivered ? '<span class="cell-sub">ส่งแล้ว</span>' : fmtDate(r.DeliveryDate)) + '</td><td>' + (r.Owed ? badge('ค้างคืน · ' + nameOf(m.clinics, 'ClinicID', r.ClinicID), 'warning') : r.ClinicBorrow ? badge(nameOf(m.clinics, 'ClinicID', r.ClinicID), 'info') : '–') + '</td></tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีสต๊อกที่ถูกจอง</div>';
-      $('#rsFoot', body).innerHTML = '<span>จองจากบิลที่ยังไม่ส่ง ' + rows.length + ' รายการ</span><span>ส่งแล้วจะหายจากรายการนี้</span>';
+      $('#rsFoot', body).innerHTML = '<span>จองจากบิลที่ยังไม่ส่ง และของที่ยืมคลินิกยังไม่คืน ' + rows.length + ' รายการ</span><span>ส่งแล้ว หรือคืนคลินิกแล้ว จะหายจากรายการนี้</span>';
     }, function (e) { $('#rsTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   lots: function (el, ent, sku) {

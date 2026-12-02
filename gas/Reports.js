@@ -137,7 +137,8 @@ function getProfitDetail(token, f) {
       if (d) rows.push(Object.assign({ Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Cost: Number(l.CostTotal) || 0, UnitCost: Number(l.UnitCost) || 0, Sales: Number(l.Amount) || 0, UnitPrice: Number(l.UnitPrice) || 0 }, base));
       if (cs) {
         var c = 0;
-        try { JSON.parse(l.AllocJSON || '[]').forEach(function (a) { c += (Number(a.Bottles) || 0) * (lotCost[a.LotID] || 0); }); } catch (e) {}
+        if (Borrow.isPending(l)) c = Borrow.estimate(l);
+        else Borrow.allocsOf(l).forEach(function (a) { c += (Number(a.Bottles) || 0) * (lotCost[a.LotID] || 0); });
         c = round2_(c);
         rows.push(Object.assign({ Date: String(cs.Date).slice(0, 10), DocNo: cs.DocNo, Cost: c, UnitCost: qty ? r4(c / qty) : 0, Sales: Number(l.CostTotal) || 0, UnitPrice: Number(l.UnitCost) || 0 }, base));
       }

@@ -137,7 +137,7 @@ function addMoves_(moves) {
   if (!moves.length) return;
   var first = nextSeqN_('MOVE', moves.length), now = nowBkk_();
   appendRows_('StockMoves', moves.map(function (m, i) {
-    return { MoveID: 'MV-' + DocNo.pad(first + i, 7), Date: now, Entity: m.Entity, SKU: m.SKU, LotID: m.LotID, Bottles: m.Bottles, Type: m.Type, RefDoc: m.RefDoc };
+    return { MoveID: 'MV-' + DocNo.pad(first + i, 7), Date: m.Date || now, Entity: m.Entity, SKU: m.SKU, LotID: m.LotID, Bottles: m.Bottles, Type: m.Type, RefDoc: m.RefDoc };
   }));
 }
 

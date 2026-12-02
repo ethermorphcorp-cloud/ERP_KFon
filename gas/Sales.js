@@ -53,9 +53,16 @@ function createSale(token, o) {
     var priced = Pricing.priceOrder(lines, ctx);
     var tot = Order.totals(priced, o.Discount);
 
-    // 2. allocate every product line before any write
+    // 2. allocate every product line before any write. A clinic-borrow line takes nothing from our lots (the clinic's goods
+    //    ship): its cost is estimated from our latest lot and our stock is cut when it goes back (markClinicReturned).
+    //    Bottles owed to clinics, this bill's borrowed lines included, are held back: a normal line cannot sell them.
     var pools = {}, touched = {}, kfon = type === 'SO' ? loadKFon_() : {};
-    var allLots = getRows_('Lots');
+    var allLots = getRows_('Lots'), owed = clinicOwed_(products);
+    priced.forEach(function (l) {
+      if (l.kind !== 'product' || !l.ClinicBorrow) return;
+      var k = l.Source + '|' + l.SKU;
+      owed[k] = (owed[k] || 0) + Units.toBottles(l.Qty, l.Unit, Number(products[l.SKU].BottlesPerBox) || 1);
+    });
     var pool = function (entity, sku) {
       var k = entity + '|' + sku;
       if (!pools[k]) pools[k] = allLots.filter(function (l) { return l.Entity === entity && l.SKU === sku && Number(l.BottlesLeft) > 0; });
@@ -64,16 +71,21 @@ function createSale(token, o) {
     var csTotal = 0, csCost = 0;
     priced.forEach(function (l) {
       if (l.kind === 'other') { l.UnitCost = Number(l.UnitCost); l.CostTotal = round2_(l.UnitCost * l.Qty); l.AllocJSON = ''; return; }
-      var p = products[l.SKU], k = pool(l.Source, l.SKU);
-      var bottles = Units.toBottles(l.Qty, l.Unit, Number(p.BottlesPerBox) || 1);
-      var res;
-      try { res = Fifo.allocate(pools[k], bottles); }
-      catch (e) { throw new Error('สต๊อกไม่พอ: ' + l.SKU + ' (' + 'สต๊อก' + stockName_(l.Source) + ')'); }
-      pools[k] = res.lots;
-      res.lots.forEach(function (x) { touched[x.LotID] = x; });
-      l.Alloc = res.allocations;
-      l.AllocJSON = JSON.stringify(res.allocations.map(function (a) { return { LotID: a.LotID, Bottles: a.Bottles }; }));
-      var fifoCost = Fifo.cost(res.allocations);
+      var p = products[l.SKU], per = Number(p.BottlesPerBox) || 1, k = pool(l.Source, l.SKU);
+      var bottles = Units.toBottles(l.Qty, l.Unit, per), fifoCost;
+      if (l.ClinicBorrow) {
+        fifoCost = borrowEstimate_(allLots, l, bottles);
+        l.AllocJSON = Borrow.pendingJSON(fifoCost);
+      } else {
+        var held = owed[k] || 0, free = pools[k].reduce(function (a, x) { return a + (Number(x.BottlesLeft) || 0); }, 0) - held;
+        if (free < bottles) throw new Error('สต๊อกไม่พอ: ' + l.SKU + ' (สต๊อก' + stockName_(l.Source) + (held ? ' · กันไว้คืนคลินิก ' + Units.format(held, per) : '') + ')');
+        var res = Fifo.allocate(pools[k], bottles);
+        pools[k] = res.lots;
+        res.lots.forEach(function (x) { touched[x.LotID] = x; });
+        l.Alloc = res.allocations;
+        l.AllocJSON = JSON.stringify(res.allocations.map(function (a) { return { LotID: a.LotID, Bottles: a.Bottles }; }));
+        fifoCost = Fifo.cost(res.allocations);
+      }
       if (type === 'SO' && l.Source === 'CO') {
         var kp = kfon[l.SKU + '|' + l.Unit];
         if (kp === undefined) throw new Error('ยังไม่ได้ตั้งราคาขาย K.Fon: ' + l.SKU + ' (' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด') + ')');
@@ -98,7 +110,7 @@ function createSale(token, o) {
     var docNo = DocNo.format(prefix_(type), ym, seq);
     var hasCo = type === 'SO' && priced.some(function (l) { return l.Source === 'CO'; });
     var csNo = hasCo ? DocNo.format(prefix_('CS'), ym, seq) : '';
-    var now = nowBkk_(), sameDay = function (l) { return !l.ClinicBorrow && String(l.DeliveryDate) === String(o.Date); };   // delivered on the bill date = delivered at save
+    var now = nowBkk_(), sameDay = function (l) { return String(l.DeliveryDate) === String(o.Date); };   // delivered on the bill date = delivered at save (borrowed lines too: the clinic ships)
     var allDone = priced.every(sameDay);
     var heads = [{ DocNo: docNo, Type: type, Entity: entity, Date: o.Date, CustomerID: customerId, AgentID: agent ? agent.AgentID : '', GroupID: groupId,
       CreatedBy: s.name, Subtotal: tot.Subtotal, Discount: tot.Discount, Total: tot.Total, CostTotal: costTotal, PayMethod: o.PayMethod,
@@ -132,6 +144,21 @@ function createSale(token, o) {
       Method: o.PayMethod, Note: String(o.PayNote || '').trim(), By: s.name }]);
     return { DocNo: docNo, LinkedDoc: csNo || null, CustomerID: customerId };
   });
+}
+
+/** Bottles owed to clinics per 'entity|SKU' (borrowed, not handed back, stock not cut yet) on live SO/CO bills. */
+function clinicOwed_(products) {
+  var live = {};
+  getRows_('Sales').forEach(function (d) { if (d.Status !== 'CANCELLED' && (d.Type === 'SO' || d.Type === 'CO')) live[d.DocNo] = 1; });
+  return Borrow.owed(getRows_('SaleLines'), live, products);
+}
+
+/** Cost estimate for a borrowed line: our newest lot's cost per bottle, else the company standard cost of the unit, else 0. */
+function borrowEstimate_(lots, l, bottles) {
+  var cpb = Borrow.latestCostPerBottle(lots, l.Source, l.SKU);
+  if (cpb !== null) return round2_(cpb * bottles);
+  var std = getRows_('CoPrices').filter(function (r) { return r.SKU === l.SKU && r.Unit === l.Unit; })[0];
+  return std && Number(std.StdCost) > 0 ? round2_(Number(std.StdCost) * l.Qty) : 0;
 }
 
 function saleLineOut_(l, products) {
@@ -232,7 +259,6 @@ function deliverLines(token, docNo, lineNos) {
     openSaleForWrite_(s, docNo);
     var lines = getRows_('SaleLines').filter(function (l) { return l.DocNo === docNo && lineNos.indexOf(Number(l.LineNo)) > -1; });
     if (lines.length !== lineNos.length) throw new Error('ไม่พบรายการ');
-    lines.forEach(function (l) { if (l.ClinicBorrow) throw new Error('ใช้ปุ่มคืนแล้วในรายงานยืมยา'); });
     var now = nowBkk_();
     lines.forEach(function (l) { if (!l.DeliveredAt) l.DeliveredAt = now; });
     writeRows_('SaleLines', lines);
@@ -253,8 +279,31 @@ function markClinicReturned(token, docNo, lineNo, returnedDate) {
     if (!l) throw new Error('ไม่พบรายการ');
     if (!l.ClinicBorrow) throw new Error('รายการนี้ไม่ได้ยืมจากคลินิก');
     if (l.ReturnedAt) throw new Error('คืนแล้ว');
-    var now = nowBkk_();
-    l.ReturnedAt = day === todayBkk_() ? now : day;
+    var now = nowBkk_(), when = day === todayBkk_() ? now : day;
+    // Lines borrowed under the current rule took nothing on the bill: hand-back is when our stock goes (FIFO, real cost).
+    // Older borrowed lines were cut on the bill and just get the date.
+    if (Borrow.isPending(l)) {
+      var p = getRows_('Products').filter(function (x) { return x.SKU === l.SKU; })[0] || {}, per = Number(p.BottlesPerBox) || 1;
+      var bottles = Units.toBottles(l.Qty, l.Unit, per);
+      var lots = getRows_('Lots').filter(function (x) { return x.Entity === l.Source && x.SKU === l.SKU && Number(x.BottlesLeft) > 0; });
+      var have = lots.reduce(function (a, x) { return a + Number(x.BottlesLeft); }, 0);
+      if (have < bottles) throw new Error('สต๊อก' + stockName_(l.Source) + 'ยังไม่พอคืนคลินิก: ' + l.SKU + ' ต้องใช้ ' + Units.format(bottles, per) + ' มี ' + Units.format(have, per));
+      var res = Fifo.allocate(lots, bottles), real = Fifo.cost(res.allocations), delta = round2_(real - Borrow.estimate(l));
+      l.AllocJSON = JSON.stringify(res.allocations.map(function (a) { return { LotID: a.LotID, Bottles: a.Bottles }; }));
+      if (head.Type === 'SO' && l.Source === 'CO') {
+        // the line's own cost is the K.Fon price; the real FIFO cost belongs to the company's CS document
+        var cs = head.LinkedDoc ? saleHead_(head.LinkedDoc) : null;
+        if (cs) { cs.CostTotal = round2_((Number(cs.CostTotal) || 0) + delta); writeRows_('Sales', [cs]); }
+      } else {
+        l.CostTotal = real;
+        l.UnitCost = l.Qty ? Math.round(real / l.Qty * 10000) / 10000 : 0;
+        head.CostTotal = round2_((Number(head.CostTotal) || 0) + delta);
+        writeRows_('Sales', [head]);
+      }
+      writeRows_('Lots', res.lots);
+      addMoves_(res.allocations.map(function (a) { return { Entity: l.Source, SKU: l.SKU, LotID: a.LotID, Bottles: -a.Bottles, Type: 'CLINIC_RETURN', RefDoc: docNo, Date: when }; }));
+    }
+    l.ReturnedAt = when;
     if (!l.DeliveredAt) l.DeliveredAt = now;
     writeRows_('SaleLines', [l]);
     refreshDelivered_(docNo);
@@ -271,8 +320,8 @@ function cancelSale(token, docNo, reason) {
     var lines = getRows_('SaleLines').filter(function (l) { return l.DocNo === docNo; });
     var lots = getRows_('Lots'), touchedIds = {}, moves = [], allocs = [];
     lines.forEach(function (l) {
-      if (!l.AllocJSON) return;
-      JSON.parse(l.AllocJSON).forEach(function (a) {
+      if (l.ClinicBorrow && l.ReturnedAt) return;   // already handed to the clinic: those goods do not come back
+      Borrow.allocsOf(l).forEach(function (a) {
         allocs.push(a);
         touchedIds[a.LotID] = 1;
         moves.push({ Entity: l.Source, SKU: l.SKU, LotID: a.LotID, Bottles: Number(a.Bottles), Type: 'CANCEL_RETURN', RefDoc: docNo });
@@ -306,7 +355,7 @@ function listPendingLinesRaw_(token, f) {
     if (f.Entity && d.Entity !== f.Entity) return;
     heads[d.DocNo] = d;
   });
-  return getRows_('SaleLines').filter(function (l) { return heads[l.DocNo] && !l.DeliveredAt && !l.ClinicBorrow; }).map(function (l) {
+  return getRows_('SaleLines').filter(function (l) { return heads[l.DocNo] && !l.DeliveredAt; }).map(function (l) {
     var d = heads[l.DocNo], p = products[l.SKU] || {};
     return { DocNo: l.DocNo, LineNo: l.LineNo, Date: d.Date, Type: d.Type, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '', SKU: l.SKU,
       Name: l.Kind === 'other' ? l.Description : (p.Name || l.SKU),
@@ -321,8 +370,9 @@ function listOpenLines_(entity) {
   getRows_('Sales').forEach(function (d) { if (d.Status !== 'CANCELLED' && (d.Type === 'SO' || d.Type === 'CO')) live[d.DocNo] = 1; });
   var by = {};
   getRows_('SaleLines').forEach(function (l) {
-    if (!live[l.DocNo] || l.DeliveredAt || l.Kind !== 'product' || l.Source !== entity || !l.AllocJSON) return;
-    by[l.SKU] = (by[l.SKU] || 0) + JSON.parse(l.AllocJSON).reduce(function (a, x) { return a + Number(x.Bottles); }, 0);
+    if (!live[l.DocNo] || l.DeliveredAt || l.Kind !== 'product' || l.Source !== entity) return;
+    var a = Borrow.allocsOf(l);
+    if (a.length) by[l.SKU] = (by[l.SKU] || 0) + a.reduce(function (t, x) { return t + Number(x.Bottles); }, 0);
   });
   return Object.keys(by).map(function (k) { return { SKU: k, Bottles: by[k] }; });
 }

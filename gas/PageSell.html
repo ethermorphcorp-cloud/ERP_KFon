@@ -88,7 +88,7 @@ Pages.Sell = {
           '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th class="num">ราคาต่อหน่วย</th><th class="num">จำนวน</th><th class="num">จำนวนเงิน</th>' + (cost ? '<th class="num">ต้นทุน</th>' : '') + '<th>จัดส่ง</th><th class="actions"></th></tr></thead><tbody id="sbLines"></tbody></table></div></div>' +
           '<div class="doc-sum" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:20px"><div id="sbPay"></div><div class="tot" id="sbTot"></div></div></div>',
       foot: docButtons() + (d.linked && d.linked.Type === 'CS' ? '<button class="rt-btn rt-btn--ghost" type="button" id="sbPrintCs">' + icon('print') + esc(d.linked.DocNo) + '</button>' : '') + '<span class="sp"></span>' +
-        (own && live && h.Type !== 'CS' && d.lines.some(function (l) { return !l.ClinicBorrow && !l.DeliveredAt; }) ? '<button class="rt-btn rt-btn--secondary" type="button" data-act="deliverAll">' + icon('truck') + 'จัดส่งทั้งหมด</button>' : '') +
+        (own && live && h.Type !== 'CS' && d.lines.some(function (l) { return !l.DeliveredAt; }) ? '<button class="rt-btn rt-btn--secondary" type="button" data-act="deliverAll">' + icon('truck') + 'จัดส่งทั้งหมด</button>' : '') +
         (own && live ? '<button class="rt-btn rt-btn--secondary" type="button" data-act="edit">' + icon('edit') + 'แก้ไขข้อมูล</button><button class="rt-btn rt-btn--danger" type="button" data-act="cancel">ยกเลิกบิล</button>' : '') +
         (own && live && h.Outstanding > 0 ? '<button class="rt-btn rt-btn--primary" type="button" data-act="pay">' + icon('coins') + 'รับชำระ</button>' : '') });
     var frame = null;
@@ -101,8 +101,9 @@ Pages.Sell = {
     if ($('#sbPrintCs', dw)) $('#sbPrintCs', dw).onclick = function () { printDoc(d.linked.DocNo); };
     var lineDel = function (l) {
       if (h.Type === 'CS') return '–';
-      if (l.ClinicBorrow) return l.ReturnedAt ? badge('คืนแล้ว ' + fmtDate(String(l.ReturnedAt).slice(0, 10)), 'success') : badge('ยืมคลินิก', 'info');
-      return l.DeliveredAt ? badge('ส่งแล้ว', 'success') : badge('รอส่ง ' + fmtDate(l.DeliveryDate), 'warning');
+      var del = l.DeliveredAt ? badge('ส่งแล้ว', 'success') : badge('รอส่ง ' + fmtDate(l.DeliveryDate), 'warning');
+      if (!l.ClinicBorrow) return del;
+      return del + ' ' + (l.ReturnedAt ? badge('คืนคลินิกแล้ว ' + fmtDate(String(l.ReturnedAt).slice(0, 10)), 'success') : badge('ค้างคืนคลินิก', 'info'));
     };
     $('#sbLines', dw).innerHTML = d.lines.map(function (l) {
       return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + (l.Note ? ' · ' + esc(l.Note) : '') + '</div></td>' +
@@ -355,7 +356,7 @@ Object.assign(Pages.Sell, {
             '<td class="cell-main">' + esc(r.Name) + (r.SKU ? '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[r.Source]) + '</div>' : '') + '</td><td class="num">' + esc(r.Display) + '</td><td>' + esc(r.Note || '') + '</td>' +
             '<td class="actions"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-dl="' + esc(r.DocNo) + '|' + r.LineNo + '">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button></td></tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีรายการรอส่ง</div>';
-      $('#pdFoot', body).innerHTML = '<span>รอส่ง ' + rows.length + ' รายการ · เลยกำหนด ' + rows.filter(function (r) { return r.Overdue; }).length + ' รายการ</span><span>ไม่รวมรายการยืมคลินิก</span>';
+      $('#pdFoot', body).innerHTML = '<span>รอส่ง ' + rows.length + ' รายการ · เลยกำหนด ' + rows.filter(function (r) { return r.Overdue; }).length + ' รายการ</span>';
       $$('[data-dl]', body).forEach(function (btn) { btn.onclick = function () { var p = btn.getAttribute('data-dl').split('|'); call('deliverLines', p[0], [Number(p[1])]).then(function (r) { toast('success', 'ส่งแล้ว', p[0] + (r.Status === 'DELIVERED' ? ' · ส่งครบทั้งบิล' : '')); self.drawPending(el, body); }); }; });
       $$('[data-open]', body).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); self.openBill(a.getAttribute('data-open'), el); }; });
     }, function (e) { $('#pdTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
@@ -368,12 +369,11 @@ Object.assign(Pages.Sell, {
     d.lines.forEach(function (l) {
       var cell = $('[data-la="' + l.LineNo + '"]', dw);
       if (!cell) return;
-      if (l.ClinicBorrow && !l.ReturnedAt) cell.innerHTML = '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button">คืนแล้ว</button>';
-      else if (!l.ClinicBorrow && !l.DeliveredAt) cell.innerHTML = '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button>';
-      var b = $('button', cell);
-      if (!b) return;
-      b.onclick = function () {
-        if (!l.ClinicBorrow) return call('deliverLines', h.DocNo, [l.LineNo]).then(function () { toast('success', 'ส่งแล้ว', h.DocNo + ' · แถว ' + l.LineNo); reopen('info'); });
+      cell.innerHTML = '<div style="display:flex;flex-direction:column;gap:4px;align-items:stretch">' + (!l.DeliveredAt ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-do="ship">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button>' : '') +
+        (l.ClinicBorrow && !l.ReturnedAt ? '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-do="ret" title="ตัดสต๊อกเราเพื่อคืนของให้คลินิก">คืนคลินิก</button>' : '') + '</div>';
+      var ship = $('[data-do="ship"]', cell), ret = $('[data-do="ret"]', cell);
+      if (ship) ship.onclick = function () { call('deliverLines', h.DocNo, [l.LineNo]).then(function () { toast('success', 'ส่งแล้ว', h.DocNo + ' · แถว ' + l.LineNo); reopen('info'); }); };
+      if (ret) ret.onclick = function () {
         askReturnDate(esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) + '<br>' + esc(h.DocNo) + ' · ' + esc(l.Name) + ' · ' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || ''), h.Date).then(function (day) {
           if (day) call('markClinicReturned', h.DocNo, l.LineNo, day).then(function () { toast('success', 'บันทึกคืนคลินิกแล้ว', h.DocNo + ' · ' + fmtDate(day)); reopen('info'); });
         });
@@ -381,9 +381,9 @@ Object.assign(Pages.Sell, {
     });
     var da = $('[data-act="deliverAll"]', dw);
     if (da) da.onclick = function () {
-      var ns = d.lines.filter(function (l) { return !l.ClinicBorrow && !l.DeliveredAt; }).map(function (l) { return l.LineNo; });
+      var ns = d.lines.filter(function (l) { return !l.DeliveredAt; }).map(function (l) { return l.LineNo; });
       da.disabled = true;
-      call('deliverLines', h.DocNo, ns).then(function (r) { toast('success', 'จัดส่งแล้ว ' + ns.length + ' รายการ', h.DocNo + (r.Status === 'DELIVERED' ? ' · ส่งครบทั้งบิล' : ' · เหลือรายการยืมคลินิก')); reopen('info'); }, function () { da.disabled = false; });
+      call('deliverLines', h.DocNo, ns).then(function (r) { toast('success', 'จัดส่งแล้ว ' + ns.length + ' รายการ', h.DocNo + (r.Status === 'DELIVERED' ? ' · ส่งครบทั้งบิล' : '')); reopen('info'); }, function () { da.disabled = false; });
     };
     var pb = $('[data-act="pay"]', dw);
     if (pb) pb.onclick = function () { openPaymentModal(h.DocNo, h.Outstanding, function () { reopen(); }, 'รับชำระ'); };
@@ -414,9 +414,9 @@ Object.assign(Pages.Sell, {
           '<div class="rt-field" style="grid-column:1/-1"><label class="rt-label" for="eiNote">หมายเหตุบิล</label><input class="rt-input" id="eiNote" value="' + esc(h.Note || '') + '"></div></div>' +
         '<div class="rt-card" style="overflow:hidden;margin-top:16px"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>วันที่ส่ง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
           d.lines.map(function (l) {
-            var done = l.DeliveredAt || l.ClinicBorrow;
+            var done = l.DeliveredAt;
             return '<tr data-ln="' + l.LineNo + '"><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || '') + '</div></td>' +
-              '<td>' + (done ? '<span class="cell-sub">' + (l.ClinicBorrow ? 'ยืมคลินิก' : 'ส่งแล้ว') + '</span>' : '<input class="rt-input" type="date" data-k="DeliveryDate" value="' + esc(l.DeliveryDate || '') + '" aria-label="วันที่ส่ง แถว ' + l.LineNo + '">') + '</td>' +
+              '<td>' + (done ? '<span class="cell-sub">ส่งแล้ว</span>' : '<input class="rt-input" type="date" data-k="DeliveryDate" value="' + esc(l.DeliveryDate || '') + '" aria-label="วันที่ส่ง แถว ' + l.LineNo + '">') + '</td>' +
               '<td><input class="rt-input" data-k="Note" value="' + esc(l.Note || '') + '" aria-label="หมายเหตุ แถว ' + l.LineNo + '"></td></tr>';
           }).join('') + '</tbody></table></div></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="eiSave">' + icon('check') + 'บันทึก</button>' });
