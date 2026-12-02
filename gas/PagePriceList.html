@@ -1,53 +1,53 @@
 <style>
-.pl-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;padding:16px var(--inset)}
-.pl-head h1{margin:0;font-size:20px;letter-spacing:-.01em}
+.pl-head{display:flex;justify-content:space-between;align-items:center;gap:16px;flex-wrap:wrap;min-height:40px}
+.pl-head h1{margin:0;font-size:20px;line-height:28px;font-weight:600}
 .pl-crumb{font-size:13px;color:var(--ink-muted);display:flex;flex-wrap:wrap;gap:6px;align-items:center}
 .pl-crumb b{color:var(--ink);font-weight:500}
 .pl-crumb i{font-style:normal;opacity:.5}
-.pl-actions{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.pl-actions{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
 .pl-top{display:grid;grid-template-columns:220px minmax(230px,300px) minmax(0,1fr);gap:var(--gap-grid);align-items:stretch}
 .pl-top.is-info{grid-template-columns:220px minmax(0,1fr)}
 .pl-box{padding:16px;display:flex;flex-direction:column;min-width:0}
-.pl-box .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:10px;min-height:28px}
+.pl-box .hd{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:12px;min-height:28px}
 .pl-box h3{margin:0;font-size:14px;font-weight:600}
 .pl-box h3 small{font-size:12px;font-weight:400;color:var(--ink-muted);margin-left:6px}
 .pl-list{display:flex;flex-direction:column;gap:4px;overflow-y:auto;max-height:280px}
-.pl-item{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:10px;width:100%;padding:8px 10px;border-radius:12px;cursor:pointer;font-size:14px;border:1px solid transparent;transition:background .15s,border-color .15s}
-.pl-item:hover{background:rgba(255,255,255,.6)}
+.pl-item{all:unset;box-sizing:border-box;display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;border-radius:12px;cursor:pointer;font-size:14px;border:1px solid transparent;transition:background .15s,border-color .15s}
+.pl-item:hover{background:var(--surface-hover)}
 .pl-item:focus-visible{box-shadow:var(--focus-ring)}
-.pl-item .ic{width:30px;height:30px;border-radius:10px;display:grid;place-items:center;flex:none;background:rgba(255,255,255,.75);color:#5b6b75;box-shadow:0 1px 2px rgba(16,40,48,.06)}
+.pl-item .ic{width:32px;height:32px;border-radius:10px;display:grid;place-items:center;flex:none;background:var(--surface-sunken);color:#5b6b75}
 .pl-item .tx{flex:1;min-width:0}
 .pl-item .tx span{display:block;font-size:12px;color:var(--ink-muted);font-weight:400}
 .pl-item .cnt{font-size:12px;color:var(--ink-muted);background:rgba(20,40,50,.06);border-radius:9999px;padding:1px 8px;white-space:nowrap}
-.pl-item[aria-pressed="true"]{background:rgba(255,255,255,.9);border-color:rgba(13,112,104,.22);color:var(--primary);font-weight:600;box-shadow:0 6px 16px -10px rgba(16,40,48,.35)}
-.pl-item[aria-pressed="true"] .ic{background:var(--grad-primary);color:#fff}
+.pl-item[aria-pressed="true"]{background:var(--primary-soft);border-color:rgba(13,112,104,.22);color:var(--primary);font-weight:500}
+.pl-item[aria-pressed="true"] .ic{background:var(--primary);color:#fff}
 .pl-item[aria-pressed="true"] .cnt{background:var(--primary-soft);color:var(--primary)}
 .pl-agents{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:8px;overflow-y:auto;max-height:280px;align-content:start}
-.pl-agents .pl-item{border-color:var(--line);background:rgba(255,255,255,.4);align-items:flex-start}
-.pl-agents .pl-item[aria-checked="true"]{border-color:rgba(13,112,104,.35);background:rgba(255,255,255,.92)}
+.pl-agents .pl-item{border-color:var(--line);background:var(--surface);align-items:flex-start}
+.pl-agents .pl-item[aria-checked="true"]{border-color:rgba(13,112,104,.35);background:var(--surface)}
 .pl-agents .pl-item[aria-checked="true"] .ic{background:var(--primary-soft);color:var(--primary)}
 .pl-box .pl-item .tx{color:var(--ink)}
-.pl-agents.is-one .pl-item[aria-checked="true"]{box-shadow:0 6px 16px -10px rgba(16,40,48,.35)}
-.pl-agents.is-one .pl-item[aria-checked="true"] .tx{color:var(--primary);font-weight:600}
-.pl-agents.is-one .pl-item[aria-checked="true"] .ic{background:var(--grad-primary);color:#fff}
+.pl-agents.is-one .pl-item[aria-checked="true"]{background:var(--primary-soft)}
+.pl-agents.is-one .pl-item[aria-checked="true"] .tx{color:var(--primary);font-weight:500}
+.pl-agents.is-one .pl-item[aria-checked="true"] .ic{background:var(--primary);color:#fff}
 .pl-cb{width:18px;height:18px;border-radius:6px;border:1.5px solid rgba(20,33,43,.3);background:#fff;display:grid;place-items:center;flex:none;color:#fff;margin-top:2px}
 .pl-cb .rt-icon{width:12px;height:12px;stroke-width:3}
-[aria-checked="true"] > .pl-cb{background:var(--grad-primary);border-color:transparent}
+[aria-checked="true"] > .pl-cb{background:var(--primary);border-color:transparent}
 .pl-all{all:unset;cursor:pointer;display:inline-flex;align-items:center;gap:6px;font-size:13px;color:var(--ink-muted);padding:2px 6px;border-radius:8px}
-.pl-all:hover{background:rgba(255,255,255,.6);color:var(--ink)}
+.pl-all:hover{background:var(--surface-hover);color:var(--ink)}
 .pl-all:focus-visible{box-shadow:var(--focus-ring)}
-.pl-hint{font-size:12px;color:var(--ink-muted);margin:-4px 0 10px}
-.pl-info{padding:var(--inset);display:flex;gap:14px;align-items:flex-start}
-.pl-info .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--grad-primary);color:#fff;box-shadow:0 8px 18px -8px rgba(13,112,104,.7)}
+.pl-hint{font-size:12px;color:var(--ink-muted);margin:-4px 0 12px}
+.pl-info{padding:var(--inset);display:flex;gap:16px;align-items:flex-start}
+.pl-info .ic{width:44px;height:44px;border-radius:14px;display:grid;place-items:center;flex:none;background:var(--primary-soft);color:var(--primary)}
 .pl-info h3{margin:0 0 4px;font-size:16px;font-weight:600}
 .pl-info p{margin:0;font-size:14px;color:var(--ink-muted);max-width:640px}
 .pl-tablecard{overflow:hidden}
-.pl-tablecard .rt-filterbar{gap:10px}
+.pl-tablecard .rt-filterbar{gap:8px}
 .pl-search{display:flex;gap:8px;flex:1 1 340px;min-width:min(100%,340px);max-width:520px;margin:0}
 .pl-search .rt-input-group{flex:1;max-width:none}
 .pl-table input.rt-input{height:34px;width:96px;text-align:right;padding:0 10px}
-.pl-table td[rowspan]{font-weight:600;font-size:13px;background:rgba(255,255,255,.3);border-right:1px solid var(--line)}
-.pl-rng-row td{background:rgba(255,255,255,.35);font-size:12px;color:var(--ink-muted);padding-top:6px;padding-bottom:6px}
+.pl-table td[rowspan]{font-weight:600;font-size:13px;background:var(--surface);border-right:1px solid var(--line)}
+.pl-rng-row td{background:var(--surface-sunken);font-size:12px;color:var(--ink-muted);padding-top:6px;padding-bottom:6px}
 .pl-rng-row td.num{font-weight:600;color:var(--primary)}
 .pl-na{color:var(--ink-faint,#a3adb3)}
 .pl-rng{font-size:12px;color:var(--primary);font-weight:600;margin-bottom:4px}
@@ -57,7 +57,7 @@
 .pl-tiers .pl-rng{min-height:18px;margin:4px 0 0;font-weight:500}
 .pl-tiers .bad input{border-color:var(--danger)}
 .pl-tiers .bad .pl-rng{color:var(--danger)}
-.pl-legend{display:flex;gap:14px;font-size:12px;color:var(--ink-muted);align-items:center;flex-wrap:wrap}
+.pl-legend{display:flex;gap:16px;font-size:12px;color:var(--ink-muted);align-items:center;flex-wrap:wrap}
 .pl-legend i{display:inline-block;width:14px;height:14px;border-radius:4px;margin-right:6px;vertical-align:-2px;border:1.5px solid var(--control-border);background:#fff}
 .pl-legend i.inh{border-style:dashed;background:var(--surface-sunken)}
 @media (max-width:1180px){.pl-top{grid-template-columns:220px minmax(0,1fr)}.pl-top > :nth-child(3){grid-column:1 / -1}}
@@ -71,7 +71,7 @@ Pages.PriceList = {
     var self = this, u = State.user;
     var owners = visibleEntities();
     this.st = { owner: owners.indexOf('FON') > -1 ? 'FON' : 'CO', type: 'sell', group: '', agent: '', unit: 'box', q: '', counts: {} };
-    el.innerHTML = '<div class="rt-card pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div class="pl-actions">' +
+    el.innerHTML = '<div class="pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div class="pl-actions">' +
       (owners.length > 1 ? '<div class="app-seg" role="radiogroup" aria-label="เจ้าของราคา" id="plOwner">' + owners.map(function (o) { return '<button type="button" data-o="' + o + '">' + esc(ENTITY_LABEL[o]) + '</button>'; }).join('') + '</div>' : '') +
       '<button class="rt-btn rt-btn--primary" type="button" id="plSave">' + icon('check') + 'บันทึก</button></div></div>' +
       '<div class="pl-top" id="plSide"></div>' +

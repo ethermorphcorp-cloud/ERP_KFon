@@ -51,14 +51,14 @@ Pages.Purchase = {
   receive: function (d, el, done) {
     var h = d.header, products = byId(State.master.products, 'SKU');
     var md = modal({ title: 'รับเข้าสต๊อก', sub: esc(h.DocNo) + ' · สต๊อก' + esc(ENTITY_LABEL[h.Entity]), width: 720,
-      body: (h.Status === 'OPEN' ? '<div class="rt-help" style="margin:-4px 0 12px">ใบสั่งซื้อบันทึกไว้แล้ว (สถานะเปิดบิล) · กดยกเลิกได้ถ้ายังไม่ได้รับของ</div>' : '') + '<div class="rt-field" style="max-width:220px;margin-bottom:14px"><label class="rt-label" for="rcDate">วันที่รับเข้า<span class="req">*</span></label><input class="rt-input" type="date" id="rcDate" value="' + esc(h.ReceivedDate || today()) + '" max="' + today() + '"></div>' +
+      body: (h.Status === 'OPEN' ? '<div class="rt-help" style="margin:-4px 0 12px">ใบสั่งซื้อบันทึกไว้แล้ว (สถานะเปิดบิล) · กดยกเลิกได้ถ้ายังไม่ได้รับของ</div>' : '') + '<div class="rt-field" style="max-width:220px;margin-bottom:16px"><label class="rt-label" for="rcDate">วันที่รับเข้า<span class="req">*</span></label><input class="rt-input" type="date" id="rcDate" value="' + esc(h.ReceivedDate || today()) + '" max="' + today() + '"></div>' +
         '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table po-rc"><thead><tr><th style="width:36px">#</th><th>สินค้า</th><th class="num">สั่ง</th><th class="num" style="width:150px">รับจริง</th><th>หน่วย</th></tr></thead><tbody>' +
         d.lines.map(function (l) {
           var p = products[l.SKU];
           return '<tr data-ln="' + l.LineNo + '" data-q="' + l.Qty + '"><td>' + l.LineNo + '</td><td class="cell-main">' + esc(p ? p.Name : l.Name || l.SKU) + '<div class="cell-sub"><span class="rt-mono">' + esc(l.SKU) + '</span>' + (l.Expiry ? ' · หมดอายุ ' + fmtDate(l.Expiry) : '') + '</div></td>' +
             '<td class="num">' + num(l.Qty, 0) + '</td><td class="num"><input class="rt-input rt-num" type="number" min="0" step="1" inputmode="numeric" value="' + l.Qty + '" aria-label="รับจริง แถว ' + l.LineNo + '" style="text-align:right"></td><td>' + (UNIT_LABEL[l.Unit] || '') + '</td></tr>';
         }).join('') + '</tbody></table></div></div>' +
-        '<div class="rt-help" id="rcNote" style="margin-top:10px">ใส่จำนวนที่ได้รับจริง · ใส่ 0 ถ้าแถวนั้นยังไม่มา (ไม่สร้าง Lot) · ระบบสร้าง Lot ตามวันที่รับเข้า (FIFO) · รับเข้าแล้วแก้รายการไม่ได้</div>',
+        '<div class="rt-help" id="rcNote" style="margin-top:12px">ใส่จำนวนที่ได้รับจริง · ใส่ 0 ถ้าแถวนั้นยังไม่มา (ไม่สร้าง Lot) · ระบบสร้าง Lot ตามวันที่รับเข้า (FIFO) · รับเข้าแล้วแก้รายการไม่ได้</div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="rcOk">' + icon('check') + 'ยืนยันรับเข้า</button>' });
     var mark = function () {
       var diff = 0;

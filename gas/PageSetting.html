@@ -265,7 +265,7 @@ Pages.Setting = {
       var pane = function (e) {
         return '<div data-biz="' + e + '"' + (e === cur ? '' : ' hidden') + '><p class="rt-help" style="margin:0 0 12px">' + esc(USE[e]) + '</p>' +
           '<div class="lg-pick"><div class="lg-pick__img" data-lg-img></div><div class="lg-pick__txt"><div class="rt-label" style="margin:0">โลโก้</div>' +
-          '<div class="rt-help" style="margin:2px 0 10px">PNG / JPG / WebP ไม่เกิน 5 MB (ระบบย่อให้อัตโนมัติ)</div>' +
+          '<div class="rt-help" style="margin:0 0 12px">PNG / JPG / WebP ไม่เกิน 5 MB (ระบบย่อให้อัตโนมัติ)</div>' +
           '<div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-lg-btn>' + icon('cloud', 'rt-icon--sm') + '<span data-lg-up>อัปโหลดรูป</span></button><input type="file" data-lg-file accept="image/png,image/jpeg,image/webp" hidden>' +
           '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-lg-del>' + icon('trash', 'rt-icon--sm') + 'ลบรูป</button></div></div></div>' + formHtml(fieldsOf(e), st) + '</div>';
       };

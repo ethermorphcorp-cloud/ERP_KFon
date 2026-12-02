@@ -410,7 +410,7 @@ function docButtons() {
 function askReturnDate(infoHtml, minDate) {
   return new Promise(function (resolve) {
     var t = today(), m = modal({ title: 'บันทึกคืนยาให้คลินิก', width: 460, onClose: function () { resolve(null); },
-      body: '<div style="font-size:14px;line-height:1.6;margin-bottom:14px">' + infoHtml + '</div><div class="rt-field"><label class="rt-label" for="rdDate">วันที่คืน<span class="req">*</span></label><input class="rt-input" type="date" id="rdDate" value="' + t + '" max="' + t + '"' + (minDate ? ' min="' + esc(minDate) + '"' : '') + '></div>',
+      body: '<div style="font-size:14px;line-height:1.6;margin-bottom:16px">' + infoHtml + '</div><div class="rt-field"><label class="rt-label" for="rdDate">วันที่คืน<span class="req">*</span></label><input class="rt-input" type="date" id="rdDate" value="' + t + '" max="' + t + '"' + (minDate ? ' min="' + esc(minDate) + '"' : '') + '></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="rdOk">' + icon('check') + 'ยืนยันคืนแล้ว</button>' });
     $('#rdOk', m).onclick = function () {
       var v = $('#rdDate', m).value;
@@ -553,7 +553,7 @@ function openChangePassword(forced) {
   $('#userMenu').hidden = true;
   var m = modal({ title: 'เปลี่ยนรหัสผ่าน', width: 460, closable: !forced,
     sub: forced ? 'กรุณาตั้งรหัสผ่านใหม่ก่อนเริ่มใช้งาน' : '',
-    body: '<form id="cpForm" class="rt-stack" style="display:grid;gap:14px">' +
+    body: '<form id="cpForm" class="rt-stack" style="display:grid;gap:16px">' +
       '<div class="rt-field"><label class="rt-label" for="cpOld">รหัสผ่านเดิม</label><input class="rt-input" type="password" id="cpOld" autocomplete="current-password" required></div>' +
       '<div class="rt-field"><label class="rt-label" for="cpNew">รหัสผ่านใหม่ (อย่างน้อย 8 ตัวอักษร)</label><input class="rt-input" type="password" id="cpNew" autocomplete="new-password" minlength="8" required></div>' +
       '<div class="rt-field"><label class="rt-label" for="cpNew2">ยืนยันรหัสผ่านใหม่</label><input class="rt-input" type="password" id="cpNew2" autocomplete="new-password" required></div>' +

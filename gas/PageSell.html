@@ -3,9 +3,9 @@
 .sell-borrow{display:flex;flex-direction:column;gap:6px;min-width:150px}
 .sell-borrow .row{display:flex;gap:6px;align-items:center;font-size:13px;height:34px}
 .tier-chip{display:inline-flex;align-items:center;gap:6px;padding:3px 10px;border-radius:9999px;background:var(--primary-soft,#e3f3f1);color:var(--primary);font-size:12px;margin:2px 6px 2px 0}
-.sell-nc{border:1px dashed var(--line);border-radius:var(--radius-md);padding:14px;margin-top:12px}
+.sell-nc{border:1px dashed var(--line);border-radius:var(--radius-md);padding:16px;margin-top:12px}
 .sell-notes{display:flex;flex-direction:column;gap:8px;margin-top:12px}
-.sell-notes .n{display:flex;justify-content:space-between;gap:10px;font-size:13px;padding:8px 12px;background:var(--surface-2,#f5f7f8);border-radius:var(--radius-sm)}
+.sell-notes .n{display:flex;justify-content:space-between;gap:8px;font-size:13px;padding:8px 12px;background:var(--surface-2,#f5f7f8);border-radius:var(--radius-sm)}
 </style>
 <script>
 var SALE_STATUS = { OPEN: ['รอส่ง', 'warning'], DELIVERED: ['ส่งครบ', 'success'], CANCELLED: ['ยกเลิก', 'danger'] };
@@ -140,7 +140,7 @@ Pages.Sell = {
             '<div class="rt-field c2"><span class="rt-label">สถานะชำระ</span><label class="sell-inline">' + switchHtml('sPaid', true, false, 'ชำระแล้ว') + '<span id="sPaidLbl">ชำระแล้ว</span></label></div>' +
             '<div class="rt-field c5 c-note"><label class="rt-label" for="sNote">หมายเหตุบิล</label><input class="rt-input" id="sNote" placeholder="ไม่บังคับ"></div>' +
           '</div>' +
-          '<div class="sell-nc" id="sNc" style="display:none"><div style="font-weight:500;margin-bottom:4px">ข้อมูลลูกค้าใหม่</div><div style="font-size:13px;color:var(--ink-muted);margin-bottom:10px">จะบันทึกเข้าหน้าลูกค้าอัตโนมัติเมื่อบันทึกบิล</div><div class="rt-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
+          '<div class="sell-nc" id="sNc" style="display:none"><div style="font-weight:500;margin-bottom:4px">ข้อมูลลูกค้าใหม่</div><div style="font-size:13px;color:var(--ink-muted);margin-bottom:12px">จะบันทึกเข้าหน้าลูกค้าอัตโนมัติเมื่อบันทึกบิล</div><div class="rt-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
             '<div class="rt-field"><label class="rt-label" for="ncType">ประเภทลูกค้า<span class="req">*</span></label><select class="rt-select" id="ncType">' + CUSTOMER_TYPES.map(function (t) { return '<option' + (t === 'ปลีก' ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
             '<div class="rt-field"><label class="rt-label" for="ncPhone">เบอร์โทรศัพท์<span class="req">*</span></label><input class="rt-input" id="ncPhone" inputmode="tel"></div>' +
             '<div class="rt-field"><label class="rt-label" for="ncDoc">ชื่อสำหรับออกเอกสาร</label><input class="rt-input" id="ncDoc"></div>' +
@@ -404,7 +404,7 @@ Object.assign(Pages.Sell, {
     var h = d.header, m = State.master;
     var custs = (m.customers || []).filter(function (c) { return c.Active !== false || c.CustomerID === h.CustomerID; });
     var md = modal({ title: 'แก้ไขข้อมูลบิล', sub: esc(h.DocNo), width: 820,
-      body: '<div class="rt-banner rt-banner--info" style="margin-bottom:14px"><div class="rt-banner__body">แก้ได้เฉพาะข้อมูลทั่วไปและวันที่ส่ง · ถ้าต้องเปลี่ยนสินค้า จำนวน หรือราคา ให้ยกเลิกบิลแล้วออกบิลใหม่</div></div>' +
+      body: '<div class="rt-banner rt-banner--info" style="margin-bottom:16px"><div class="rt-banner__body">แก้ได้เฉพาะข้อมูลทั่วไปและวันที่ส่ง · ถ้าต้องเปลี่ยนสินค้า จำนวน หรือราคา ให้ยกเลิกบิลแล้วออกบิลใหม่</div></div>' +
         '<div class="rt-form-grid" style="grid-template-columns:repeat(auto-fit,minmax(180px,1fr))">' +
           '<div class="rt-field"><label class="rt-label" for="eiDate">วันที่<span class="req">*</span></label><input class="rt-input" type="date" id="eiDate" value="' + esc(h.Date) + '"></div>' +
           '<div class="rt-field" style="grid-column:span 2"><label class="rt-label" for="eiCust">ลูกค้า</label><select class="rt-select" id="eiCust">' + opts(custs, 'CustomerID', function (c) { return c.Name + (c.Phone ? ' · ' + c.Phone : ''); }, h.CustomerID) + '</select></div>' +
@@ -412,7 +412,7 @@ Object.assign(Pages.Sell, {
           '<div class="rt-field"><label class="rt-label" for="eiPayNote">หมายเหตุการชำระ</label><input class="rt-input" id="eiPayNote" value="' + esc(h.PayNote || '') + '" placeholder="อื่นๆ ต้องระบุ"></div>' +
           (h.Type === 'SO' ? '<div class="rt-field"><label class="rt-label" for="eiShip">ค่าจัดส่ง (เก็บจาก Sale)</label><input class="rt-input rt-num" id="eiShip" inputmode="decimal" placeholder="0" value="' + esc(h.ShippingFee || '') + '"></div>' : '') +
           '<div class="rt-field" style="grid-column:1/-1"><label class="rt-label" for="eiNote">หมายเหตุบิล</label><input class="rt-input" id="eiNote" value="' + esc(h.Note || '') + '"></div></div>' +
-        '<div class="rt-card" style="overflow:hidden;margin-top:14px"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>วันที่ส่ง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
+        '<div class="rt-card" style="overflow:hidden;margin-top:16px"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>วันที่ส่ง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
           d.lines.map(function (l) {
             var done = l.DeliveredAt || l.ClinicBorrow;
             return '<tr data-ln="' + l.LineNo + '"><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || '') + '</div></td>' +

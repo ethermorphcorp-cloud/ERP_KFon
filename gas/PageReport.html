@@ -3,13 +3,13 @@
 .rp-nav{display:flex;flex-direction:column;gap:8px;padding:8px}
 .rp-list{display:flex;flex-direction:column;gap:2px}
 .rp-side{display:flex;width:100%}
-.rp-side button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:7px 10px}
-.rp-nav .h{font-size:12px;color:var(--ink-muted);padding:12px 10px 4px;font-weight:500}
-.rp-list button{text-align:left;border:0;background:none;padding:8px 10px;border-radius:var(--radius-sm);font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
+.rp-side button{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:8px 12px}
+.rp-nav .h{font-size:12px;color:var(--ink-muted);padding:12px 12px 4px;font-weight:500}
+.rp-list button{text-align:left;border:0;background:none;padding:8px 12px;border-radius:var(--radius-sm);font:inherit;font-size:14px;color:var(--ink);cursor:pointer}
 .rp-list button:hover{background:var(--surface-2,#f1f4f5)}
 .rp-list button.is-active{background:var(--primary-soft,#e3f3f1);color:var(--primary);font-weight:500}
-.rp-sub{display:flex;gap:10px;flex-wrap:wrap;margin:0 0 12px}
-.rp-admin{display:inline-flex;gap:6px;padding:6px 12px;border:1px solid var(--line);border-radius:9999px;font-size:13px}
+.rp-sub{display:flex;gap:8px;flex-wrap:wrap;margin:0 0 12px}
+.rp-admin{display:inline-flex;gap:8px;padding:4px 12px;border:1px solid var(--line);border-radius:9999px;font-size:13px}
 tr.neg td{color:var(--danger)}
 .rp-pv{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding:12px 16px 0}
 .rp-pv:empty{display:none}
@@ -24,7 +24,7 @@ tr.neg td{color:var(--danger)}
 .rp-pivot .pv-g td:first-child{white-space:nowrap}
 .mv-wrap{overflow:auto;max-height:calc(100vh - 300px)}
 .mv-table{border-collapse:separate;border-spacing:0;font-size:13px;min-width:100%}
-.mv-table th,.mv-table td{padding:8px 10px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface)}
+.mv-table th,.mv-table td{padding:8px 12px;border-bottom:1px solid var(--line);white-space:nowrap;background:var(--surface)}
 .mv-table thead th{position:sticky;top:0;z-index:2;background:var(--surface-sunken);font-size:12px;font-weight:500;color:var(--ink-muted);text-align:right}
 .mv-table .s0,.mv-table .s1{position:sticky;z-index:1;text-align:left}
 .mv-table .s0{left:0;min-width:120px;max-width:120px;overflow:hidden;text-overflow:ellipsis}
@@ -39,9 +39,9 @@ tr.neg td{color:var(--danger)}
 .mv-table .edge{background:var(--surface-sunken);font-weight:600}
 .mv-table .wk{color:var(--ink-muted);font-weight:400;display:block;font-size:11px}
 .mv-name{font-weight:500;overflow:hidden;text-overflow:ellipsis}
-.mv-move{border:1px solid var(--line);border-radius:var(--radius-md);padding:10px 12px;margin-bottom:8px}
+.mv-move{border:1px solid var(--line);border-radius:var(--radius-md);padding:12px;margin-bottom:8px}
 .mv-move .top{display:flex;justify-content:space-between;align-items:center;gap:8px}
-.mv-move .q{font-weight:700;font-size:15px;font-variant-numeric:tabular-nums}
+.mv-move .q{font-weight:600;font-size:15px;font-variant-numeric:tabular-nums}
 .mv-move .row{display:flex;gap:8px;font-size:13px;margin-top:3px}.mv-move .row span:first-child{color:var(--ink-muted);width:96px;flex:none}
 @media (max-width:900px){.rp-wrap{grid-template-columns:1fr}}
 @media print{body *{visibility:hidden}#rpPrint,#rpPrint *{visibility:visible}#rpPrint{position:absolute;left:0;top:0;width:100%}#rpPrint .rt-table-wrap{overflow:visible}#rpPrint button,#rpPrint .rp-pv{display:none}}
@@ -213,8 +213,8 @@ Pages.Report = {
         kv('กำไรขั้นต้น', money(S.Gross), 'Margin ' + S.MarginPct + '%', red(S.Gross)) + kv('ค่าใช้จ่าย', money(S.Expenses), 'จากเมนูค่าใช้จ่าย') +
         kv('กำไรสุทธิ', money(S.Profit), 'ขั้นต้น − ค่าใช้จ่าย', red(S.Profit) || 'var(--success)') + '</div>' +
         (d.rows.length ? '<div style="overflow-x:auto"><table class="rt-table"><thead><tr><th>วันที่</th><th>เลขที่รายการ</th><th>รายการ</th><th class="num">จำนวน</th><th class="num">ต้นทุน<div class="cell-sub" style="font-weight:400">(ทุนต่อหน่วย)</div></th><th class="num">ยอดขาย<div class="cell-sub" style="font-weight:400">(ราคาขายต่อหน่วย)</div></th></tr></thead><tbody>' + body +
-          '</tbody><tfoot><tr><td colspan="4" style="font-weight:700">รวม</td><td class="num" style="font-weight:700">' + num(tc) + '</td><td class="num" style="font-weight:700">' + num(ts) + '</td></tr></tfoot></table></div>' +
-          (c.e === 'CO' ? '<p class="rt-help" style="margin-top:10px">บิล CS = สินค้าสต๊อก' + esc(String(ENTITY_LABEL.CO).trim()) + 'ที่ขายให้' + esc(String(ENTITY_LABEL.FON).trim()) + ' · ราคาขาย = ขาย K.Fon · ทุน = ต้นทุน Lot (FIFO)</p>' : '')
+          '</tbody><tfoot><tr><td colspan="4" style="font-weight:600">รวม</td><td class="num" style="font-weight:600">' + num(tc) + '</td><td class="num" style="font-weight:600">' + num(ts) + '</td></tr></tfoot></table></div>' +
+          (c.e === 'CO' ? '<p class="rt-help" style="margin-top:12px">บิล CS = สินค้าสต๊อก' + esc(String(ENTITY_LABEL.CO).trim()) + 'ที่ขายให้' + esc(String(ENTITY_LABEL.FON).trim()) + ' · ราคาขาย = ขาย K.Fon · ทุน = ต้นทุน Lot (FIFO)</p>' : '')
           : '<div class="app-empty">ไม่มีบิลขายในช่วงนี้</div>');
     }, function (e) { $('#pfBody', dw).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
@@ -226,7 +226,7 @@ Pages.Report = {
     var sg = function (v) { return (v > 0 ? '+' : '') + Number(v).toLocaleString('en-US'); }, chg = it.change[k];
     var dw = drawer({ title: it.Name, width: 520,
       sub: '<span>การเคลื่อนไหว · ' + esc(String(ENTITY_LABEL[c.e]).trim()) + ' · ' + fmtDate(day) + '</span>',
-      body: '<div class="dw-kv" style="margin-bottom:14px"><div><div class="rt-label">เปลี่ยนแปลงสุทธิ</div><div class="rt-num" style="font-weight:600;color:' + (chg > 0 ? 'var(--success)' : chg < 0 ? 'var(--danger)' : 'inherit') + '">' + sg(chg) + ' ขวด</div></div>' +
+      body: '<div class="dw-kv" style="margin-bottom:16px"><div><div class="rt-label">เปลี่ยนแปลงสุทธิ</div><div class="rt-num" style="font-weight:600;color:' + (chg > 0 ? 'var(--success)' : chg < 0 ? 'var(--danger)' : 'inherit') + '">' + sg(chg) + ' ขวด</div></div>' +
         '<div><div class="rt-label">คงเหลือสิ้นวัน</div><div class="rt-num" style="font-weight:600">' + Number(it.remaining[k]).toLocaleString('en-US') + ' ขวด</div><div class="cell-sub">' + esc(unitDisplay(it.remaining[k], it.BottlesPerBox)) + '</div></div></div><div id="mvList">' + skelTable(4) + '</div>',
       foot: '<span class="sp"></span><button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
     api('getStockMovesDay', { Entity: c.e, SKU: sku, day: day }).then(function (list) {
@@ -286,7 +286,7 @@ Pages.Report = {
         d.headers.slice(span).map(function (h) { return '<td' + (h.num ? ' class="num"' : '') + '>' + (h.num && g.sum[h.key] !== undefined ? fmt(h, g.sum[h.key]) : '') + '</td>'; }).join('') + (act && span < d.headers.length ? '<td></td>' : '') + '</tr>' + g.rows.map(function (r) { return rowHtml(r, gi, closed); }).join('');
     }).join('') : shown.map(function (r) { return rowHtml(r); }).join('');
     $('#rpTable', el).innerHTML = rows.length ? '<table class="rt-table' + (pv ? ' rp-pivot' : '') + '"><thead><tr>' + d.headers.map(function (h) { return '<th' + (h.num ? ' class="num"' : '') + '>' + esc(h.label) + '</th>'; }).join('') + (act ? '<th class="actions"></th>' : '') + '</tr></thead><tbody>' + body +
-      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:700' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? (pages > 1 && !all ? 'รวมทั้งหมด' : 'รวม') : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
+      '</tbody><tfoot><tr>' + d.headers.map(function (h, i) { var v = d.totals[h.key]; return '<td' + (h.num ? ' class="num"' : '') + ' style="font-weight:600' + (typeof v === 'number' && v < 0 ? ';color:var(--danger)' : '') + '">' + (i === 0 ? (pages > 1 && !all ? 'รวมทั้งหมด' : 'รวม') : v !== undefined ? fmt(h, v) : '') + '</td>'; }).join('') + (act ? '<td></td>' : '') + '</tr></tfoot></table>'
       : '<div class="app-empty">ไม่มีข้อมูลในช่วงนี้</div>';
     var what = pv ? 'กลุ่ม' : 'รายการ';
     $('#rpFoot', el).innerHTML = '<span>' + (pages > 1 && !all ? 'แสดง' + (pv ? 'กลุ่ม ' : ' ') + (first + 1) + '–' + (first + shown.length) + ' จาก ' + units.length + ' ' + what : units.length + ' ' + what) + (pv ? ' · ' + rows.length + ' รายการ' : '') + (act ? ' · ค้างคืน ' + d.totals.open + ' รายการ · กด "คืนแล้ว" เพื่อบันทึกวันที่คืน' : '') + '</span>' +
