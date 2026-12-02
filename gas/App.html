@@ -1,5 +1,6 @@
 <script>
 /* ===== Core client: api, routing, formatting, modal, toast ===== */
+if (typeof APP_VERSION === 'undefined') { var APP_VERSION = 'dev', APP_DEBUG = false; }   // set by index.html from the server
 var State = { token: localStorage.getItem('fonerp_token') || '', user: null, master: null, page: '' };
 var Pages = {};
 
@@ -71,16 +72,57 @@ function seesCost(entity) { var s = State.user; if (!s) return false; if (s.role
 function visibleEntities() { return ['CO', 'FON'].filter(canSee); }
 
 /* ---- server calls ---- */
+/* Every call logs one line with its time; open the app with ?debug=1 to also log arguments and results.
+   Errors always log, with the raw message, while the user sees translateErr()'s Thai text. */
+var SECRET_FNS = { login: 1, changePassword: 1, saveUser: 1 };   // their arguments carry passwords: never logged
 function api(fn) {
-  var args = Array.prototype.slice.call(arguments, 1);
+  var args = Array.prototype.slice.call(arguments, 1), t0 = Date.now();
+  if (APP_DEBUG) console.log('→ RPC ' + fn, SECRET_FNS[fn] ? '***' : args);
   return new Promise(function (resolve, reject) {
-    var runner = google.script.run.withSuccessHandler(function (r) { if (!isReadFn(fn)) clearReadCache(); resolve(r); }).withFailureHandler(function (err) {
-      var msg = (err && err.message) || String(err);
+    var runner = google.script.run.withSuccessHandler(function (r) {
+      if (APP_DEBUG) console.log('← RPC ' + fn + ' ' + (Date.now() - t0) + 'ms', r); else console.log('← RPC ' + fn + ' ' + (Date.now() - t0) + 'ms');
+      if (!isReadFn(fn)) clearReadCache();
+      resolve(r);
+    }).withFailureHandler(function (err) {
+      var msg = String((err && err.message) || err).replace(/^Error:\s*/, '');
+      console.error('✗ RPC ' + fn + ' ' + (Date.now() - t0) + 'ms', msg);
+      if (!isReadFn(fn)) clearReadCache();   // a failed write may still have changed something (e.g. the backup status)
       if (msg.indexOf('AUTH:') > -1) { showLogin(msg.replace(/^.*AUTH:\s*/, '')); }
-      reject(new Error(msg.replace(/^Error:\s*/, '')));
+      var e = new Error(translateErr(msg));
+      e.fromServer = true;   // expected failure, already shown to the user: not a client bug to report
+      reject(e);
     });
     runner[fn].apply(runner, fn === 'login' ? args : [State.token].concat(args));
   });
+}
+/** Raw Apps Script / runtime messages → Thai the user can act on. Our own messages (already Thai) pass through unchanged. */
+function translateErr(msg) {
+  var m = String(msg || '');
+  if (/ข้อผิดพลาดของบริการ|Service error|Service Spreadsheets|Service Drive/i.test(m)) return 'ระบบ Google Sheets ขัดข้องชั่วคราว กรุณาลองใหม่อีกครั้ง';
+  if (/Exceeded maximum execution time|เกินเวลาดำเนินการสูงสุด/i.test(m)) return 'ประมวลผลนานเกินกำหนด กรุณาลองใหม่ หรือเลือกช่วงวันที่ให้สั้นลง';
+  if (/Lock timeout|Lock wait|holding the lock|หมดเวลา.*ล็อก/i.test(m)) return 'ระบบกำลังบันทึกรายการอื่น กรุณาลองใหม่อีกครั้ง';
+  if (/invoked too many times|Service invoked|ถูกเรียกใช้หลายครั้งเกินไป/i.test(m)) return 'ใช้งานเกินโควตาของ Google ในขณะนี้ กรุณาลองใหม่ภายหลัง';
+  if (/NetworkError|Connection failure|Failed to fetch/i.test(m)) return 'เชื่อมต่อเซิร์ฟเวอร์ไม่ได้ ตรวจสอบอินเทอร์เน็ตแล้วลองใหม่';
+  if (/Authorization is required|ต้องได้รับอนุญาต/i.test(m)) return 'สคริปต์ยังไม่ได้รับอนุญาต กรุณาติดต่อผู้ดูแลระบบ';
+  if (/^(TypeError|ReferenceError|RangeError|SyntaxError|Exception)\b/.test(m)) return 'เกิดข้อผิดพลาดในระบบ กรุณาลองใหม่ หากยังพบอยู่ให้แจ้งผู้ดูแลระบบ (เวอร์ชัน ' + APP_VERSION + ')';
+  return m;
+}
+
+/* ---- browser errors → server log (phones have no DevTools). At most 5 distinct messages per page load. ---- */
+var ErrReport = { n: 0, seen: {} };
+function reportClientError(kind, msg, x) {
+  msg = String(msg || '').slice(0, 500);
+  x = x || {};
+  if (!msg || msg === 'Script error.' || ErrReport.seen[msg] || ErrReport.n >= 5) return;   // 'Script error.' = cross-origin, no detail to act on
+  ErrReport.seen[msg] = 1; ErrReport.n++;
+  try {
+    google.script.run.logClientError(State.token || '', { kind: kind, message: msg, source: x.source || '', line: x.line || 0, col: x.col || 0,
+      stack: String(x.stack || '').slice(0, 2000), page: State.page, version: APP_VERSION, ua: typeof navigator !== 'undefined' ? navigator.userAgent : '' });
+  } catch (e) { /* reporting must never break the page */ }
+}
+if (window.addEventListener) {
+  window.addEventListener('error', function (e) { reportClientError('error', e.message, { source: e.filename, line: e.lineno, col: e.colno, stack: e.error && e.error.stack }); });
+  window.addEventListener('unhandledrejection', function (e) { var r = e.reason; if (r && r.fromServer) return; reportClientError('promise', (r && r.message) || r, { stack: r && r.stack }); });
 }
 /** api() with the loading overlay and an error toast. */
 function call(fn) {
@@ -260,7 +302,23 @@ function productPicker(input, list, onPick, extraItem) {
  * Any write through api() clears it, so a saved bill never shows an old list. */
 var ReadCache = {}, DocCache = {};
 function isReadFn(fn) { return /^(get|list)/.test(fn) || fn === 'login' || fn === 'logout'; }
-function clearReadCache() { ReadCache = {}; DocCache = {}; }
+function clearReadCache() { ReadCache = {}; DocCache = {}; Inflight = {}; ReadGen++; }
+/* A read whose answer can be reused for 5 minutes. Every write wipes ReadCache (above), so a save is never followed by
+   stale data; ReadGen stops an answer that was in flight during a write from being stored. Callers at the same moment share one request. */
+var Inflight = {}, ReadGen = 0;
+function reuseRead_(via, fn, args) {
+  var key = fn + ':' + JSON.stringify(args), hit = ReadCache[key], gen = ReadGen;
+  if (hit && Date.now() - hit.t < 5 * 60000) return Promise.resolve(JSON.parse(hit.j));
+  if (Inflight[key]) return Inflight[key];
+  var p = via.apply(null, [fn].concat(args)).then(function (v) {
+    if (gen === ReadGen) { ReadCache[key] = { j: JSON.stringify(v), t: Date.now() }; delete Inflight[key]; }
+    return v;
+  }, function (e) { if (gen === ReadGen) delete Inflight[key]; throw e; });
+  return (Inflight[key] = p);
+}
+/** call() (overlay + error toast) / api() (no overlay) with the 5-minute reuse above. */
+function callCached(fn) { return reuseRead_(call, fn, Array.prototype.slice.call(arguments, 1)); }
+function apiCached(fn) { return reuseRead_(api, fn, Array.prototype.slice.call(arguments, 1)); }
 function swr(owner, fn, args, onData, onErr) {
   var key = fn + ':' + JSON.stringify(args || []), page = State.page, hit = ReadCache[key];
   owner._swr = key;
@@ -521,6 +579,7 @@ function doLogout() {
 }
 
 function boot() {
+  console.log('ERP คุณฝน v' + APP_VERSION + (APP_DEBUG ? ' · debug' : ''));
   $('#lgShow').onclick = function () { var p = $('#lgPass'); p.type = p.type === 'password' ? 'text' : 'password'; };
   $('#loginForm').onsubmit = function (e) {
     e.preventDefault();

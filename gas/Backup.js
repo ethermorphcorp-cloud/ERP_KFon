@@ -47,7 +47,13 @@ function doBackup_() {
 
 function setBackupStatus_(status) {
   withLock_(function () { setSettings_({ BACKUP_LAST_AT: nowBkk_(), BACKUP_LAST_STATUS: status }); });
+  forgetBackupStatus_();
 }
+
+/* getBackupStatus reads Drive (folder, file list) and the trigger list, so it is cached for 10 minutes and dropped by
+ * everything that changes it: a backup run, a new folder, auto-backup on/off. Failures (out.error) are never cached. */
+function backupStatusKey_() { return 'BACKUP_STATUS_' + APP_VERSION; }
+function forgetBackupStatus_() { try { CacheService.getScriptCache().remove(backupStatusKey_()); } catch (e) { /* cache down: next read goes to Drive */ } }
 
 function assertSuper_(token) {
   var s = requireAuth_(token);
@@ -64,6 +70,8 @@ function backupTriggers_() { return ScriptApp.getProjectTriggers().filter(functi
 
 function getBackupStatus(token) {
   assertSuper_(token);
+  var cache = CacheService.getScriptCache(), hit = cache.get(backupStatusKey_());
+  if (hit) return JSON.parse(hit);
   var st = settingsMap_(), id = backupRootId_(), out = { rootFolderId: id, rootFolderName: '', rootFolderUrl: 'https://drive.google.com/drive/folders/' + id,
     enabled: backupTriggers_().length > 0, lastAt: st.BACKUP_LAST_AT || '', lastStatus: st.BACKUP_LAST_STATUS || '', copies: null, keep: CONFIG.BACKUP_KEEP };
   try {
@@ -72,6 +80,7 @@ function getBackupStatus(token) {
     var it = root.getFoldersByName('Backup');
     out.copies = it.hasNext() ? backupFiles_(it.next()).length : 0;
   } catch (e) { out.error = 'เปิดโฟลเดอร์นี้ไม่ได้ ตรวจสิทธิ์ของบัญชีที่รันสคริปต์'; }
+  if (!out.error) { try { cache.put(backupStatusKey_(), JSON.stringify(out), 600); } catch (e) { /* not critical */ } }
   return out;
 }
 
@@ -81,6 +90,7 @@ function saveBackupFolder(token, input) {
   try { backupSubfolder_(DriveApp.getFolderById(id)); }
   catch (e) { throw new Error('เปิดโฟลเดอร์นี้ไม่ได้ ตรวจสิทธิ์ของบัญชีที่รันสคริปต์'); }
   withLock_(function () { setSettings_({ ROOT_FOLDER_ID: id }); });
+  forgetBackupStatus_();
   return getBackupStatus(token);
 }
 
@@ -88,5 +98,6 @@ function setBackupEnabled(token, on) {
   assertSuper_(token);
   backupTriggers_().forEach(function (t) { ScriptApp.deleteTrigger(t); });
   if (on) ScriptApp.newTrigger('runBackup').timeBased().everyDays(1).atHour(2).inTimezone('Asia/Bangkok').create();
+  forgetBackupStatus_();
   return { enabled: !!on };
 }

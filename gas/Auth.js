@@ -20,6 +20,7 @@ function lockMsg_(until) {
 function login(username, password, remember) {
   try {
     username = String(username || '').trim();
+    console.log('[login] in username=' + username.slice(0, 60));   // never the password
     if (!username || !password) return { ok: false, message: 'กรุณากรอกชื่อผู้ใช้และรหัสผ่าน' };
     var now = Date.now();
     var user = getRows_('Users').filter(function (u) { return u.Username.toLowerCase() === username.toLowerCase(); })[0];
@@ -66,7 +67,7 @@ function requireAuth_(token) {
   var hit = cache.get(ckey);
   if (hit) {
     var s = JSON.parse(hit);
-    if (s.exp > Date.now()) return s;
+    if (s.exp > Date.now()) { logIn_(s); return s; }
   }
   var raw = PropertiesService.getScriptProperties().getProperty(CONFIG.PROPS.SESSION_PREFIX + token);
   if (!raw) throw new Error('AUTH: เซสชันหมดอายุ กรุณาเข้าสู่ระบบใหม่');
@@ -77,6 +78,7 @@ function requireAuth_(token) {
   var sess = sessionUser_(user);
   sess.exp = p.exp;
   cache.put(ckey, JSON.stringify(sess), Math.max(1, Math.min(CONFIG.CACHE.SESSION_TTL, Math.floor((p.exp - Date.now()) / 1000))));
+  logIn_(sess);
   return sess;
 }
 

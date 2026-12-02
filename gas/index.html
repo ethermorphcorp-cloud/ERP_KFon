@@ -39,7 +39,7 @@
         </form>
         <p class="lg-help">ลืมรหัสผ่าน? ติดต่อ Super admin เพื่อรีเซ็ต — หลังเข้าใช้ครั้งแรก เปลี่ยนรหัสผ่านได้จากเมนูผู้ใช้ (มุมขวาบน)</p>
       </div>
-      <div class="lg-ver">v1.0 · ERP คุณฝน</div>
+      <div class="lg-ver">v<?= appVersion ?> · ERP คุณฝน</div>
     </div>
   </main>
 </div>
@@ -67,12 +67,15 @@
   <button class="rt-menu__item" type="button" role="menuitem" onclick="openChangePassword(false)">เปลี่ยนรหัสผ่าน</button>
   <div class="rt-menu__sep"></div>
   <button class="rt-menu__item rt-menu__item--danger" type="button" role="menuitem" onclick="doLogout()">ออกจากระบบ</button>
+  <div class="rt-menu__sep"></div>
+  <div class="app-menu-ver">เวอร์ชัน <?= appVersion ?></div>
 </div>
 
 <div id="modalRoot"></div>
 <div class="rt-toasts" id="toasts" aria-live="polite"></div>
 <div class="rt-loading" id="loading"><div class="rt-loading__box"><span class="rt-spinner rt-spinner--lg"></span><span>กำลังโหลด…</span></div></div>
 
+<script>var APP_VERSION = <?!= JSON.stringify(appVersion) ?>, APP_DEBUG = <?!= debug ? 'true' : 'false' ?>;</script>
 <?!= include_('App'); ?>
 <?!= include_('PageDashboard'); ?>
 <?!= include_('PagePurchase'); ?>

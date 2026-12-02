@@ -77,8 +77,16 @@ Pages.Setting = {
   render: function (el) {
     Pages.Setting.el = el;
     el.innerHTML = '<div class="rt-page-head st-head"><h1>ตั้งค่า</h1><div class="st-dd" id="stTabs"></div></div><div id="stPanel"></div>';
-    loading(true);
-    getMaster(true).then(function () { loading(false); Pages.Setting.draw(); }, function (e) { loading(false); toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
+    /* Paint from the master already in the browser, refresh it alongside, and repaint only when it changed and the
+       user is not typing in the panel. First visit with no master yet: wait for it. */
+    var before = State.master ? JSON.stringify(State.master) : '';
+    if (before) Pages.Setting.draw(); else loading(true);
+    getMaster(true).then(function (m) {
+      loading(false);
+      if (State.page !== 'Setting' || Pages.Setting.el !== el) return;
+      var a = document.activeElement, typing = a && el.contains(a) && /^(INPUT|SELECT|TEXTAREA)$/.test(a.tagName);
+      if (!before || (JSON.stringify(m) !== before && !typing)) Pages.Setting.draw();
+    }, function (e) { loading(false); if (!before) toast('error', 'โหลดข้อมูลไม่สำเร็จ', cleanErr(e)); });
   },
   tab: 'business',
   tabs: function () {
@@ -136,12 +144,13 @@ Pages.Setting = {
     var users = State.master.users || [];
     var role = { super: badge('Super admin', 'brand rt-badge--plain'), company: badge('Company admin', 'info rt-badge--plain'), staff: badge('Staff', 'plain') };
     $('#stUsers', el).innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-card__head"><div><h3 class="rt-card__title">พนักงานและสิทธิ์</h3><div style="font-size:13px;color:var(--ink-muted)">สิทธิ์มี 3 ระดับ: Super admin · Company admin · Staff</div></div><button class="rt-btn rt-btn--primary rt-btn--sm" type="button" id="stAddUser">' + icon('plus', 'rt-icon--sm') + 'เพิ่มพนักงาน</button></div>' +
-      '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>สิทธิ์</th><th>เห็นต้นทุน</th><th>ตั้งราคาได้</th><th>เห็น / คีย์ฝั่ง' + esc(ENTITY_LABEL.CO) + '</th><th>สถานะ</th></tr></thead><tbody>' +
+      '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>สิทธิ์</th><th>เห็นต้นทุน</th><th>ตั้งราคาได้</th><th>เห็น / คีย์ฝั่ง' + esc(ENTITY_LABEL.CO) + '</th><th>คิดค่าคอม</th><th>สถานะ</th></tr></thead><tbody>' +
       users.map(function (u, i) {
         var cost = u.Role === 'super' ? 'ใช่' : u.Role === 'company' ? 'เฉพาะ' + esc(ENTITY_LABEL.CO) : 'ไม่';
         var co = u.Role === 'super' ? 'ทั้ง 2 ฝั่ง' : u.Role === 'company' ? 'เฉพาะ' + esc(ENTITY_LABEL.CO) : '<div style="display:flex;gap:8px;align-items:center">' + switchHtml('', u.CompanyAccess, false, 'ให้ ' + u.Name + ' เห็นและคีย์ฝั่ง' + ENTITY_LABEL.CO).replace('<button', '<button data-ca="' + i + '"') + (u.CompanyAccess ? 'เปิด' : 'ปิด') + '</div>';
+        var cm = '<div style="display:flex;gap:8px;align-items:center">' + switchHtml('', u.Commission !== false, false, 'คิดค่าคอมให้ ' + u.Name).replace('<button', '<button data-cm="' + i + '"') + (u.Commission !== false ? 'คิด' : 'ไม่คิด') + '</div>';
         var st = !u.Active ? badge('ระงับ', 'danger') : u.Locked ? badge('ล็อก 15 นาที', 'warning') : u.MustChangePwd ? badge('รอเปลี่ยนรหัส', 'warning') : badge('ใช้งาน', 'success');
-        return '<tr class="is-click" data-u="' + i + '"><td class="cell-main">' + esc(u.Name) + '</td><td>' + esc(u.Username) + '</td><td>' + (role[u.Role] || esc(u.Role)) + '</td><td>' + cost + '</td><td>' + cost + '</td><td>' + co + '</td><td>' + st + '</td></tr>';
+        return '<tr class="is-click" data-u="' + i + '"><td class="cell-main">' + esc(u.Name) + '</td><td>' + esc(u.Username) + '</td><td>' + (role[u.Role] || esc(u.Role)) + '</td><td>' + cost + '</td><td>' + cost + '</td><td>' + co + '</td><td>' + cm + '</td><td>' + st + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="rt-table-foot"><span>Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้ทั้ง 2 ฝั่ง</span><span>เปิดสวิตช์เพื่อให้ Staff คนนั้นเห็นและคีย์รายการฝั่ง' + esc(ENTITY_LABEL.CO) + 'ได้</span></div></div>';
     var redraw = function () { Pages.Setting.draw(el); };
     $('#stAddUser', el).onclick = function () { Pages.Setting.openUser(null, redraw); };
@@ -154,6 +163,12 @@ Pages.Setting = {
         call('saveUser', u).then(function () { toast('success', 'บันทึกสิทธิ์แล้ว', u.Name); return getMaster(true); }).then(redraw, redraw);
       });
     });
+    $$('[data-cm]', el).forEach(function (sw) {
+      sw.addEventListener('change', function () {
+        var u = Object.assign({}, users[Number(sw.getAttribute('data-cm'))], { Commission: isOn(sw) });
+        call('saveUser', u).then(function () { toast('success', u.Commission ? 'คิดค่าคอมแล้ว' : 'ไม่คิดค่าคอมแล้ว', u.Name + ' · มีผลกับบิลที่บันทึกต่อจากนี้'); return getMaster(true); }).then(redraw, redraw);
+      });
+    });
   },
   openUser: function (u, done) {
     var isNew = !u;
@@ -162,7 +177,8 @@ Pages.Setting = {
       { key: 'Username', label: 'ชื่อผู้ใช้', req: true },
       { key: 'Role', label: 'สิทธิ์', type: 'select', req: true, dflt: 'staff', options: [{ v: 'staff', l: 'Staff' }, { v: 'company', l: 'Company admin' }, { v: 'super', l: 'Super admin' }], help: 'Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้' },
       { key: 'Active', label: 'ใช้งาน', type: 'bool', help: 'ปิดเพื่อระงับ — เซสชันที่เปิดอยู่จะหลุดทันที' },
-      { key: 'CompanyAccess', label: 'เห็น / คีย์ฝั่ง' + ENTITY_LABEL.CO, type: 'bool', span: true, dflt: false, help: 'สำหรับ Staff: คีย์บิลขายปลีก' + ENTITY_LABEL.CO + 'และดูสต๊อก' + ENTITY_LABEL.CO + 'ได้ (ยังไม่เห็นต้นทุน)' }];
+      { key: 'CompanyAccess', label: 'เห็น / คีย์ฝั่ง' + ENTITY_LABEL.CO, type: 'bool', span: true, dflt: false, help: 'สำหรับ Staff: คีย์บิลขายปลีก' + ENTITY_LABEL.CO + 'และดูสต๊อก' + ENTITY_LABEL.CO + 'ได้ (ยังไม่เห็นต้นทุน)' },
+      { key: 'Commission', label: 'คิดค่าคอม', type: 'bool', span: true, dflt: true, help: 'ปิดเมื่อพนักงานคนนี้ไม่ได้รับค่าคอมจากบิลขาย' + ENTITY_LABEL.FON + 'ที่คีย์ — มีผลกับบิลที่บันทึกต่อจากนี้ บิลเดิมไม่เปลี่ยน' }];
     var pw = isNew ? '<div class="rt-field" style="margin-top:16px"><label class="rt-label" for="uPw">รหัสผ่านเริ่มต้น (อย่างน้อย 8 ตัว)<span class="req">*</span></label><input class="rt-input" id="uPw"><span class="rt-help">ผู้ใช้ต้องเปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก</span></div>'
       : '<div class="rt-field" style="margin-top:16px"><span class="rt-label">รหัสผ่าน</span><div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="uReset">รีเซ็ตรหัสผ่าน</button></div></div>';
     var m = modal({ title: isNew ? 'เพิ่มพนักงาน' : 'แก้ไขพนักงาน', sub: isNew ? '' : esc(u.Name + ' · ' + (ROLE_LABEL[u.Role] || u.Role)), width: 640,
@@ -238,7 +254,7 @@ Pages.Setting = {
     draw();
   },
   openBusiness: function (target) {
-    call('getSettings').then(function (st) {
+    callCached('getSettings').then(function (st) {
       var cur = 'CO', logos = { CO: st.CO_LOGO || '', FON: st.FON_LOGO || '' };
       var USE = { CO: 'หัวเอกสาร CO / CS / PO ของ' + ENTITY_LABEL.CO + ' และโลโก้ที่แถบเมนูด้านซ้าย', FON: 'หัวเอกสาร SO / PO ของ' + ENTITY_LABEL.FON + ' และใบสรุปยอดตัวแทน · เว้นชื่อว่างไว้ = ใช้หัว' + ENTITY_LABEL.CO };
       var fieldsOf = function (e) { return [
@@ -293,7 +309,7 @@ Pages.Setting = {
     });
   },
   openStockNames: function (target) {
-    call('getSettings').then(function (st) {
+    callCached('getSettings').then(function (st) {
       var fields = [
         { key: 'STOCK_NAME_CO', label: 'สต๊อก CO', req: true, help: 'ค่าเดิม: บริษัท' },
         { key: 'STOCK_NAME_FON', label: 'สต๊อก FON', req: true, help: 'ค่าเดิม: คุณฝน' }];
@@ -311,7 +327,7 @@ Pages.Setting = {
     });
   },
   openPrefixes: function (target) {
-    call('getSettings').then(function (st) {
+    callCached('getSettings').then(function (st) {
       var names = { SO: 'บิลขาย' + ENTITY_LABEL.FON, CO: 'บิลขายปลีก' + ENTITY_LABEL.CO, CS: ENTITY_LABEL.CO + 'ขายให้' + ENTITY_LABEL.FON + ' (อัตโนมัติ)', PO: 'ใบสั่งซื้อ', EX: 'ค่าใช้จ่าย', ADJ: 'ปรับสต๊อก' };
       var ym = thisYm();
       var m = modal({ inline: target, title: 'เลขที่เอกสาร', sub: 'รูปแบบ PREFIX-YYYYMM-NNNN · เลขล็อตคงเป็น LOT-YYMM-NNN · ตัวนำหน้าใหม่ใช้กับเอกสารใหม่เท่านั้น', width: 640,
@@ -360,7 +376,7 @@ Pages.Setting.drawBackup = function (box) {
     var sw = $('#bkAuto', box);
     sw.addEventListener('click', function () { setTimeout(function () { var on = isOn(sw); call('setBackupEnabled', on).then(function (r) { toast('success', r.enabled ? 'เปิด backup อัตโนมัติแล้ว' : 'ปิด backup อัตโนมัติแล้ว'); }, function () { sw.setAttribute('aria-checked', on ? 'false' : 'true'); }); }, 0); });
   };
-  var load = function () { api('getBackupStatus').then(draw, function (e) { $('#bkBody', box).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; }); };
+  var load = function () { apiCached('getBackupStatus').then(draw, function (e) { $('#bkBody', box).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; }); };
   load();
 };
 </script>

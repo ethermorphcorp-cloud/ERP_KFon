@@ -119,7 +119,10 @@ function createSale(token, o) {
     });
     addMoves_(moves);
     writeRows_('Lots', Object.keys(touched).map(function (id) { return touched[id]; }));
-    if (type === 'SO') {
+    // Commission goes to whoever keys the bill, unless Setting → พนักงาน has "คิดค่าคอม" off for them (checked at save time;
+    // bills saved earlier keep their rows).
+    var keyer = getRows_('Users').filter(function (x) { return x.UserID === s.userId; })[0];
+    if (type === 'SO' && !(keyer && keyer.NoCommission)) {
       var comm = Commission.compute(priced, products, loadCommissionRates_(), loadTiers_());
       appendRows_('Commissions', comm.map(function (c) {
         return { Date: o.Date, DocNo: docNo, UserID: s.userId, GroupID: c.GroupID, Unit: c.Unit, Qty: c.Qty, PerUnit: c.PerUnit, Amount: c.Amount };

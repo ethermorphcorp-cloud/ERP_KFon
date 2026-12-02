@@ -1,5 +1,8 @@
-function doGet() {
-  return HtmlService.createTemplateFromFile('index').evaluate()
+function doGet(e) {
+  var t = HtmlService.createTemplateFromFile('index');
+  t.appVersion = APP_VERSION;
+  t.debug = !!(e && e.parameter && e.parameter.debug === '1');   // /exec?debug=1 → every RPC's arguments and result in the browser console
+  return t.evaluate()
     .setTitle('ERP คุณฝน')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);

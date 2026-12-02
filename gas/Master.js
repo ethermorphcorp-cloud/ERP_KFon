@@ -40,7 +40,7 @@ function getMaster(token) {
   if (s.role === 'super') {
     m.users = getRows_('Users').map(function (u) {
       return { UserID: u.UserID, Name: u.Name, Username: u.Username, Role: u.Role, CompanyAccess: u.CompanyAccess,
-        MustChangePwd: u.MustChangePwd, Active: u.Active, Locked: (u.LockedUntil || 0) > Date.now() };
+        MustChangePwd: u.MustChangePwd, Active: u.Active, Commission: !u.NoCommission, Locked: (u.LockedUntil || 0) > Date.now() };
     });
   }
   m.stockNames = stockNames_();
@@ -128,13 +128,14 @@ function saveUser(token, record, newPassword) {
     if (u) {
       if (u.UserID === s.userId && (record.Role !== 'super' || record.Active === false)) throw new Error('เปลี่ยนสิทธิ์หรือระงับบัญชีของตัวเองไม่ได้');
       if (u.Active && record.Active === false) endSessions = true;
-      Object.assign(u, { Name: name, Username: username, Role: record.Role, CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false });
+      Object.assign(u, { Name: name, Username: username, Role: record.Role, CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false,
+        NoCommission: record.Commission === undefined ? !!u.NoCommission : record.Commission === false });   // older clients send no Commission: keep it
     } else {
       if (!newPassword) throw new Error('กรุณาตั้งรหัสผ่านเริ่มต้น');
       var max = 0;
       users.forEach(function (x) { max = Math.max(max, Number(String(x.UserID).replace(/\D/g, '')) || 0); });
       u = { UserID: 'U-' + DocNo.pad(max + 1, 3), Name: name, Username: username, Role: record.Role,
-        CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false, FailCount: 0, LockedUntil: 0 };
+        CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false, NoCommission: record.Commission === false, FailCount: 0, LockedUntil: 0 };
     }
     if (newPassword) {
       u.PasswordSalt = Utilities.getUuid();

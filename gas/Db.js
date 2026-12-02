@@ -5,7 +5,7 @@
 var NUM_COLS_ = ['BottlesPerBox','MinStock','StdCost','KFon','R1','R3','R5','R10','R15','R20','OtherCost','T1','T3','T5','T10','T15','T20','T_7','T_8','T_9','T_10','R_7','R_8','R_9','R_10',
   'Total','Qty','UnitCost','BottlesIn','BottlesLeft','CostPerBottle','Bottles','CountedBottles','Subtotal','Discount','CostTotal',
   'UnitPrice','Amount','PerUnit','LineNo','FailCount','LockedUntil','LastSeq','QtyRecv','ShippingFee'];
-var BOOL_COLS_ = ['Active','CompanyAccess','MustChangePwd','VatIncluded','ClinicBorrow'];
+var BOOL_COLS_ = ['Active','CompanyAccess','MustChangePwd','VatIncluded','ClinicBorrow','NoCommission'];   // NoCommission: blank (old rows) = earns commission
 
 var _ss_ = null, _sheets_ = {}, _rowsCache_ = {};
 
@@ -143,8 +143,9 @@ function addMoves_(moves) {
 
 /** Runs fn while holding the script lock; drops the per-request row cache first so reads are fresh. */
 function withLock_(fn) {
-  var lock = LockService.getScriptLock();
-  if (!lock.tryLock(30000)) throw new Error('ระบบกำลังบันทึกรายการอื่น กรุณาลองใหม่อีกครั้ง');
+  var lock = LockService.getScriptLock(), t0 = Date.now();
+  if (!lock.tryLock(30000)) { console.warn('[' + entryFn_() + '] lock busy after 30s'); throw new Error('ระบบกำลังบันทึกรายการอื่น กรุณาลองใหม่อีกครั้ง'); }
+  var t1 = Date.now();
   try {
     _rowsCache_ = {};
     var out = fn();
@@ -153,6 +154,7 @@ function withLock_(fn) {
     return out;
   } finally {
     lock.releaseLock();
+    console.log('[' + entryFn_() + '] lock wait=' + (t1 - t0) + 'ms hold=' + (Date.now() - t1) + 'ms');
   }
 }
 
@@ -178,12 +180,13 @@ function cachedRead_(s, name, args, fn) {
   var cache = null, key = '';
   try {
     cache = CacheService.getScriptCache();
-    var raw = [s.userId, s.role, s.companyAccess ? 1 : 0, dataVer_(), todayBkk_(), JSON.stringify(args || [])].join('|');
+    var raw = [APP_VERSION, s.userId, s.role, s.companyAccess ? 1 : 0, dataVer_(), todayBkk_(), JSON.stringify(args || [])].join('|');
     key = 'RD_' + name + '_' + Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, raw, Utilities.Charset.UTF_8));
     var hit = cache.get(key);
-    if (hit) return JSON.parse(hit);
-  } catch (e) { cache = null; }
-  var out = fn();
-  if (cache) { try { cache.put(key, JSON.stringify(out), READ_TTL_); } catch (e) { /* too large */ } }
+    if (hit) { console.log('[' + name + '] cache hit'); return JSON.parse(hit); }
+  } catch (e) { cache = null; console.warn('[' + name + '] cache unavailable: ' + e.message); }
+  var t0 = Date.now(), out = fn(), json = JSON.stringify(out), note = 'cached';
+  if (cache) { try { cache.put(key, json, READ_TTL_); } catch (e) { note = 'NOT cached (' + json.length + ' chars, over the 100 KB limit?)'; } }
+  console.log('[' + name + '] cache miss ' + (Date.now() - t0) + 'ms ' + json.length + ' chars, ' + note);
   return out;
 }

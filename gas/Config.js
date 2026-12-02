@@ -1,4 +1,9 @@
+/* Bump on every deploy ('YYYY.MM.DD-n'). Shown on the login page and user menu, sent with client error reports,
+ * and part of every server cache key, so a deploy that changes a payload's shape never serves the old shape. */
+var APP_VERSION = '2026.12.02-1';
+
 var CONFIG = {
+  APP_VERSION: APP_VERSION,
   SPREADSHEET_ID: '1HOwWmg6DIz2PBEPprDiF5WLPlyfyqGk8e2pXR2IWRp8', // used when Script Property SPREADSHEET_ID is not set
   DEFAULT_ROOT_FOLDER_ID: '1mA9WeRRSgS3FclG6ryWybBq1TiZcVjGb',    // Ethermorph dev folder; the customer sets their own in Setting
   BACKUP_KEEP: 30,
@@ -8,9 +13,9 @@ var CONFIG = {
   DOC_TYPES: ['SO', 'CO', 'CS', 'PO', 'EX', 'ADJ'],
   PROPS: { SPREADSHEET_ID: 'SPREADSHEET_ID', SESSION_PREFIX: 'SESS_' },
   CACHE: {
-    MASTER: 'MASTER_V1',
+    MASTER: 'MASTER_' + APP_VERSION,
     MASTER_TTL: 21600,         // 6h, CacheService max
-    SETTINGS: 'SETTINGS_V1',
+    SETTINGS: 'SETTINGS_' + APP_VERSION,
     SETTINGS_TTL: 21600,
     SESSION_PREFIX: 'SESSION_',
     SESSION_TTL: 600,          // 10 min read-through; the real expiry lives in Script Properties
