@@ -18,8 +18,8 @@ function clean_(o) { var r = {}; Object.keys(o).forEach(function (k) { if (k !==
 
 function getMaster(token) {
   var s = requireAuth_(token);
-  var cache = CacheService.getScriptCache();
-  var hit = cache.get(CONFIG.CACHE.MASTER), m;
+  var cache = CacheService.getScriptCache(), key = cacheKey_(CONFIG.CACHE.MASTER);
+  var hit = cache.get(key), m;
   if (hit) m = JSON.parse(hit);
   else {
     m = {
@@ -35,7 +35,11 @@ function getMaster(token) {
       saleAgents: getRows_('SaleAgents').map(clean_),
       tiers: loadTiers_()
     };
-    try { cache.put(CONFIG.CACHE.MASTER, JSON.stringify(m), CONFIG.CACHE.MASTER_TTL); } catch (e) { /* over 100KB: serve uncached */ }
+    var json = JSON.stringify(m);
+    try { cache.put(key, json, CONFIG.CACHE.MASTER_TTL); console.log('[getMaster] master cache miss, re-cached ' + json.length + ' chars'); }
+    catch (e) {   // most likely over CacheService's 100 KB per value (customers grow): every app open now reads 10 sheets
+      console.warn('[getMaster] master NOT cached (' + json.length + ' chars, over the 100 KB limit?) — every app open reads the sheets until it is split');
+    }
   }
   if (s.role === 'super') {
     m.users = getRows_('Users').map(function (u) {
@@ -48,7 +52,7 @@ function getMaster(token) {
   return Perm.stripCost(m, s);
 }
 
-function invalidateMaster_() { CacheService.getScriptCache().remove(CONFIG.CACHE.MASTER); }
+function invalidateMaster_() { bumpGen_(CONFIG.CACHE.MASTER); }
 
 function nextMasterId_(table) {
   var t = MASTER_TABLES_[table], max = 0;
@@ -163,11 +167,12 @@ function dropUserSessionCache_(userId) {
 
 /* ---------- Settings ---------- */
 function settingsMap_() {
-  var cache = CacheService.getScriptCache(), hit = cache.get(CONFIG.CACHE.SETTINGS);
+  var cache = CacheService.getScriptCache(), key = cacheKey_(CONFIG.CACHE.SETTINGS), hit = cache.get(key);
   if (hit) return JSON.parse(hit);
   var m = {};
   getRows_('Settings').forEach(function (r) { m[r.Key] = r.Value; });
-  try { cache.put(CONFIG.CACHE.SETTINGS, JSON.stringify(m), CONFIG.CACHE.SETTINGS_TTL); } catch (e) { /* too large to cache */ }
+  var json = JSON.stringify(m);   // logos are data URLs: big ones can push this past 100 KB
+  try { cache.put(key, json, CONFIG.CACHE.SETTINGS_TTL); } catch (e) { console.warn('[settingsMap_] settings NOT cached (' + json.length + ' chars, over the 100 KB limit? a large logo?)'); }
   return m;
 }
 
@@ -182,7 +187,7 @@ function setSettings_(kv) {
   });
   writeRows_('Settings', changed);
   appendRows_('Settings', added);
-  CacheService.getScriptCache().remove(CONFIG.CACHE.SETTINGS);
+  bumpGen_(CONFIG.CACHE.SETTINGS);
 }
 
 /** Prefix of a document type: Settings PREFIX_<type>, defaulting to the type code. */

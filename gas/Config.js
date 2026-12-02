@@ -1,6 +1,6 @@
 /* Bump on every deploy ('YYYY.MM.DD-n'). Shown on the login page and user menu, sent with client error reports,
  * and part of every server cache key, so a deploy that changes a payload's shape never serves the old shape. */
-var APP_VERSION = '2026.12.02-1';
+var APP_VERSION = '2026.12.02-2';
 
 var CONFIG = {
   APP_VERSION: APP_VERSION,
@@ -13,9 +13,9 @@ var CONFIG = {
   DOC_TYPES: ['SO', 'CO', 'CS', 'PO', 'EX', 'ADJ'],
   PROPS: { SPREADSHEET_ID: 'SPREADSHEET_ID', SESSION_PREFIX: 'SESS_' },
   CACHE: {
-    MASTER: 'MASTER_' + APP_VERSION,
+    MASTER: 'MASTER',          // named caches: key = cacheKey_(name), cleared with bumpGen_(name) (Db.js)
     MASTER_TTL: 21600,         // 6h, CacheService max
-    SETTINGS: 'SETTINGS_' + APP_VERSION,
+    SETTINGS: 'SETTINGS',
     SETTINGS_TTL: 21600,
     SESSION_PREFIX: 'SESSION_',
     SESSION_TTL: 600,          // 10 min read-through; the real expiry lives in Script Properties

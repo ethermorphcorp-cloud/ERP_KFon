@@ -27,7 +27,9 @@ function login(username, password, remember) {
 
     if (!user) {
       // Count failures for unknown names too, so the reply never tells which part was wrong.
-      var cache = CacheService.getScriptCache(), key = CONFIG.CACHE.FAIL_PREFIX + username.toLowerCase();
+      // Key = a digest of the name: any length or script fits CacheService's 250-character key limit.
+      var cache = CacheService.getScriptCache(), key = CONFIG.CACHE.FAIL_PREFIX +
+        Utilities.base64EncodeWebSafe(Utilities.computeDigest(Utilities.DigestAlgorithm.MD5, username.toLowerCase(), Utilities.Charset.UTF_8));
       var st = LoginGuard.next(JSON.parse(cache.get(key) || '{"FailCount":0,"LockedUntil":0}'), false, now);
       cache.put(key, JSON.stringify(st), 1800);
       return { ok: false, message: st.locked ? lockMsg_(st.LockedUntil) : BAD_LOGIN_ + ' (เหลือ ' + st.left + ' ครั้ง)' };

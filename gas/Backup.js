@@ -52,8 +52,8 @@ function setBackupStatus_(status) {
 
 /* getBackupStatus reads Drive (folder, file list) and the trigger list, so it is cached for 10 minutes and dropped by
  * everything that changes it: a backup run, a new folder, auto-backup on/off. Failures (out.error) are never cached. */
-function backupStatusKey_() { return 'BACKUP_STATUS_' + APP_VERSION; }
-function forgetBackupStatus_() { try { CacheService.getScriptCache().remove(backupStatusKey_()); } catch (e) { /* cache down: next read goes to Drive */ } }
+function backupStatusKey_() { return cacheKey_('BACKUP_STATUS'); }
+function forgetBackupStatus_() { bumpGen_('BACKUP_STATUS'); }
 
 function assertSuper_(token) {
   var s = requireAuth_(token);

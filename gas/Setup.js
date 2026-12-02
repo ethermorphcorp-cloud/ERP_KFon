@@ -41,7 +41,7 @@ function setupProject(password) {
   appendRows_('Settings', Object.keys(defaults).filter(function (k) { return !have[k]; })
     .map(function (k) { return { Key: k, Value: defaults[k] }; }));
 
-  CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  bumpGen_(CONFIG.CACHE.MASTER); bumpGen_(CONFIG.CACHE.SETTINGS);
   bumpDataVer_();
   Logger.log(log.join('\n'));
   return log.join('\n');
@@ -166,7 +166,7 @@ function seedDemoData3m(seed) {
   appendRows_('Counters', added);
 
   _rowsCache_ = {};
-  CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  bumpGen_(CONFIG.CACHE.MASTER); bumpGen_(CONFIG.CACHE.SETTINGS);
   log.push(seedLetterheads_());
   log.push(seedTodayBill_(existing.filter(function (u) { return u.Role === 'super'; })[0]));
   bumpDataVer_();
@@ -184,7 +184,7 @@ function seedLetterheads_() {
   Object.keys(DEMO_LETTERHEADS_).forEach(function (k) { if (!String(cur[k] || '').trim()) out[k] = DEMO_LETTERHEADS_[k]; });
   if (!Object.keys(out).length) return 'หัวกระดาษ: มีข้อมูลอยู่แล้ว ไม่เปลี่ยน';
   setSettings_(out);
-  CacheService.getScriptCache().remove(CONFIG.CACHE.SETTINGS);
+  bumpGen_(CONFIG.CACHE.SETTINGS);
   return 'หัวกระดาษตัวอย่าง: ' + Object.keys(out).join(', ');
 }
 
@@ -231,7 +231,7 @@ function clearDemoData() {
   var gone = deleteWhere_('Users', function (u) { return DEMO_USERNAMES_.indexOf(String(u.Username).toLowerCase()) > -1; });
   if (gone) log.push('Users: −' + gone);
   _rowsCache_ = {};
-  CacheService.getScriptCache().removeAll([CONFIG.CACHE.MASTER, CONFIG.CACHE.SETTINGS]);
+  bumpGen_(CONFIG.CACHE.MASTER); bumpGen_(CONFIG.CACHE.SETTINGS);
   bumpDataVer_();
   Logger.log(log.join('\n'));
   return log.join('\n');

@@ -176,6 +176,30 @@ function dataVer_() {
   return v;
 }
 function bumpDataVer_() { try { CacheService.getScriptCache().put('DATA_VER', String(Date.now()), 21600); } catch (e) { /* cache down: reads go to the sheet */ } }
+
+/* ---- named caches (MASTER, SETTINGS, BACKUP_STATUS) ----
+ * Key = name + APP_VERSION + a generation. The generation (GEN_<name>) carries no version, so clearing from one
+ * version, e.g. production, also reaches another running at the same time, e.g. /dev right after a push.
+ * Clear with bumpGen_(name); never cache.remove() a named key (that only reaches the caller's own version). */
+var _gen_ = {};   // per execution
+function genOf_(name) {
+  if (_gen_[name]) return _gen_[name];
+  var v = '';
+  try {
+    var c = CacheService.getScriptCache(), k = 'GEN_' + name;
+    v = c.get(k);
+    if (!v) { v = newGen_(); c.put(k, v, 21600); }
+  } catch (e) { v = newGen_(); /* cache down: a fresh generation = a miss, never stale */ }
+  return (_gen_[name] = v);
+}
+function newGen_() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }   // unique even for two bumps in one ms
+function bumpGen_(name) {
+  var v = newGen_();
+  _gen_[name] = v;
+  try { CacheService.getScriptCache().put('GEN_' + name, v, 21600); } catch (e) { /* cache down: entries expire on their TTL */ }
+}
+function cacheKey_(name) { return name + '_' + APP_VERSION + '_' + genOf_(name); }
+
 function cachedRead_(s, name, args, fn) {
   var cache = null, key = '';
   try {
