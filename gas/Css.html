@@ -281,10 +281,14 @@ body { margin: 0; font-family: var(--font-sans); font-size: 15px; line-height: 2
 .rt-content { padding: var(--space-6); display: flex; flex-direction: column; gap: var(--space-5); }
 .rt-page-head { display: flex; flex-wrap: wrap; gap: var(--space-3); align-items: center; justify-content: space-between; }
 .rt-page-head h1 { margin: 0; font-size: 22px; line-height: 32px; font-weight: 600; }
-.rt-toggle { display: none; }
+.rt-toggle { display: inline-flex; }
 .rt-sidebar-scrim { display: none; }
 .rt-shell.is-collapsed { grid-template-columns: 72px 1fr; }
 .rt-shell.is-collapsed .rt-nav__item span, .rt-shell.is-collapsed .rt-nav__label, .rt-shell.is-collapsed .rt-brand > div { display: none; }
+.rt-shell.is-collapsed .rt-nav__item { justify-content: center; padding: 0; }
+.rt-shell.is-collapsed .rt-brand { justify-content: center; padding-left: 0; padding-right: 0; }
+.rt-shell.is-collapsed .rt-nav__item.is-active::before { left: -12px; }
+.rt-shell.is-collapsed .rt-nav { padding-left: 12px; padding-right: 12px; }
 @media (max-width: 991px) {
   .rt-shell, .rt-shell.is-collapsed { grid-template-columns: 1fr; }
   .rt-sidebar { position: fixed; left: 0; top: 0; bottom: 0; width: var(--sidebar-w); transform: translateX(-100%); transition: transform .2s; }

@@ -526,13 +526,25 @@ function renderNav() {
     if (m.sep) { var before = MENU.slice(0, i).some(function (x) { return x.page && x.show(State.user); }), after = MENU.slice(i + 1).some(function (x) { return x.page && x.show(State.user); }); if (before && after && !lastSep) html += '<div class="rt-nav__sep" role="separator"></div>'; lastSep = before && after; return; }
     if (!m.show(State.user)) return;
     lastSep = false;
-    html += '<a class="rt-nav__item" href="#' + m.page + '" data-page="' + m.page + '">' + icon(m.icon) + '<span>' + esc(m.label) + '</span><span class="rt-badge rt-badge--warning rt-badge--plain" data-badge="' + m.page + '" hidden></span></a>';
+    html += '<a class="rt-nav__item" href="#' + m.page + '" data-page="' + m.page + '" title="' + esc(m.label) + '">' + icon(m.icon) + '<span>' + esc(m.label) + '</span><span class="rt-badge rt-badge--warning rt-badge--plain" data-badge="' + m.page + '" hidden></span></a>';
   });
   $('#nav').innerHTML = html;
   $$('#nav [data-page]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); go(a.getAttribute('data-page')); toggleMenu(false); }; });
 }
 function setNavBadge(page, n) { var b = $('[data-badge="' + page + '"]'); if (b) { b.hidden = !n; b.textContent = n || ''; } }
-function toggleMenu(on) { var s = $('#shellView'); s.classList.toggle('is-menu-open', on === undefined ? !s.classList.contains('is-menu-open') : on); }
+/** Phones: the menu slides over the page. Desktop: it shrinks to an icon rail (kept per browser). */
+function toggleMenu(on) {
+  var s = $('#shellView');
+  if (window.innerWidth > 991) {
+    if (on === false) return;   // picking a page does not collapse the desktop menu
+    var c = s.classList.toggle('is-collapsed');
+    try { localStorage.setItem('fonerp_nav', c ? '1' : ''); } catch (e) {}
+    var b = $('.rt-toggle'); if (b) b.setAttribute('aria-expanded', String(!c));
+    return;
+  }
+  s.classList.toggle('is-menu-open', on === undefined ? !s.classList.contains('is-menu-open') : on);
+}
+try { if (localStorage.getItem('fonerp_nav')) document.getElementById('shellView').classList.add('is-collapsed'); } catch (e) {}
 
 function go(page) {
   var m = MENU.filter(function (x) { return x.page === page; })[0];
