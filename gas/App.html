@@ -437,7 +437,7 @@ function downloadText(filename, text, mime) {
 /* ===== Login, shell, routing ===== */
 function showLogin(msg) {
   State.token = ''; State.user = null; State.master = null;
-  localStorage.removeItem('fonerp_token');
+  localStorage.removeItem('fonerp_token'); localStorage.removeItem('fonerp_user');
   forgetMasters(); clearReadCache();
   $('#shellView').hidden = true; $('#loginView').hidden = false;
   $('#modalRoot').innerHTML = '';
@@ -531,6 +531,7 @@ function boot() {
       if (!r.ok) return setLoginError(r.message);
       State.token = r.token;
       localStorage.setItem('fonerp_token', r.token);
+      rememberUser(r.user);
       $('#lgPass').value = '';
       enterApp(r.user, r.mustChangePassword);
     }, function (e2) { $('#lgBtn').disabled = false; setLoginError(cleanErr(e2)); });
@@ -543,7 +544,23 @@ function boot() {
   };
   document.addEventListener('click', function () { $('#userMenu').hidden = true; });
   if (!State.token) return showLogin('');
+  var saved = savedUser(), token = State.token;
+  if (saved) {
+    /* Open at once from the saved user and confirm the session alongside the page's own reads; every server call
+       re-checks the token, and an AUTH failure (here or in any read) sends the user back to login. */
+    enterApp(saved, false);
+    api('getCurrentUser').then(function (r) {
+      if (State.token !== token || !State.user) return;   // logged out meanwhile
+      rememberUser(r.user);
+      if (JSON.stringify(r.user) !== JSON.stringify(State.user)) enterApp(r.user, r.mustChangePassword);   // role or access changed
+      else if (r.mustChangePassword) openChangePassword(true);
+    }, function () { /* AUTH: api() already showed login; network: keep the saved session, the next call retries */ });
+    return;
+  }
   loading(true);
-  api('getCurrentUser').then(function (r) { loading(false); enterApp(r.user, r.mustChangePassword); }, function () { loading(false); showLogin(''); });
+  api('getCurrentUser').then(function (r) { loading(false); rememberUser(r.user); enterApp(r.user, r.mustChangePassword); }, function () { loading(false); showLogin(''); });
 }
+/** The signed-in user, kept next to the token so a reload can paint before the server answers. */
+function rememberUser(u) { try { localStorage.setItem('fonerp_user', JSON.stringify(u)); } catch (e) { /* storage off */ } }
+function savedUser() { try { var u = JSON.parse(localStorage.getItem('fonerp_user') || 'null'); return u && u.userId && u.role ? u : null; } catch (e) { return null; } }
 </script>

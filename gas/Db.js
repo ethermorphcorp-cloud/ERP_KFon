@@ -86,13 +86,13 @@ function appendRows_(name, objs) {
   delete _rowsCache_[name];
 }
 
-/** Writes whole rows back by their `_row`. */
+/** Writes whole rows back by their `_row`: one setValues per run of adjacent rows (a bill's lines sit together). */
 function writeRows_(name, rows) {
   if (!rows || !rows.length) return;
+  rows.forEach(function (r) { if (!r._row) throw new Error('writeRows_: missing _row'); });
   var sh = getSheet_(name), headers = SCHEMA[name];
-  rows.forEach(function (r) {
-    if (!r._row) throw new Error('writeRows_: missing _row');
-    sh.getRange(r._row, 1, 1, headers.length).setValues([rowArray_(name, r)]);
+  RowRuns.contiguous(rows).forEach(function (run) {
+    sh.getRange(run.start, 1, run.rows.length, headers.length).setValues(run.rows.map(function (r) { return rowArray_(name, r); }));
   });
   delete _rowsCache_[name];
 }
@@ -105,11 +105,11 @@ function updateWhere_(name, idCol, id, patch) {
   return hits.length;
 }
 
-/** Deletes rows matching pred (bottom-up so row numbers stay valid). */
+/** Deletes rows matching pred: one deleteRows per run of adjacent rows, bottom-up so row numbers stay valid. */
 function deleteWhere_(name, pred) {
   var sh = getSheet_(name);
-  var hits = getRows_(name).filter(pred).map(function (r) { return r._row; }).sort(function (a, b) { return b - a; });
-  hits.forEach(function (row) { sh.deleteRow(row); });
+  var hits = getRows_(name).filter(pred).map(function (r) { return r._row; });
+  RowRuns.deleteRuns(hits).forEach(function (run) { sh.deleteRows(run.start, run.count); });
   delete _rowsCache_[name];
   return hits.length;
 }
