@@ -190,8 +190,9 @@ var REPORT_BUILDERS_ = {
     var cust = byKeyOf_(getRows_('Customers'), 'CustomerID');
     var docs = ReportCalc.activeDocs(saleDocsFor_(s, ent, from, to));
     var name = function (k) { return k === '-' ? stockName_('FON') + ' (CS)' : (cust[k] ? cust[k].Name : k); };
-    var rows = perKeyDay_(docs, function (d) { return d.CustomerID || '-'; }).map(function (r) { return { Customer: name(r.key), Date: r.Date, Bills: r.Bills, Total: r.Total }; });
-    return { headers: [{ key: 'Customer', label: 'ลูกค้า' }, { key: 'Date', label: 'วันที่' }, { key: 'Bills', label: 'จำนวนบิล', num: true }, { key: 'Total', label: 'ยอดขาย', num: true }], rows: sortKeyDay_(rows, 'Customer'),
+    var rows = docs.map(function (d) { return { Customer: name(d.CustomerID || '-'), Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Bills: 1, Total: round2_(Number(d.Total) || 0) }; });
+    rows.sort(function (a, b) { var c = String(a.Customer).localeCompare(String(b.Customer), 'th'); return c || (a.Date === b.Date ? (a.DocNo < b.DocNo ? -1 : 1) : (a.Date < b.Date ? -1 : 1)); });
+    return { headers: [{ key: 'Customer', label: 'ลูกค้า' }, { key: 'Date', label: 'วันที่' }, { key: 'DocNo', label: 'เลขที่ SO' }, { key: 'Bills', label: 'จำนวนบิล', num: true }, { key: 'Total', label: 'ยอดขาย', num: true }], rows: rows,
       totals: { Bills: docs.length, Total: round2_(docs.reduce(function (a, d) { return a + d.Total; }, 0)) } };
   },
   sales_by_product: function (s, ent, from, to) {
@@ -203,20 +204,27 @@ var REPORT_BUILDERS_ = {
     Object.keys(byDay).forEach(function (dt) {
       ReportCalc.topProducts(byDay[dt], 100000).forEach(function (t) {
         var p = products[t.SKU] || {};
-        rows.push({ Name: p.Name || t.SKU, SKU: t.SKU, Date: dt, Qty: Units.format(t.Bottles, Number(p.BottlesPerBox) || 1), Bottles: t.Bottles, Amount: t.Amount });
+        rows.push({ Name: t.SKU + ' · ' + (p.Name || t.SKU), SKU: t.SKU, Date: dt, Qty: Units.format(t.Bottles, Number(p.BottlesPerBox) || 1), Bottles: t.Bottles, Amount: t.Amount });
       });
     });
-    return { headers: [{ key: 'Name', label: 'สินค้า' }, { key: 'SKU', label: 'SKU' }, { key: 'Date', label: 'วันที่' }, { key: 'Qty', label: 'จำนวน', num: true }, { key: 'Amount', label: 'ยอดขาย', num: true }], rows: sortKeyDay_(rows, 'Name'),
+    return { headers: [{ key: 'Name', label: 'SKU · สินค้า' }, { key: 'Date', label: 'วันที่' }, { key: 'Qty', label: 'จำนวน', num: true }, { key: 'Amount', label: 'ยอดขาย', num: true }], rows: sortKeyDay_(rows, 'Name'),
       totals: { Amount: round2_(rows.reduce(function (a, r) { return a + r.Amount; }, 0)) } };
   },
   sales_by_agent: function (s, ent, from, to) {
     var ag = byKeyOf_(getRows_('SaleAgents'), 'AgentID'), grp = byKeyOf_(getRows_('SaleGroups'), 'GroupID');
     var docs = ReportCalc.activeDocs(saleDocsFor_(s, ent, from, to)).filter(function (d) { return d.Type === 'SO'; });
-    var rows = perKeyDay_(docs, function (d) { return d.AgentID || ''; }).map(function (r) {
-      var a = ag[r.key] || {};
-      return { Agent: a.Name || r.key || '–', Group: grp[a.GroupID] ? grp[a.GroupID].Name : '', Date: r.Date, Bills: r.Bills, Total: r.Total, AgentID: r.key };
+    var cust = byKeyOf_(getRows_('Customers'), 'CustomerID');
+    var rows = docs.map(function (d) {
+      var a = ag[d.AgentID] || {};
+      return { Group: grp[a.GroupID] ? grp[a.GroupID].Name : '', Agent: a.Name || d.AgentID || '–', Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '',
+        Bills: 1, Total: round2_(Number(d.Total) || 0), AgentID: d.AgentID || '' };
     });
-    return { headers: [{ key: 'Agent', label: 'Sale' }, { key: 'Group', label: 'Sale group' }, { key: 'Date', label: 'วันที่' }, { key: 'Bills', label: 'จำนวนบิล', num: true }, { key: 'Total', label: 'ยอดขาย', num: true }], rows: sortKeyDay_(rows, 'Agent'),
+    rows.sort(function (a, b) {
+      var c = String(a.Group).localeCompare(String(b.Group), 'th') || String(a.Agent).localeCompare(String(b.Agent), 'th');
+      return c || (a.Date === b.Date ? (a.DocNo < b.DocNo ? -1 : 1) : (a.Date < b.Date ? -1 : 1));
+    });
+    return { headers: [{ key: 'Group', label: 'Sale group' }, { key: 'Agent', label: 'Sale' }, { key: 'Date', label: 'วันที่' }, { key: 'DocNo', label: 'เลขที่ SO' }, { key: 'Customer', label: 'ลูกค้า' },
+      { key: 'Bills', label: 'จำนวนบิล', num: true }, { key: 'Total', label: 'ยอดขาย', num: true }], rows: rows,
       totals: { Bills: docs.length, Total: round2_(docs.reduce(function (a, d) { return a + d.Total; }, 0)) } };
   },
   profit: function (s, ent, from, to) {
@@ -235,14 +243,20 @@ var REPORT_BUILDERS_ = {
       totals: { Sales: t.Sales, Cost: t.Cost, Gross: round2_(t.Sales - t.Cost), Expenses: t.Expenses, Profit: t.Profit } };
   },
   commission_by_admin: function (s, ent, from, to) {
-    var users = byKeyOf_(getRows_('Users'), 'UserID'), grp = byKeyOf_(getRows_('ProductGroups'), 'ID');
-    var rows = getRows_('Commissions').filter(function (c) { return inRange_(c.Date, from, to); }).map(function (c) {
+    var users = byKeyOf_(getRows_('Users'), 'UserID'), grp = byKeyOf_(getRows_('ProductGroups'), 'ID'), prod = byKeyOf_(getRows_('Products'), 'SKU');
+    var inRng = getRows_('Commissions').filter(function (c) { return inRange_(c.Date, from, to); }), need = {}, linesBy = {};
+    inRng.forEach(function (c) { need[c.DocNo] = 1; });
+    getRows_('SaleLines').forEach(function (l) { if (need[l.DocNo] && l.Kind === 'product') (linesBy[l.DocNo] = linesBy[l.DocNo] || []).push(l); });
+    var rows = inRng.map(function (c) {
       return { Admin: users[c.UserID] ? users[c.UserID].Name : c.UserID, Date: c.Date, DocNo: c.DocNo, Group: grp[c.GroupID] ? grp[c.GroupID].Name : c.GroupID,
-        Unit: c.Unit === 'box' ? 'กล่อง' : 'ขวด', Qty: c.Qty, PerUnit: c.PerUnit, Amount: c.Amount, neg: c.Amount < 0 };
+        Unit: c.Unit === 'box' ? 'กล่อง' : 'ขวด', Qty: c.Qty, QtyU: c.Qty + ' ' + (c.Unit === 'box' ? 'กล่อง' : 'ขวด'), PerUnit: c.PerUnit, Amount: c.Amount, neg: c.Amount < 0,
+        Items: (linesBy[c.DocNo] || []).filter(function (l) { return l.Unit === c.Unit && prod[l.SKU] && prod[l.SKU].GroupID === c.GroupID; }).map(function (l) {
+          return { SKU: l.SKU, Name: prod[l.SKU].Name, QtyU: (c.Qty < 0 ? -Number(l.Qty) : Number(l.Qty)) + ' ' + (c.Unit === 'box' ? 'กล่อง' : 'ขวด') };
+        }) };
     }).sort(function (a, b) { return a.Admin === b.Admin ? (a.Date === b.Date ? (a.DocNo < b.DocNo ? -1 : 1) : (a.Date < b.Date ? -1 : 1)) : (a.Admin < b.Admin ? -1 : 1); });
     var byAdmin = ReportCalc.sumBy(rows, function (r) { return r.Admin; }, function (r) { return r.Amount; }).map(function (r) { return { Admin: r.key, Amount: r.value }; });
-    return { headers: [{ key: 'Admin', label: 'แอดมิน' }, { key: 'Date', label: 'วันที่' }, { key: 'DocNo', label: 'บิล' }, { key: 'Group', label: 'Product group' }, { key: 'Unit', label: 'หน่วย' },
-      { key: 'Qty', label: 'จำนวน', num: true }, { key: 'PerUnit', label: 'ต่อหน่วย', num: true }, { key: 'Amount', label: 'ค่าคอม', num: true }], rows: rows,
+    return { headers: [{ key: 'Admin', label: 'แอดมิน' }, { key: 'Date', label: 'วันที่' }, { key: 'DocNo', label: 'บิล' }, { key: 'Group', label: 'Product group' },
+      { key: 'QtyU', label: 'จำนวน', num: true }, { key: 'PerUnit', label: 'ต่อหน่วย', num: true }, { key: 'Amount', label: 'ค่าคอม', num: true }], rows: rows,
       totals: { Amount: round2_(rows.reduce(function (a, r) { return a + r.Amount; }, 0)) }, byAdmin: byAdmin };
   },
   payables: function (s, ent, from, to) {
