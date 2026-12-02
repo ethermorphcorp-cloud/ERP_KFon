@@ -227,6 +227,7 @@ Pages.PriceList = {
     $('#plTable', el).innerHTML = html;
     $('#plLegend', el).innerHTML = legend;
     $('#plFoot', el).innerHTML = foot + (editable ? '' : '<span>' + badge('อ่านอย่างเดียว') + '</span>');
+    paginate($('#plTable', el), $('#plFoot', el));
   },
   readCells: function (tr) { var out = []; for (var c = 0; c < MAX_TIERS; c++) { var e = $('[data-k="' + c + '"]', tr), v = e ? e.value.replace(/,/g, '').trim() : ''; out.push(v === '' ? null : Number(v)); } return out; },
   /* tier settings: one row per Product group, up to MAX_TIERS minimums (tier 1 is always 1) */
@@ -246,6 +247,7 @@ Pages.PriceList = {
     });
     $('#plLegend', el).innerHTML = '';
     $('#plFoot', el).innerHTML = '<span>ใส่จำนวนขั้นต่ำของแต่ละขั้น · สูงสุดของขั้น = ขั้นถัดไป − 1 · ขั้นสุดท้าย = ขึ้นไป · เว้นว่าง = ไม่ใช้ขั้นนั้น · ใช้ร่วมกันทั้งกล่องและขวด</span><span>ราคาและค่าคอมผูกกับลำดับขั้น ถ้าแทรกหรือลบขั้นตรงกลาง ให้ตรวจราคาของกลุ่มนั้นอีกครั้ง</span>' + (editable ? '' : '<span>' + badge('อ่านอย่างเดียว') + '</span>');
+    paginate($('#plTable', el), $('#plFoot', el));
   },
   /* reads one tier row: [mins] or an error message; shows each tier's range under its input */
   tierRow: function (tr) {

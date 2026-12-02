@@ -48,6 +48,7 @@ Pages.Expense = {
     $$('[data-ed]', el).forEach(function (b) { b.onclick = function () { self.add(el, self.docOf(b.getAttribute('data-ed'))); }; });
     $$('[data-rm]', el).forEach(function (b) { b.onclick = function () { self.remove(el, b.getAttribute('data-rm')); }; });
     $('#exFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + d.rows.length + ' รายการ · แก้ไข/ลบ ทำทีละเอกสาร (ทุกรายการในเลขที่เดียวกัน)</span><span>รวม ' + money(list.reduce(function (a, r) { return a + r.Amount; }, 0)) + '</span>';
+    paginate($('#exTable', el), $('#exFoot', el));
   },
   /** All lines of one EX document from the loaded month. */
   docOf: function (docNo) {

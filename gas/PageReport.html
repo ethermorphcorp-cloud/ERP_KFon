@@ -49,18 +49,6 @@ tr.neg td{color:var(--danger)}
 </style>
 <script>
 var REPORT_PAGE_SIZE = 20;
-/** Page buttons: ‹ 1 … 4 5 6 … 12 › */
-function reportPager(page, pages) {
-  if (pages <= 1) return '';
-  var nums = [], i;
-  for (i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
-  var out = '<nav class="rt-pager" aria-label="เลือกหน้า"><button type="button" data-pg="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + ' aria-label="หน้าก่อน">‹</button>';
-  nums.forEach(function (n, k) {
-    if (k && n - nums[k - 1] > 1) out += '<span class="gap">…</span>';
-    out += '<button type="button" data-pg="' + n + '"' + (n === page ? ' aria-current="page"' : '') + ' aria-label="หน้า ' + n + '">' + n + '</button>';
-  });
-  return out + '<button type="button" data-pg="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + ' aria-label="หน้าถัดไป">›</button></nav>';
-}
 /** ใบสรุปยอดตัวแทน: one Sale's bills over [from, to], with print / save PDF. */
 function openAgentSummary(agentId, from, to) {
   var a = (State.master.saleAgents || []).filter(function (x) { return x.AgentID === agentId; })[0], name = !agentId ? 'ทุก Sale' : a ? a.Name : agentId;
@@ -233,6 +221,7 @@ Pages.Report = {
           '</tbody><tfoot><tr><td colspan="4" style="font-weight:600">รวม</td><td class="num" style="font-weight:600">' + num(tc) + '</td><td class="num" style="font-weight:600">' + num(ts) + '</td></tr></tfoot></table></div>' +
           (c.e === 'CO' ? '<p class="rt-help" style="margin-top:12px">บิล CS = สินค้าสต๊อก' + esc(String(ENTITY_LABEL.CO).trim()) + 'ที่ขายให้' + esc(String(ENTITY_LABEL.FON).trim()) + ' · ราคาขาย = ขาย K.Fon · ทุน = ต้นทุน Lot (FIFO)</p>' : '')
           : '<div class="app-empty">ไม่มีบิลขายในช่วงนี้</div>');
+      paginate($('#pfBody', dw));
     }, function (e) { $('#pfBody', dw).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   /* the moves of one product on one day, in the right-hand drawer */

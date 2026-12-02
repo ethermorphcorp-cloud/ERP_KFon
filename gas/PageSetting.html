@@ -64,6 +64,7 @@ function openMasterList(table, onChange, target) {
           (SCHEMA_HAS_ACTIVE(table) ? '<td>' + (r.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td>' : '') +
           '<td class="num"><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-i="' + i + '">' + icon('edit', 'rt-icon--sm') + 'แก้ไข</button></td></tr>';
       }).join('') + '</tbody></table></div>' : '<div class="app-empty">ยังไม่มีรายการ</div>';
+    paginate($('#mlBody', m));
     $$('[data-i]', m).forEach(function (b) { b.onclick = function () { openRecordForm(table, rows[Number(b.getAttribute('data-i'))], function () { draw(); if (onChange) onChange(); }); }; });
   };
   $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
@@ -152,6 +153,7 @@ Pages.Setting = {
         var st = !u.Active ? badge('ระงับ', 'danger') : u.Locked ? badge('ล็อก 15 นาที', 'warning') : u.MustChangePwd ? badge('รอเปลี่ยนรหัส', 'warning') : badge('ใช้งาน', 'success');
         return '<tr class="is-click" data-u="' + i + '"><td class="cell-main">' + esc(u.Name) + '</td><td>' + esc(u.Username) + '</td><td>' + (role[u.Role] || esc(u.Role)) + '</td><td>' + cost + '</td><td>' + cost + '</td><td>' + co + '</td><td>' + cm + '</td><td>' + st + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="rt-table-foot"><span>Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้ทั้ง 2 ฝั่ง</span><span>เปิดสวิตช์เพื่อให้ Staff คนนั้นเห็นและคีย์รายการฝั่ง' + esc(ENTITY_LABEL.CO) + 'ได้</span></div></div>';
+    paginate($('#stUsers .rt-table-wrap', el), $('#stUsers .rt-table-foot', el));
     var redraw = function () { Pages.Setting.draw(el); };
     $('#stAddUser', el).onclick = function () { Pages.Setting.openUser(null, redraw); };
     $$('[data-u]', el).forEach(function (tr) {
@@ -247,6 +249,7 @@ Pages.Setting = {
     var draw = function () {
       var ui = MASTER_UI[cur], rows = State.master[ui.key] || [];
       $('#rlBody', m).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>สถานะ</th></tr></thead><tbody>' + rows.map(function (r, i) { return '<tr class="is-click" data-i="' + i + '"><td class="rt-mono">' + esc(r.ID) + '</td><td class="cell-main">' + esc(r.Name) + '</td><td>' + (r.Active !== false ? badge('ใช้งาน', 'success') : badge('ปิด')) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div class="app-empty">ยังไม่มีรายการ</div>';
+      paginate($('#rlBody', m));
       $$('[data-i]', m).forEach(function (tr) { tr.onclick = function () { openRecordForm(cur, rows[Number(tr.getAttribute('data-i'))], draw); }; });
     };
     $$('[data-t]', m).forEach(function (b) { b.onclick = function () { $$('[data-t]', m).forEach(function (x) { x.classList.toggle('is-active', x === b); }); cur = b.getAttribute('data-t'); draw(); }; });

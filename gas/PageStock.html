@@ -44,6 +44,7 @@ Pages.Stock = {
             (canEdit ? '<td class="actions"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-edit="' + esc(r.SKU) + '" aria-label="แก้ไขสินค้า">' + icon('edit', 'rt-icon--sm') + '</button></td>' : '') + '</tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบสินค้า</div>';
       $('#stFoot', body).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + rows.length + ' รายการ · ตัวเลขคงเหลือนับเป็นขวด แล้วแสดงเป็นกล่อง + ขวด</span>' + (cost ? '<span>มูลค่าคงเหลือ ' + money(list.reduce(function (a, r) { return a + (r.Value || 0); }, 0)) + '</span>' : '');
+      paginate($('#stTable', body), $('#stFoot', body));
       $$('[data-sku]', body).forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('[data-edit]')) return; self.lots(el, ent, tr.getAttribute('data-sku')); }; });
       $$('[data-edit]', body).forEach(function (bt) { bt.onclick = function () { var p = (m.products || []).filter(function (x) { return x.SKU === bt.getAttribute('data-edit'); })[0]; openRecordForm('Products', p, function () { getMaster(true).then(function () { self.draw(el); }); }); }; });
     };
@@ -60,6 +61,7 @@ Pages.Stock = {
           return '<tr><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + esc(r.Customer || '–') + '</td><td>' + esc(ENTITY_LABEL[r.Entity]) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub rt-mono">' + esc(r.SKU) + '</div></td><td class="num">' + esc(r.Display) + '</td><td>' + (r.Delivered ? '<span class="cell-sub">ส่งแล้ว</span>' : fmtDate(r.DeliveryDate)) + '</td><td>' + (r.Owed ? badge('ค้างคืน · ' + nameOf(m.clinics, 'ClinicID', r.ClinicID), 'warning') : r.ClinicBorrow ? badge(nameOf(m.clinics, 'ClinicID', r.ClinicID), 'info') : '–') + '</td></tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีสต๊อกที่ถูกจอง</div>';
       $('#rsFoot', body).innerHTML = '<span>จองจากบิลที่ยังไม่ส่ง และของที่ยืมคลินิกยังไม่คืน ' + rows.length + ' รายการ</span><span>ส่งแล้ว หรือคืนคลินิกแล้ว จะหายจากรายการนี้</span>';
+      paginate($('#rsTable', body), $('#rsFoot', body));
     }, function (e) { $('#rsTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   lots: function (el, ent, sku) {
@@ -79,6 +81,7 @@ Pages.Stock = {
           }).join('') || '<tr><td colspan="8" class="app-empty">ไม่มี Lot คงเหลือ</td></tr>') + '</tbody></table></div>' +
           (empty ? '<div class="rt-table-foot"><span>Lot ที่หมดแล้ว ' + empty + ' Lot (ไม่แสดง)</span></div>' : '') + '</div>',
         foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' + (cost ? '<button class="rt-btn rt-btn--primary" type="button" id="lAdj">ปรับสต๊อก</button>' : '') });
+      paginate($('.rt-table-wrap', md));
       var b = $('#lAdj', md); if (b) b.onclick = function () { md.close(); self.adjust(el, ent, sku); };
     });
   },

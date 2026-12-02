@@ -44,6 +44,7 @@ Pages.Purchase = {
         return '<tr class="is-click" data-d="' + esc(r.DocNo) + '"' + (cx ? ' style="opacity:.6"' : '') + '><td class="rt-mono">' + esc(r.DocNo) + '</td><td>' + fmtDate(r.Date) + '</td><td>' + ENTITY_LABEL[r.Entity] + '</td><td class="cell-main">' + esc(r.VendorName) + '</td><td class="num">' + num(r.Total) + '</td><td>' + badge(s[0], s[1]) + '</td><td>' + (cx ? '–' : badge(p[0], p[1])) + '</td><td class="actions">' + (r.Status === 'OPEN' ? '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-rcv="' + esc(r.DocNo) + '">รับเข้า</button>' : '') + '</td></tr>';
       }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีใบสั่งซื้อในเดือนนี้</div>';
     $('#poFoot', el).innerHTML = '<span>แสดง ' + list.length + ' รายการ' + (st ? '' : ' · ไม่รวมใบที่ยกเลิก') + ' · คลิกแถวเพื่อเปิดเอกสาร</span><span>ค้างจ่ายรวม ' + money(list.filter(function (r) { return r.Status !== 'CANCELLED'; }).reduce(function (a, r) { return a + Math.max(0, r.Outstanding); }, 0)) + '</span>';
+    paginate($('#poTable', el), $('#poFoot', el));
     $$('[data-d]', el).forEach(function (tr) { tr.onclick = function (e) { if (e.target.closest('[data-rcv]')) return; self.openDoc(tr.getAttribute('data-d'), el); }; });
     $$('[data-rcv]', el).forEach(function (b) { b.onclick = function () { self.openDoc(b.getAttribute('data-rcv'), el); }; });
   },

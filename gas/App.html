@@ -297,6 +297,59 @@ function productPicker(input, list, onPick, extraItem) {
   input.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); if (items[0]) { var p = items[0]; close(); onPick(p); } } if (e.key === 'Escape') close(); });
 }
 
+/** Page buttons: ‹ 1 … 4 5 6 … 12 › */
+function reportPager(page, pages) {
+  if (pages <= 1) return '';
+  var nums = [], i;
+  for (i = 1; i <= pages; i++) if (i === 1 || i === pages || Math.abs(i - page) <= 1) nums.push(i);
+  var out = '<nav class="rt-pager" aria-label="เลือกหน้า"><button type="button" data-pg="' + (page - 1) + '"' + (page === 1 ? ' disabled' : '') + ' aria-label="หน้าก่อน">‹</button>';
+  nums.forEach(function (n, k) {
+    if (k && n - nums[k - 1] > 1) out += '<span class="gap">…</span>';
+    out += '<button type="button" data-pg="' + n + '"' + (n === page ? ' aria-current="page"' : '') + ' aria-label="หน้า ' + n + '">' + n + '</button>';
+  });
+  return out + '<button type="button" data-pg="' + (page + 1) + '"' + (page === pages ? ' disabled' : '') + ' aria-label="หน้าถัดไป">›</button></nav>';
+}
+
+/* ---- list paging ----
+ * paginate(box, foot) shows a rendered table 20 rows at a time by hiding the other rows, so inputs on hidden rows keep their values.
+ * A rowspan label cell (Price list's Product group) that a page break splits moves to the first row shown, spanning only the rows shown.
+ * The page sticks while the row count stays the same (a new filter starts at page 1).
+ * The buttons go in foot when given, else in a footer added right after box. Call it after every repaint of the table. */
+var PAGE_SIZE = 20;
+function paginate(box, foot) {
+  if (!box) return;
+  var bar = foot ? foot.querySelector('[data-pgbar]') : (box.nextElementSibling && box.nextElementSibling.hasAttribute('data-pgbar') ? box.nextElementSibling : null);
+  var tb = box.querySelector('table.rt-table > tbody'), units = tb ? Array.prototype.slice.call(tb.rows) : [], groups = [];
+  units.forEach(function (r, i) { Array.prototype.forEach.call(r.cells, function (td) { if (td.rowSpan > 1) groups.push({ td: td, rows: units.slice(i, i + td.rowSpan) }); }); });
+  var st = box._pg || (box._pg = { page: 1, n: -1 }), pages = Math.ceil(units.length / PAGE_SIZE);
+  if (st.n !== units.length) { st.page = 1; st.n = units.length; }
+  if (pages <= 1) { if (bar) bar.remove(); return; }
+  if (!bar) {
+    bar = document.createElement('div'); bar.setAttribute('data-pgbar', '');
+    if (foot) { bar.className = 'pg-bar'; foot.appendChild(bar); } else { bar.className = 'rt-table-foot'; box.parentNode.insertBefore(bar, box.nextSibling); }
+  }
+  st.page = Math.min(st.page, pages);
+  var show = function () {
+    units.forEach(function (r, k) { r.hidden = Math.floor(k / PAGE_SIZE) + 1 !== st.page; });
+    groups.forEach(function (g) {
+      var vis = g.rows.filter(function (r) { return !r.hidden; });
+      if (!vis.length) return;
+      if (g.td.parentNode !== vis[0]) vis[0].insertBefore(g.td, vis[0].firstChild);
+      g.td.rowSpan = vis.length;
+    });
+    var from = (st.page - 1) * PAGE_SIZE;
+    bar.innerHTML = '<span>' + (from + 1) + '–' + Math.min(from + PAGE_SIZE, units.length) + ' จาก ' + units.length + '</span>' + reportPager(st.page, pages);
+    $$('[data-pg]', bar).forEach(function (bt) {
+      bt.onclick = function () {
+        st.page = Number(bt.getAttribute('data-pg')); show();
+        var cur = bar.querySelector('[aria-current]'); if (cur) cur.focus();
+        if (box.getBoundingClientRect().top < 0) box.scrollIntoView({ block: 'start' });
+      };
+    });
+  };
+  show();
+}
+
 /* ---- read cache (stale-while-revalidate) ----
  * swr() paints the last copy of a list at once, then asks the server and repaints only when the answer changed.
  * Any write through api() clears it, so a saved bill never shows an old list. */

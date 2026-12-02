@@ -64,6 +64,7 @@ Pages.Sell = {
       }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีบิลขายในเดือนนี้</div>';
     var live = list.filter(function (r) { return r.Status !== 'CANCELLED'; });
     $('#slFoot', el).innerHTML = '<span>แสดง ' + list.length + ' จาก ' + rows.length + ' บิลของเดือนนี้ · คลิกแถวเพื่อดูรายละเอียด</span><span>ยอดขาย ' + money(live.reduce(function (a, r) { return a + r.Total; }, 0)) + ' · ค้างชำระ ' + money(live.reduce(function (a, r) { return a + Math.max(0, r.Outstanding); }, 0)) + '</span>';
+    paginate($('#slTable', el), $('#slFoot', el));
     $$('[data-d]', el).forEach(function (tr) { tr.onclick = function () { self.openBill(tr.getAttribute('data-d'), el); }; });
   },
   openBill: function (docNo, el, tab) {
@@ -357,6 +358,7 @@ Object.assign(Pages.Sell, {
             '<td class="actions"><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" data-dl="' + esc(r.DocNo) + '|' + r.LineNo + '">' + icon('truck', 'rt-icon--sm') + 'ส่งแล้ว</button></td></tr>';
         }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่มีรายการรอส่ง</div>';
       $('#pdFoot', body).innerHTML = '<span>รอส่ง ' + rows.length + ' รายการ · เลยกำหนด ' + rows.filter(function (r) { return r.Overdue; }).length + ' รายการ</span>';
+      paginate($('#pdTable', body), $('#pdFoot', body));
       $$('[data-dl]', body).forEach(function (btn) { btn.onclick = function () { var p = btn.getAttribute('data-dl').split('|'); call('deliverLines', p[0], [Number(p[1])]).then(function (r) { toast('success', 'ส่งแล้ว', p[0] + (r.Status === 'DELIVERED' ? ' · ส่งครบทั้งบิล' : '')); self.drawPending(el, body); }); }; });
       $$('[data-open]', body).forEach(function (a) { a.onclick = function (e) { e.preventDefault(); self.openBill(a.getAttribute('data-open'), el); }; });
     }, function (e) { $('#pdTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });

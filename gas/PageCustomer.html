@@ -61,6 +61,7 @@ Pages.Customer = {
         return '<tr class="is-click" data-id="' + esc(c.CustomerID) + '"><td class="rt-mono">' + esc(c.CustomerID) + '</td><td class="cell-main">' + esc(c.Name) + (c.Active === false ? ' ' + badge('ปิด') : '') + '</td><td>' + badge(c.Type || '–', 'brand rt-badge--plain') + '</td><td>' + esc(c.SaleGroupID ? nameOf(m.saleGroups, 'GroupID', c.SaleGroupID) : '–') + '</td><td>' + esc(c.AgentID ? nameOf(m.saleAgents, 'AgentID', c.AgentID) : '–') + '</td><td>' + esc(c.Phone || '–') + '</td><td class="num">' + num(t.totalYear) + '</td><td class="num"' + (t.outstanding > 0 ? ' style="color:var(--warning);font-weight:500"' : '') + '>' + num(t.outstanding) + '</td></tr>';
       }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบลูกค้า</div>';
     $('#cuCount', el).textContent = rows.length + ' จาก ' + (m.customers || []).length + ' ราย';
+    paginate($('#cuTable', el), $('#cuCount', el).parentNode);
     $$('[data-id]', el).forEach(function (tr) { tr.onclick = function () { self.open(m.customers.filter(function (c) { return c.CustomerID === tr.getAttribute('data-id'); })[0], el); }; });
   },
   csv: function () {
@@ -93,6 +94,7 @@ Pages.Customer = {
             var cancelled = h.Status === 'CANCELLED', ps = PAYSTATUS_BADGE[h.PayStatus] || ['–', ''];
             return '<tr><td>' + fmtDate(h.Date) + '</td><td class="rt-mono">' + esc(h.DocNo) + '</td><td>' + ENTITY_LABEL[h.Entity] + '</td><td class="num">' + num(h.Total) + '</td><td>' + (cancelled ? badge('ยกเลิก', 'danger') : badge(ps[0], ps[1])) + '</td><td>' + (cancelled ? badge('–') : h.Pending ? badge('รอส่ง ' + h.Pending + ' รายการ', 'warning') : badge('ส่งครบ', 'success')) + '</td></tr>';
           }).join('') + '</tbody></table></div>' : '<div class="app-empty">ยังไม่มีประวัติการซื้อ</div>') + '</div>';
+      paginate($('.rt-table-wrap', sm));
     }, function (e) { var sm = $('#cuSummary', m); if (sm) sm.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   }
 };
