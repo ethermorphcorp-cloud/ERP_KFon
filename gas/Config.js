@@ -1,6 +1,6 @@
 /* Bump on every deploy ('YYYY.MM.DD-n'). Shown on the login page and user menu, sent with client error reports,
  * and part of every server cache key, so a deploy that changes a payload's shape never serves the old shape. */
-var APP_VERSION = '2026.12.02-7';
+var APP_VERSION = '2026.12.02-8';
 
 var CONFIG = {
   APP_VERSION: APP_VERSION,

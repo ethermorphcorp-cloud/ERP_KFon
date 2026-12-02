@@ -1,6 +1,6 @@
 <style>
 .db-grid{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:var(--gap-grid);margin-bottom:var(--gap-section)}
-.db-row{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:var(--gap-grid);margin-top:var(--gap-section)}
+.db-row{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:var(--gap-grid);margin-top:var(--gap-section)}
 .db-row > .rt-card{display:flex;flex-direction:column}.db-row #dbExp{flex:1;display:flex;flex-direction:column;justify-content:center}
 .db-legend{display:flex;gap:16px;flex-wrap:wrap;font-size:13px;color:var(--ink-muted)}
 .db-legend i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:6px;vertical-align:-1px}
@@ -18,14 +18,6 @@
 .db-delta.is-bad{background:var(--danger-soft);color:var(--danger)}
 .db-canvas{position:relative;width:100%}
 .db-svg:empty{display:none}
-.db-legend-t{width:100%;font-size:13px;margin-top:12px;border-collapse:collapse}
-.db-legend-t td{padding:4px;border-radius:6px}
-.db-legend-t td:nth-child(2),.db-legend-t td:nth-child(3){text-align:right;white-space:nowrap}
-.db-legend-t tr{cursor:pointer}
-.db-legend-t tr:hover td{background:var(--surface-hover)}
-.db-legend-t tr:focus-visible{outline:none;box-shadow:var(--focus-ring)}
-.db-legend-t tr.is-off{opacity:.4;text-decoration:line-through}
-.db-legend-t i{display:inline-block;width:10px;height:10px;border-radius:3px;margin-right:8px;vertical-align:-1px}
 .db-muted{color:var(--ink-muted);width:52px}
 .db-topcard{margin-top:var(--gap-section);overflow:hidden}
 .db-topcard .rt-card__head{flex-wrap:wrap;gap:12px}
@@ -165,7 +157,7 @@ Pages.Dashboard = {
         '<div class="rt-card__body"><div class="db-canvas" style="height:280px"><canvas id="dbDayC" aria-label="รายได้และต้นทุนรายวัน" role="img"></canvas></div><div class="db-svg" id="dbDaySvg"></div></div></section>' +
 
       '<div class="db-row"><section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">รายได้ vs ต้นทุน+ค่าใช้จ่าย · 6 เดือน</h3><div class="rt-help">แกนซ้าย = บาท · แกนขวา = %กำไรสุทธิ (0–50%)</div></div></div>' +
-        '<div class="rt-card__body"><div class="db-canvas" style="height:220px"><canvas id="dbMonC" aria-label="รายได้และต้นทุนรวมค่าใช้จ่าย 6 เดือน" role="img"></canvas></div><div class="db-svg" id="dbMonSvg"></div></div></section>' +
+        '<div class="rt-card__body"><div class="db-canvas" style="height:300px"><canvas id="dbMonC" aria-label="รายได้และต้นทุนรวมค่าใช้จ่าย 6 เดือน" role="img"></canvas></div><div class="db-svg" id="dbMonSvg"></div></div></section>' +
         '<section class="rt-card"><div class="rt-card__head"><h3 class="rt-card__title">สัดส่วนค่าใช้จ่าย</h3><span class="rt-help">' + money(c.expenses) + '</span></div><div class="rt-card__body" id="dbExp"></div></section></div>' +
 
       '<div class="db-top"><section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">Top 20 สินค้าตามยอดขาย</h3><div class="rt-help">รวม ' + money(d.top20.reduce(function (a, t) { return a + t.Amount; }, 0)) + ' · ชี้ที่แท่งเพื่อดูจำนวน</div></div></div>' +
@@ -178,7 +170,7 @@ Pages.Dashboard = {
     $$('#dbDaily [data-m]', el).forEach(function (b) { b.onclick = function () { if (self.daily === b.getAttribute('data-m')) return; self.daily = b.getAttribute('data-m'); self.draw(el); }; });
     $('#dbQ', el).oninput = function () { self.q = this.value; self.drawTable(el); };
     this.drawTable(el);
-    $('#dbExp', el).innerHTML = this.useChartJs ? '<div class="db-canvas" style="height:220px"><canvas id="dbExpC" aria-label="สัดส่วนค่าใช้จ่ายตามหมวด" role="img"></canvas></div><div id="dbExpL"></div>' : dbDonut(d.expenseShare);
+    $('#dbExp', el).innerHTML = this.useChartJs ? '<div class="db-canvas" style="height:300px"><canvas id="dbExpC" aria-label="สัดส่วนค่าใช้จ่ายตามหมวด" role="img"></canvas></div>' : dbDonut(d.expenseShare);
     if (this.useChartJs) this.drawCharts(el); else this.drawSvg(el);
   },
 
@@ -232,16 +224,35 @@ Pages.Dashboard = {
     else {
       var total = ex.reduce(function (a, r) { return a + r.Amount; }, 0);
       var centre = { id: 'dbCentre', afterDraw: function (ch) { var a = ch.chartArea, x = (a.left + a.right) / 2, y = (a.top + a.bottom) / 2, g = ch.ctx; g.save(); g.textAlign = 'center'; g.fillStyle = ink; g.font = '12px ' + cs.fontFamily; g.fillText('รวม', x, y - 8); g.fillStyle = cs.getPropertyValue('--ink').trim() || '#14212b'; g.font = '600 15px ' + cs.fontFamily; g.fillText(dbK(total), x, y + 12); g.restore(); } };
-      this.charts.exp = new Chart($('#dbExpC', el), { type: 'doughnut', plugins: [centre],
+      /* callouts: a leader line from each slice to its name, share and amount; labels on one side are pushed apart so they never overlap */
+      var strong = cs.getPropertyValue('--ink').trim() || '#14212b', PAD = 112, GAP = 32;
+      var callout = { id: 'dbCallout', afterDatasetsDraw: function (ch) {
+        var g = ch.ctx, items = [];
+        ch.getDatasetMeta(0).data.forEach(function (arc, i) {
+          if (!ch.getDataVisibility(i)) return;
+          var q = arc.getProps(['x', 'y', 'startAngle', 'endAngle', 'outerRadius'], true), m = (q.startAngle + q.endAngle) / 2, c = Math.cos(m), sn = Math.sin(m);
+          items.push({ i: i, right: c >= 0, cx: q.x, r: q.outerRadius, x0: q.x + c * (q.outerRadius + 2), y0: q.y + sn * (q.outerRadius + 2), x1: q.x + c * (q.outerRadius + 10), y: q.y + sn * (q.outerRadius + 10) });
+        });
+        [true, false].forEach(function (side) {
+          var list = items.filter(function (it) { return it.right === side; }).sort(function (u, v) { return u.y - v.y; }), k;
+          for (k = 0; k < list.length; k++) list[k].y = Math.max(list[k].y, 18, k ? list[k - 1].y + GAP : 0);
+          for (k = list.length - 1; k >= 0; k--) list[k].y = Math.min(list[k].y, k === list.length - 1 ? ch.height - 18 : list[k + 1].y - GAP);
+        });
+        items.forEach(function (it) {
+          var r = ex[it.i], xe = it.right ? it.cx + it.r + 18 : it.cx - it.r - 18, tx = xe + (it.right ? 4 : -4), room = PAD - 26;
+          var fit = function (t) { if (g.measureText(t).width <= room) return t; while (t.length > 1 && g.measureText(t + '…').width > room) t = t.slice(0, -1); return t + '…'; };
+          g.save();
+          g.strokeStyle = DB_TEAL[Math.min(it.i, 2)]; g.lineWidth = 1;
+          g.beginPath(); g.moveTo(it.x0, it.y0); g.lineTo(it.x1, it.y); g.lineTo(xe, it.y); g.stroke();
+          g.textAlign = it.right ? 'left' : 'right';
+          g.font = '500 12px ' + cs.fontFamily; g.fillStyle = strong; g.textBaseline = 'bottom'; g.fillText(fit(r.Name), tx, it.y - 1);
+          g.font = '11px ' + cs.fontFamily; g.fillStyle = ink; g.textBaseline = 'top'; g.fillText(fit(r.Pct + '% · ' + num(r.Amount, 0)), tx, it.y + 2);
+          g.restore();
+        });
+      } };
+      this.charts.exp = new Chart($('#dbExpC', el), { type: 'doughnut', plugins: [centre, callout],
         data: { labels: ex.map(function (r) { return r.Name; }), datasets: [{ data: ex.map(function (r) { return r.Amount; }), backgroundColor: ex.map(function (r, i) { return DB_TEAL[i]; }), borderColor: '#fff', borderWidth: 2, hoverOffset: 6 }] },
-        options: { responsive: true, maintainAspectRatio: false, cutout: '64%', plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: { label: function (ctx) { return ' ' + ctx.label + ': ' + money(ctx.parsed) + ' (' + dbPct(ctx.parsed, total).toFixed(1) + '%)'; } } }) } } });
-      $('#dbExpL', el).innerHTML = '<table class="db-legend-t">' + ex.map(function (r, i) {
-        return '<tr data-i="' + i + '" tabindex="0" role="button" aria-label="ซ่อน/แสดง ' + esc(r.Name) + '"><td><i style="background:' + DB_TEAL[i] + '"></i>' + esc(r.Name) + '</td><td class="rt-num">' + num(r.Amount) + '</td><td class="rt-num db-muted">' + r.Pct + '%</td></tr>';
-      }).join('') + '</table>';
-      $$('#dbExpL tr[data-i]', el).forEach(function (tr) {
-        var tog = function () { var i = Number(tr.getAttribute('data-i')); self.charts.exp.toggleDataVisibility(i); self.charts.exp.update(); tr.classList.toggle('is-off', !self.charts.exp.getDataVisibility(i)); };
-        tr.onclick = tog; tr.onkeydown = function (e) { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); tog(); } };
-      });
+        options: { responsive: true, maintainAspectRatio: false, cutout: '62%', layout: { padding: { left: PAD, right: PAD, top: 20, bottom: 20 } }, plugins: { legend: { display: false }, tooltip: Object.assign({}, tooltip, { callbacks: { label: function (ctx) { return ' ' + ctx.label + ': ' + money(ctx.parsed) + ' (' + dbPct(ctx.parsed, total).toFixed(1) + '%)'; } } }) } } });
     }
 
     /* top 10 horizontal bars */
