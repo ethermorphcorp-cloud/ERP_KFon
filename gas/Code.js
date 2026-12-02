@@ -3,7 +3,7 @@ function doGet(e) {
   t.appVersion = APP_VERSION;
   t.debug = !!(e && e.parameter && e.parameter.debug === '1');   // /exec?debug=1 → every RPC's arguments and result in the browser console
   return t.evaluate()
-    .setTitle('ERP คุณฝน')
+    .setTitle('ERP ระบบจัดการร้าน')
     .addMetaTag('viewport', 'width=device-width, initial-scale=1')
     .setXFrameOptionsMode(HtmlService.XFrameOptionsMode.ALLOWALL);
 }
