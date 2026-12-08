@@ -53,6 +53,8 @@ var MENU = [
   { page: 'Report', label: 'Report', icon: 'report', show: function () { return true; } },
   { page: 'Setting', label: 'Setting', icon: 'setting', show: function (s) { return s.role === 'super'; } }
 ];
+/** Phone bottom bar: these pages, each only where MENU lets the role open it. The rest stay in the ☰ menu. */
+var BOTTOM_NAV = ['Dashboard', 'Sell', 'Purchase', 'Customer', 'Stock', 'Setting'];
 var ROLE_LABEL = { super: 'Super admin', company: 'Company admin', staff: 'Staff' };
 var ENTITY_LABEL = { CO: 'บริษัท', FON: 'คุณฝน' };
 /** Stock names sit inside Thai phrases ("สต๊อก" + name): pad a Latin/digit edge with a space; HTML drops it at line edges. */
@@ -583,8 +585,19 @@ function renderNav() {
   });
   $('#nav').innerHTML = html;
   $$('#nav [data-page]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); go(a.getAttribute('data-page')); toggleMenu(false); }; });
+  var bottom = '';
+  BOTTOM_NAV.forEach(function (page) {
+    var m = MENU.filter(function (x) { return x.page === page; })[0];
+    if (!m || !m.show(State.user)) return;
+    bottom += '<a class="rt-bottomnav__item" href="#' + m.page + '" data-page="' + m.page + '" aria-label="' + esc(m.label) + '" title="' + esc(m.label) + '">' + icon(m.icon) + '<span class="rt-bottomnav__dot" data-badge-dot="' + m.page + '" hidden></span></a>';
+  });
+  $('#bottomNav').innerHTML = bottom;
+  $$('#bottomNav [data-page]').forEach(function (a) { a.onclick = function (e) { e.preventDefault(); go(a.getAttribute('data-page')); }; });
 }
-function setNavBadge(page, n) { var b = $('[data-badge="' + page + '"]'); if (b) { b.hidden = !n; b.textContent = n || ''; } }
+function setNavBadge(page, n) {
+  var b = $('[data-badge="' + page + '"]'); if (b) { b.hidden = !n; b.textContent = n || ''; }
+  var d = $('[data-badge-dot="' + page + '"]'); if (d) d.hidden = !n;
+}
 /** Phones: the menu slides over the page. Desktop: it shrinks to an icon rail (kept per browser). */
 function toggleMenu(on) {
   var s = $('#shellView');
@@ -604,7 +617,11 @@ function go(page) {
   if (!m || !m.show(State.user)) page = State.user.role === 'staff' ? 'Sell' : 'Dashboard', m = MENU.filter(function (x) { return x.page === page; })[0];
   State.page = page;
   history.replaceState(null, '', '#' + page);
-  $$('#nav [data-page]').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-page') === page); });
+  $$('#nav [data-page], #bottomNav [data-page]').forEach(function (a) {
+    var on = a.getAttribute('data-page') === page;
+    a.classList.toggle('is-active', on);
+    if (on) a.setAttribute('aria-current', 'page'); else a.removeAttribute('aria-current');
+  });
   $('#topTitle').textContent = m.label;
   var el = $('#content');
   $('#modalRoot').innerHTML = '';

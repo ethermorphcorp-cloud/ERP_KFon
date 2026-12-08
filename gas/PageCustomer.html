@@ -55,10 +55,15 @@ Pages.Customer = {
   },
   draw: function (el) {
     var m = State.master, rows = this.filtered(el), tot = this.totals, self = this;
-    $('#cuTable', el).innerHTML = rows.length ? '<table class="rt-table"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>ประเภท</th><th>Sale group</th><th>Sale</th><th>เบอร์โทร</th><th class="num">ยอดซื้อปีนี้</th><th class="num">ค้างชำระ</th></tr></thead><tbody>' +
-      rows.map(function (c) {
+    $('#cuTable', el).innerHTML = rows.length ? '<table class="rt-table rt-table--cards"><thead><tr><th>รหัส</th><th>ชื่อ</th><th>ประเภท</th><th>Sale group</th><th>Sale</th><th>เบอร์โทร</th><th class="num">ยอดซื้อปีนี้</th><th class="num">ค้างชำระ</th></tr></thead><tbody>' +
+      rows.map(function (c, i) {
         var t = tot[c.CustomerID] || { totalYear: 0, outstanding: 0 };
-        return '<tr class="is-click" data-id="' + esc(c.CustomerID) + '"><td class="rt-mono">' + esc(c.CustomerID) + '</td><td class="cell-main">' + esc(c.Name) + (c.Active === false ? ' ' + badge('ปิด') : '') + '</td><td>' + badge(c.Type || '–', 'brand rt-badge--plain') + '</td><td>' + esc(c.SaleGroupID ? nameOf(m.saleGroups, 'GroupID', c.SaleGroupID) : '–') + '</td><td>' + esc(c.AgentID ? nameOf(m.saleAgents, 'AgentID', c.AgentID) : '–') + '</td><td>' + esc(c.Phone || '–') + '</td><td class="num">' + num(t.totalYear) + '</td><td class="num"' + (t.outstanding > 0 ? ' style="color:var(--warning);font-weight:500"' : '') + '>' + num(t.outstanding) + '</td></tr>';
+        // phone card (td.m-card, under 768px): initial, name, phone · type, bought this year, still owed
+        var nm = String(c.Name || '?').replace(/^คุณ/, ''), ini = /^[เแโใไ]/.test(nm) ? nm.slice(0, 2) : nm.slice(0, 1);
+        var card = '<td class="m-card"><div class="mc"><span class="mc__av' + (i % 3 ? ' mc__av--' + (i % 3) : '') + '" aria-hidden="true">' + esc(ini) + '</span>' +
+          '<div class="mc__main"><span class="mc__title">' + esc(c.Name) + (c.Active === false ? ' ' + badge('ปิด') : '') + '</span><span class="mc__sub">' + esc([c.Phone || 'ไม่มีเบอร์', c.Type].filter(Boolean).join(' · ')) + '</span></div>' +
+          '<div class="mc__side"><span class="mc__val">' + money(t.totalYear) + '</span><span class="mc__state' + (t.outstanding > 0 ? ' is-warn' : '') + '">' + (t.outstanding > 0 ? 'ค้าง ' + money(t.outstanding) : 'ไม่มีค้าง') + '</span></div></div></td>';
+        return '<tr class="is-click" data-id="' + esc(c.CustomerID) + '"><td class="rt-mono">' + esc(c.CustomerID) + '</td><td class="cell-main">' + esc(c.Name) + (c.Active === false ? ' ' + badge('ปิด') : '') + '</td><td>' + badge(c.Type || '–', 'brand rt-badge--plain') + '</td><td>' + esc(c.SaleGroupID ? nameOf(m.saleGroups, 'GroupID', c.SaleGroupID) : '–') + '</td><td>' + esc(c.AgentID ? nameOf(m.saleAgents, 'AgentID', c.AgentID) : '–') + '</td><td>' + esc(c.Phone || '–') + '</td><td class="num">' + num(t.totalYear) + '</td><td class="num"' + (t.outstanding > 0 ? ' style="color:var(--warning);font-weight:500"' : '') + '>' + num(t.outstanding) + '</td>' + card + '</tr>';
       }).join('') + '</tbody></table>' : '<div class="app-empty">ไม่พบลูกค้า</div>';
     $('#cuCount', el).textContent = rows.length + ' จาก ' + (m.customers || []).length + ' ราย';
     paginate($('#cuTable', el), $('#cuCount', el).parentNode);
