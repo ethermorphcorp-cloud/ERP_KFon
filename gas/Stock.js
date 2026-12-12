@@ -41,6 +41,10 @@ function getLots(token, entity, sku) {
 
 function getReserved(token) {
   var s = requireAuth_(token);
+  return cachedRead_(s, 'getReserved', [], function () { return getReservedRaw_(token); });
+}
+function getReservedRaw_(token) {
+  var s = requireAuth_(token);
   var heads = {}, cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), products = byKeyOf_(getRows_('Products'), 'SKU');
   getRows_('Sales').forEach(function (d) { if (d.Status !== 'CANCELLED' && (d.Type === 'SO' || d.Type === 'CO')) heads[d.DocNo] = d; });
   return getRows_('SaleLines').filter(function (l) {

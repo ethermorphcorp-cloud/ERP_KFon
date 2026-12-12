@@ -534,9 +534,15 @@ function applyMaster(m) { State.master = m; if (m && m.stockNames) { ENTITY_LABE
 function masterKey() { return 'fonerp_master_' + (State.user ? State.user.userId : ''); }
 function cachedMaster() { try { var j = localStorage.getItem(masterKey()); return j ? JSON.parse(j) : null; } catch (e) { return null; } }
 function forgetMasters() { try { Object.keys(localStorage).forEach(function (k) { if (k.indexOf('fonerp_master_') === 0) localStorage.removeItem(k); }); } catch (e) { /* storage off */ } }
+var MasterReq = null;   // the getMaster on its way: callers at the same moment share it
 function getMaster(force) {
   if (State.master && !force) return Promise.resolve(State.master);
-  return api('getMaster').then(function (m) { applyMaster(m); try { localStorage.setItem(masterKey(), JSON.stringify(m)); } catch (e) { /* full or off */ } return m; });
+  var token = State.token, gen = ReadGen;
+  if (MasterReq && MasterReq.token === token && MasterReq.gen === gen) return MasterReq.p;   // a write (ReadGen) or another sign-in starts a new one
+  var req = MasterReq = { token: token, gen: gen };
+  var done = function () { if (MasterReq === req) MasterReq = null; };
+  req.p = api('getMaster').then(function (m) { done(); applyMaster(m); try { localStorage.setItem(masterKey(), JSON.stringify(m)); } catch (e) { /* full or off */ } return m; }, function (e) { done(); throw e; });
+  return req.p;
 }
 
 /* ---- CSV download ---- */
