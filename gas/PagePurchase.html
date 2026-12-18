@@ -52,7 +52,7 @@ Pages.Purchase = {
   /* receive: one row per PO line, ordered qty beside the qty that actually arrived (0 = none, no lot) */
   receive: function (d, el, done) {
     var h = d.header, products = byId(State.master.products, 'SKU');
-    var md = modal({ title: 'รับเข้าสต๊อก', sub: esc(h.DocNo) + ' · สต๊อก' + esc(ENTITY_LABEL[h.Entity]), width: 720,
+    var md = modal({ title: 'รับเข้าสต๊อก', backdropClose: false, sub: esc(h.DocNo) + ' · สต๊อก' + esc(ENTITY_LABEL[h.Entity]), width: 720,
       body: (h.Status === 'OPEN' ? '<div class="rt-help" style="margin:-4px 0 12px">ใบสั่งซื้อบันทึกไว้แล้ว (สถานะเปิดบิล) · กดยกเลิกได้ถ้ายังไม่ได้รับของ</div>' : '') + '<div class="rt-field" style="max-width:220px;margin-bottom:16px"><label class="rt-label" for="rcDate">วันที่รับเข้า<span class="req">*</span></label><input class="rt-input" type="date" id="rcDate" value="' + esc(h.ReceivedDate || today()) + '" max="' + today() + '"></div>' +
         '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table po-rc"><thead><tr><th style="width:36px">#</th><th>สินค้า</th><th class="num">สั่ง</th><th class="num" style="width:150px">รับจริง</th><th>หน่วย</th></tr></thead><tbody>' +
         d.lines.map(function (l) {
@@ -107,7 +107,7 @@ Pages.Purchase = {
     act('paid', function () { openPaymentModal(h.DocNo, h.Outstanding, reopen, 'บันทึกจ่ายผู้ขาย'); });
     act('edit', function () {
       if (h.Status === 'OPEN') { dw.remove(); return self.open(d, el); }
-      var md = modal({ title: 'แก้ไขข้อมูลใบสั่งซื้อ', sub: esc(h.DocNo) + ' · รับเข้าแล้ว แก้ได้เฉพาะเลขที่บิลผู้ขายและหมายเหตุ', width: 520,
+      var md = modal({ title: 'แก้ไขข้อมูลใบสั่งซื้อ', backdropClose: false, sub: esc(h.DocNo) + ' · รับเข้าแล้ว แก้ได้เฉพาะเลขที่บิลผู้ขายและหมายเหตุ', width: 520,
         body: '<div class="rt-form-grid" style="grid-template-columns:1fr"><div class="rt-field"><label class="rt-label" for="piBill">เลขที่บิลผู้ขาย</label><input class="rt-input rt-mono" id="piBill" value="' + esc(h.VendorBillNo || '') + '"></div>' +
           '<div class="rt-field"><label class="rt-label" for="piNote">หมายเหตุ</label><input class="rt-input" id="piNote" value="' + esc(h.Note || '') + '"></div></div>',
         foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="piSave">' + icon('check') + 'บันทึก</button>' });
@@ -131,7 +131,7 @@ Pages.Purchase = {
     var ro = h.Status === 'RECEIVED';
     var lines = doc ? doc.lines.map(function (l) { return Object.assign({}, l); }) : [];
     var products = byId(m.products, 'SKU');
-    var md = modal({ title: 'ใบสั่งซื้อ', width: 1180,
+    var md = modal({ title: 'ใบสั่งซื้อ', width: 1180, backdropClose: false,
       sub: (doc ? '<span class="rt-badge rt-badge--doc">' + esc(h.DocNo) + '</span> ' + badge(PO_STATUS[h.Status][0], PO_STATUS[h.Status][1]) : 'ใบใหม่'),
       body: '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<section class="rt-card doc-sec sell-hdcard"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3><div class="sell-meta"><span class="sell-chip" title="Lot ใหม่จะเรียงคิว FIFO ตามวันที่รับเข้า">' + icon('layers', 'rt-icon--sm') + 'วันที่รับเข้า = วันที่ของ Lot (FIFO)</span></div></div><div class="rt-card__body"><div class="sell-hd">' +
