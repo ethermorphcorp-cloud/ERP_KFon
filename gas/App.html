@@ -241,7 +241,9 @@ function formHtml(fields, rec) {
     if (f.type === 'bool') return '<div class="rt-field' + (f.span ? ' span-2' : '') + '"><div class="app-switch-row"><div><div class="t">' + esc(f.label) + '</div>' + (f.help ? '<div class="d">' + esc(f.help) + '</div>' : '') + '</div>' + switchHtml(id, v === undefined ? f.dflt !== false : !!v, ro) + '</div></div>';
     if (f.type === 'select') {
       var o = typeof f.options === 'function' ? f.options(rec) : f.options;
-      ctl = '<select class="rt-select" id="' + id + '"' + (ro ? ' disabled' : '') + '>' + (f.blank !== undefined ? '<option value="">' + esc(f.blank) + '</option>' : '') + o.map(function (x) { return '<option value="' + esc(x.v) + '"' + (String(x.v) === String(v === undefined ? (f.dflt || '') : v) ? ' selected' : '') + '>' + esc(x.l) + '</option>'; }).join('') + '</select>';
+      ctl = '<select class="rt-select" id="' + id + '"' + (ro ? ' disabled' : '') + '>' + (f.blank !== undefined ? '<option value="">' + esc(f.blank) + '</option>' : '') + o.map(function (x) { return '<option value="' + esc(x.v) + '"' + (String(x.v) === String(v === undefined ? (f.dflt || '') : v) ? ' selected' : '') + '>' + esc(x.l) + '</option>'; }).join('') +
+        (f.other && !ro ? '<option value="__other">อื่นๆ (กรอกเอง)</option>' : '') + '</select>' +
+        (f.other && !ro ? '<input class="rt-input" id="' + id + '_other" type="text" placeholder="พิมพ์' + esc(f.label) + 'ใหม่" aria-label="' + esc(f.label) + 'ใหม่" hidden style="margin-top:8px">' : '');
     } else if (f.type === 'textarea') ctl = '<textarea class="rt-textarea rt-input" id="' + id + '" rows="2"' + (ro ? ' readonly' : '') + '>' + esc(v) + '</textarea>';
     else ctl = '<input class="rt-input" id="' + id + '" type="' + (f.type === 'number' ? 'number' : f.type === 'date' ? 'date' : 'text') + '"' + (f.type === 'number' ? ' step="any"' : '') + ' value="' + esc(v === undefined || v === null ? (f.dflt === undefined ? '' : f.dflt) : v) + '"' + (ro ? ' readonly' : '') + '>';
     return '<div class="rt-field' + (f.span ? ' span-2' : '') + '">' + lab + ctl + (f.help ? '<span class="rt-help">' + esc(f.help) + '</span>' : '') + '</div>';
@@ -253,10 +255,20 @@ function readForm(fields, root) {
     var el = $('#f_' + f.key, root); if (!el) return;
     if (f.type === 'bool') o[f.key] = isOn(el);
     else if (f.type === 'number') o[f.key] = el.value === '' ? null : Number(el.value);
+    else if (f.other && el.value === '__other') { var t = ($('#f_' + f.key + '_other', root) || {}).value || ''; t = t.replace(/\s+/g, ' ').trim(); o[f.key] = t ? { _new: t } : ''; }
     else o[f.key] = el.value.trim();
   });
   return o;
 }
+/* a select with "อื่นๆ" shows its text box while อื่นๆ is picked */
+document.addEventListener('change', function (e) {
+  var s = e.target;
+  if (!s || s.tagName !== 'SELECT' || !s.id) return;
+  var box = document.getElementById(s.id + '_other');
+  if (!box) return;
+  box.hidden = s.value !== '__other';
+  if (!box.hidden) box.focus();
+});
 function missingReq(fields, o) { var f = fields.filter(function (x) { return x.req && (o[x.key] === '' || o[x.key] === null || o[x.key] === undefined); })[0]; return f ? 'กรุณากรอก ' + f.label : ''; }
 
 /* ---- product search box: attaches a dropdown to `input`; list() returns products; onPick(product) ---- */

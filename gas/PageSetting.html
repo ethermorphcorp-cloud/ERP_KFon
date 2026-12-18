@@ -20,9 +20,9 @@ var MASTER_UI = {
       return [
         { key: 'SKU', label: 'SKU', req: true, readonly: function (r) { return !!r.SKU; } },
         { key: 'Name', label: 'ชื่อสินค้า', req: true },
-        { key: 'CategoryID', label: 'Cate', type: 'select', blank: '–', options: function () { return activeOpts(m.categories, 'ID'); } },
-        { key: 'BrandID', label: 'Brand', type: 'select', blank: '–', options: function () { return activeOpts(m.brands, 'ID'); } },
-        { key: 'GroupID', label: 'Product group', type: 'select', req: true, blank: 'เลือก', options: function () { return activeOpts(m.groups, 'ID'); }, help: 'ใช้นับขั้นราคาและค่าคอม' },
+        { key: 'CategoryID', label: 'Cate', type: 'select', blank: '–', other: true, options: function () { return activeOpts(m.categories, 'ID'); } },
+        { key: 'BrandID', label: 'Brand', type: 'select', blank: '–', other: true, options: function () { return activeOpts(m.brands, 'ID'); } },
+        { key: 'GroupID', label: 'Product group', type: 'select', req: true, blank: 'เลือก', other: true, options: function () { return activeOpts(m.groups, 'ID'); }, help: 'ใช้นับขั้นราคาและค่าคอม · เลือก "อื่นๆ" เพื่อเพิ่มใหม่' },
         { key: 'BottlesPerBox', label: 'จำนวนขวดต่อกล่อง', type: 'number', req: true, dflt: 1 },
         { key: 'MinStock', label: 'สต๊อกขั้นต่ำ (ขวด)', type: 'number', help: 'เตือน "ใกล้หมด" เมื่อพร้อมขายเหลือไม่เกินจำนวนนี้ · เว้นว่าง = เตือนเมื่อต่ำกว่า 5 กล่อง' },
         { key: 'StockOwner', label: 'เจ้าของสต๊อก', type: 'select', req: true, options: function () { return (State.user.role === 'company' ? ['CO'] : ['CO', 'FON']).map(function (e) { return { v: e, l: ENTITY_LABEL[e] + ' (' + e + ')' }; }); }, help: 'บรรทัดขายจะตัดสต๊อกจากเจ้าของนี้' },

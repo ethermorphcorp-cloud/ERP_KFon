@@ -73,6 +73,7 @@ Pages.PriceList = {
     this.st = { owner: owners.indexOf('FON') > -1 ? 'FON' : 'CO', type: 'sell', group: '', agent: '', unit: 'box', q: '', counts: {} };
     el.innerHTML = '<div class="pl-head"><div><h1>ตั้งราคา</h1><div class="pl-crumb" id="plCrumb"></div></div><div class="pl-actions">' +
       (owners.length > 1 ? '<div class="app-seg" role="radiogroup" aria-label="เจ้าของราคา" id="plOwner">' + owners.map(function (o) { return '<button type="button" data-o="' + o + '">' + esc(ENTITY_LABEL[o]) + '</button>'; }).join('') + '</div>' : '') +
+      (u.role === 'super' || u.role === 'company' ? '<button class="rt-btn rt-btn--secondary" type="button" id="plAddP">' + icon('plus') + 'เพิ่มสินค้า</button>' : '') +
       '<button class="rt-btn rt-btn--primary" type="button" id="plSave">' + icon('check') + 'บันทึก</button></div></div>' +
       '<div class="pl-top" id="plSide"></div>' +
       '<div class="rt-card pl-tablecard"><div class="rt-filterbar"><form class="pl-search" id="plSearch" role="search"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="plQ" placeholder="ค้นหา SKU / ชื่อสินค้า / Product group" aria-label="ค้นหาสินค้า"></div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="submit">ค้นหา</button></form>' +
@@ -86,6 +87,8 @@ Pages.PriceList = {
     $('#plSearch', el).onsubmit = function (e) { e.preventDefault(); search(); };
     $('#plSave', el).onclick = function () { self.save(el); };
     $('#plCopy', el).onclick = function () { self.copyFrom(el); };
+    var addP = $('#plAddP', el);   /* after saving the new product the price table reloads: unsaved typed prices are dropped */
+    if (addP) addP.onclick = function () { openRecordForm('Products', { StockOwner: u.role === 'company' ? 'CO' : self.st.owner, Active: true, BottlesPerBox: 1 }, function () { self.load(el); }); };
     loading(true);
     Promise.all([getMaster(true), api('getFonPriceCounts')]).then(function (r) {
       loading(false);

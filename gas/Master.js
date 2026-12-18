@@ -63,6 +63,27 @@ function nextMasterId_(table) {
   return t.prefix + DocNo.pad(max + 1, t.pad);
 }
 
+/** Clean text: trim both ends and squeeze inner runs of spaces to one. */
+function tidy_(v) { return String(v === undefined || v === null ? '' : v).replace(/\s+/g, ' ').trim(); }
+
+/** A Cate / Brand / Product group value from the product form: an ID as is, or { _new: name } for a typed-in one.
+ * A typed name matching an existing entry (case and spaces ignored) reuses it, switched back on if it was off;
+ * otherwise a new entry is added. Call inside the lock. */
+function refOrNew_(table, v) {
+  if (!v || typeof v !== 'object') return tidy_(v);
+  var name = tidy_(v._new);
+  if (!name) return '';
+  var rows = getRows_(table), key = name.toLowerCase();
+  var hit = rows.filter(function (r) { return tidy_(r.Name).toLowerCase() === key; })[0];
+  if (hit) {
+    if (hit.Active === false) { hit.Active = true; writeRows_(table, [hit]); }
+    return hit.ID;
+  }
+  var rec = { ID: nextMasterId_(table), Name: name, Active: true };
+  appendRows_(table, [rec]);
+  return rec.ID;
+}
+
 function saveMaster(token, table, record) {
   var s = requireAuth_(token);
   var t = MASTER_TABLES_[table];
@@ -91,6 +112,9 @@ function saveMaster(token, table, record) {
         throw new Error('เปลี่ยนเจ้าของสต๊อกไม่ได้ เพราะสินค้านี้มีล็อตแล้ว');
       }
       if (record._isNew && old) throw new Error('SKU นี้มีอยู่แล้ว');
+      if (!record.GroupID || (typeof record.GroupID === 'object' && !tidy_(record.GroupID._new))) throw new Error('กรุณาเลือก Product group');
+      // "อื่นๆ" in the product form sends { _new: 'name' }: reuse a same-named entry or add it to the Setting list (after every check above)
+      ['CategoryID', 'Categories', 'BrandID', 'Brands', 'GroupID', 'ProductGroups'].forEach(function (k, i, a) { if (i % 2 === 0 && record[k] !== undefined) rec[k] = refOrNew_(a[i + 1], record[k]); });
       if (old) { Object.assign(old, rec); writeRows_(table, [old]); }
       else appendRows_(table, [rec]);
     } else {
@@ -108,7 +132,7 @@ function saveMaster(token, table, record) {
         cs.forEach(function (c) { c.SaleGroupID = rec.GroupID; });
         if (cs.length) writeRows_('Customers', cs);
       }
-      else { rec[t.id] = nextMasterId_(table); appendRows_(table, [rec]); }
+      if (!existing) { rec[t.id] = nextMasterId_(table); appendRows_(table, [rec]); }
     }
     invalidateMaster_();
     return clean_(rec);
