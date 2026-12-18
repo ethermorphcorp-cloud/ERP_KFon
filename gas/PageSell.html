@@ -130,7 +130,7 @@ Pages.Sell = {
     var st = { type: canFon ? 'SO' : 'CO', newCust: false, lines: [], prices: { box: {}, bottle: {} }, rates: null, priceKey: '' };
     var products = byId(m.products, 'SKU');
     var agents = (m.saleAgents || []).filter(function (a) { return a.Active !== false; });
-    var md = modal({ title: 'สร้างรายการขาย', width: 1240, sub: 'บิลใหม่',
+    var md = modal({ title: 'สร้างรายการขาย', width: 1240, backdropClose: false, sub: 'บิลใหม่',
       body: '<div style="display:flex;flex-direction:column;gap:16px">' +
         '<section class="rt-card doc-sec sell-hdcard"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3>' +
           '<div class="sell-meta"><span class="sell-chip" id="sAgentHelp"></span><span class="sell-chip" title="แอดมินผู้ขาย รับค่าคอมของบิลนี้">' + icon('user', 'rt-icon--sm') + 'แอดมิน ' + esc(State.user.name) + ' · รับค่าคอม</span></div></div><div class="rt-card__body">' +

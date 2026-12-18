@@ -169,7 +169,7 @@ function toast(type, title, text) {
 }
 
 /* ---- modal ---- */
-/** opts: {title, sub, body, foot, width, closable(default true), onClose}. Returns the backdrop element; `.close()` closes it. */
+/** opts: {title, sub, body, foot, width, closable(default true), backdropClose(default true: a click outside closes), onClose}. Returns the backdrop element; `.close()` closes it. */
 function modal(o) {
   if (o.inline) {
     /* Same markup as a dialog, rendered as a card inside a page element (Setting tabs). Close/cancel buttons are hidden. */
@@ -194,7 +194,7 @@ function modal(o) {
   bd.close = function () { bd.remove(); if (o.onClose) o.onClose(); };
   if (closable) {
     $$('[data-close]', bd).forEach(function (b) { b.onclick = bd.close; });
-    bd.addEventListener('mousedown', function (e) { if (e.target === bd) bd.close(); });
+    if (o.backdropClose !== false) bd.addEventListener('mousedown', function (e) { if (e.target === bd) bd.close(); });
   }
   $('#modalRoot').appendChild(bd);
   return bd;
