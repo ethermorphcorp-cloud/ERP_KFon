@@ -1,3 +1,6 @@
+<style>
+.st-table td[rowspan]{font-weight:600;font-size:13px;background:var(--surface);border-right:1px solid var(--line)}
+</style>
 <script>
 var STOCK_STATUS = { OK: ['ปกติ', 'success'], LOW: ['ใกล้หมด', 'warning'], OUT: ['หมด', 'danger'] };
 var ADJ_LABEL = { COUNT: 'นับจริง', DAMAGE: 'ของเสีย', OTHER: 'อื่นๆ' };
@@ -33,11 +36,16 @@ Pages.Stock = {
     var paint = function () {
       var rows = self.rows || [], q = $('#stQ', body).value.trim().toLowerCase(), c = $('#stCat', body).value, b = $('#stBrand', body).value, g = $('#stGrp', body).value;
       var list = rows.filter(function (r) { return (!q || (r.SKU + ' ' + r.Name).toLowerCase().indexOf(q) > -1) && (!c || r.CategoryID === c) && (!b || r.BrandID === b) && (!g || r.GroupID === g); });
-      $('#stTable', body).innerHTML = list.length ? '<table class="rt-table rt-table--cards"><thead><tr><th>Product group / Brand</th><th>Cate</th><th>SKU</th><th>ชื่อสินค้า</th><th class="num">สต๊อกขั้นต่ำ</th><th class="num">คงเหลือ</th><th class="num">จอง</th><th class="num">พร้อมขาย</th>' + (cost ? '<th class="num">มูลค่า</th>' : '') + '<th>สถานะ</th>' + (canEdit ? '<th class="actions">จัดการ</th>' : '') + '</tr></thead><tbody>' +
-        list.map(function (r) {
-          var st = STOCK_STATUS[r.Status];
-          return '<tr class="is-click" data-sku="' + esc(r.SKU) + '"' + (r.Active === false ? ' style="opacity:.55"' : '') + '><td>' + esc(nameOf(m.groups, 'ID', r.GroupID) || '–') + '<div class="cell-sub">' + esc(nameOf(m.brands, 'ID', r.BrandID) || '–') + '</div></td>' +
-            '<td>' + esc(nameOf(m.categories, 'ID', r.CategoryID)) + '</td><td class="rt-mono">' + esc(r.SKU) + '</td><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub">1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div></td>' +
+      var gn = function (r) { return String(nameOf(m.groups, 'ID', r.GroupID) || ''); };
+      list = list.map(function (r, i) { return [r, i]; }).sort(function (a, b) { return gn(a[0]).localeCompare(gn(b[0])) || a[1] - b[1]; }).map(function (x) { return x[0]; });
+      $('#stTable', body).innerHTML = list.length ? '<table class="rt-table rt-table--cards st-table"><thead><tr><th>Product group</th><th>สินค้า</th><th>Brand</th><th>Cate</th><th class="num">สต๊อกขั้นต่ำ</th><th class="num">คงเหลือ</th><th class="num">จอง</th><th class="num">พร้อมขาย</th>' + (cost ? '<th class="num">มูลค่า</th>' : '') + '<th>สถานะ</th>' + (canEdit ? '<th class="actions">จัดการ</th>' : '') + '</tr></thead><tbody>' +
+        list.map(function (r, i) {
+          var st = STOCK_STATUS[r.Status], brand = String(nameOf(m.brands, 'ID', r.BrandID) || ''), nm = String(r.Name || '');
+          if (brand && nm.indexOf(brand + ' ') === 0) nm = nm.slice(brand.length + 1);
+          var gc = ''; if (!(i > 0 && list[i - 1].GroupID === r.GroupID)) { var n = 1; while (list[i + n] && list[i + n].GroupID === r.GroupID) n++; gc = '<td rowspan="' + n + '">' + esc(nameOf(m.groups, 'ID', r.GroupID) || '–') + '</td>'; }
+          return '<tr class="is-click" data-sku="' + esc(r.SKU) + '"' + (r.Active === false ? ' style="opacity:.55"' : '') + '>' + gc +
+            '<td class="cell-main">' + esc(nm) + '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · 1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div></td><td>' + esc(brand || '–') + '</td>' +
+            '<td>' + esc(nameOf(m.categories, 'ID', r.CategoryID)) + '</td>' +
             '<td class="num"' + (r.MinStock ? '' : ' style="color:var(--ink-muted)" title="ยังไม่ตั้ง · เตือนเมื่อต่ำกว่า 5 กล่อง"') + '>' + (r.MinStock ? unitDisplay(r.MinStock, r.BottlesPerBox) : '–') + '</td>' +
             '<td class="num">' + unitStack(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitStack(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num u2-strong' + (r.Available < 0 ? ' neg' : '') + '"' + (r.Available < 0 ? ' title="ติดลบ = ต้องรับของเข้าก่อนจึงจะคืนคลินิกได้ครบ"' : '') + '>' + unitStack(r.Available, r.BottlesPerBox) + '</td>' +
             (cost ? '<td class="num">' + num(r.Value) + '</td>' : '') + '<td>' + badge(st[0], st[1]) + '</td>' +
