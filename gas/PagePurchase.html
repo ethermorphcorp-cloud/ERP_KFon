@@ -23,6 +23,7 @@ Pages.Purchase = {
   },
   load: function (el) {
     var self = this;
+    if (!$('#poTable', el)) return; /* PO opened from a report: no list on screen */
     $('#poTable', el).innerHTML = skelTable(8);
     if (!this.rows) $('#poKpi', el).innerHTML = skelCards(3);
     swr(this, 'listPO', [{ Entity: this.f.Entity, ym: this.f.ym }], function (rows) { self.rows = rows; self.draw(el); }, function (e) { $('#poTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });

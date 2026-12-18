@@ -64,7 +64,7 @@ function openAgentSummary(agentId, from, to) {
 /** Bill numbers in a report open that bill (sales bills in Sell, purchase orders in Purchase). */
 function openBillDoc(no) {
   var page = /^PO-/.test(no) ? 'Purchase' : 'Sell';
-  go(page);
+  /* open in the right-side drawer and stay on the report */
   Pages[page].openDoc ? Pages[page].openDoc(no, $('#content')) : Pages[page].openBill(no, $('#content'));
 }
 function wireBillLinks(root) {

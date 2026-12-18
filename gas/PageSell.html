@@ -34,6 +34,7 @@ Pages.Sell = {
   },
   drawTab: function (el) {
     var self = this, body = $('#slBody', el);
+    if (!body) return; /* bill opened from a report: no list on screen */
     if (this.tab === 'pending' && this.drawPending) return this.drawPending(el, body);
     body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="slQ" placeholder="ค้นหาเลขที่ / ลูกค้า / Sale" aria-label="ค้นหา"></div>' +
       '<select class="rt-select" id="slSt" aria-label="สถานะจัดส่ง"><option value="">ทุกสถานะจัดส่ง</option><option value="OPEN">รอส่ง</option><option value="DELIVERED">ส่งครบ</option><option value="CANCELLED">ยกเลิก</option></select>' +
@@ -46,7 +47,7 @@ Pages.Sell = {
   },
   load: function (el) {
     var self = this, t = $('#slTable', el);
-    if (!t) return this.drawTab(el);
+    if (!t) return $('#slBody', el) ? this.drawTab(el) : undefined;
     t.innerHTML = skelTable(7);
     swr(this, 'listSales', [{ Type: this.f.Type, ym: this.f.ym }], function (rows) { self.rows = rows; self.draw(el); }, function (e) { t.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
     if (this.countPending) this.countPending(el);
