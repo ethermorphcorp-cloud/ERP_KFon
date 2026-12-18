@@ -115,7 +115,7 @@ Pages.Sell = {
     $('#sbTot', dw).innerHTML = '<div><span>รวมเป็นเงิน</span><span class="rt-num">' + num(h.Subtotal) + '</span></div>' + (h.Discount ? '<div><span>ส่วนลดท้ายบิล</span><span class="rt-num">-' + num(h.Discount) + '</span></div>' : '') +
       '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(h.Total) + '</span></div>' +
       (h.ShippingFee ? '<div><span>ค่าจัดส่ง (เก็บจาก Sale)</span><span class="rt-num">' + num(h.ShippingFee) + '</span></div>' : '') +
-      '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(h.Total - Math.round(h.Total * 700 / 107) / 100) + ' / ' + num(Math.round(h.Total * 700 / 107) / 100) + '</span></div>' +
+      '<div><span>มูลค่าก่อน VAT</span><span class="rt-num">' + num(h.Total - Math.round(h.Total * 700 / 107) / 100) + '</span></div><div><span>VAT 7%</span><span class="rt-num">' + num(Math.round(h.Total * 700 / 107) / 100) + '</span></div>' +
       (cost && h.CostTotal !== undefined ? '<div><span>ต้นทุนรวม</span><span class="rt-num">' + num(h.CostTotal) + '</span></div>' : '') +
       (h.Commission ? '<div><span>ค่าคอม ' + esc(h.CreatedBy) + '</span><span class="rt-num">' + money(h.Commission) + '</span></div>' : '');
     $('#sbPay', dw).innerHTML = '<div class="rt-label" style="margin-bottom:6px">การชำระ</div>' + (d.payments.length ? '<table class="rt-table"><tbody>' + d.payments.map(function (p) { return '<tr><td>' + fmtDate(p.Date) + '</td><td>' + esc(PAY_LABEL[p.Method] || p.Method) + (p.Note ? ' · ' + esc(p.Note) : '') + '</td><td class="num">' + num(p.Amount) + '</td></tr>'; }).join('') + '</tbody></table>' : '<div style="color:var(--ink-muted);font-size:14px">ยังไม่มีการชำระ</div>') +
@@ -287,7 +287,7 @@ Pages.Sell = {
       $('#sSumR', md).innerHTML = '<div><span>รวมเป็นเงิน (' + st.lines.filter(function (l) { return l.SKU || l.kind === 'other'; }).length + ' รายการ)</span><span class="rt-num">' + num(sub) + '</span></div>' +
         '<div style="align-items:center"><span>ส่วนลดท้ายบิล (บาท)</span><input class="rt-input rt-num" id="sDisc" inputmode="decimal" style="width:120px;height:32px" value="' + esc(keepDisc) + '"></div>' +
         '<div class="big"><span>ยอดสุทธิ</span><span class="rt-num">' + money(total) + '</span></div>' +
-        '<div><span>มูลค่าก่อน VAT / VAT 7%</span><span class="rt-num">' + num(total - vat) + ' / ' + num(vat) + '</span></div><div style="font-size:12px;color:var(--ink-muted)"><span>(รวมในราคาแล้ว)</span></div>' +
+        '<div><span>มูลค่าก่อน VAT</span><span class="rt-num">' + num(total - vat) + '</span></div><div><span>VAT 7%</span><span class="rt-num">' + num(vat) + '</span></div><div style="font-size:12px;color:var(--ink-muted)"><span>(รวมในราคาแล้ว)</span></div>' +
         (st.type === 'SO' ? '<div style="align-items:center;border-top:1px dashed var(--line);padding-top:8px"><span>ค่าจัดส่ง (เก็บจาก Sale)</span><input class="rt-input rt-num" id="sShip" inputmode="decimal" placeholder="0" style="width:120px;height:32px" value="' + esc(keepShip) + '"></div>' +
           (ship > 0 ? '<div><span>Sale ชำระรวมค่าจัดส่ง</span><span class="rt-num">' + money(total + ship) + '</span></div>' : '') +
           '<div style="font-size:12px;color:var(--ink-muted)"><span>ค่าจัดส่งไม่นับเป็นรายได้หรือค่าใช้จ่าย</span></div>' +
