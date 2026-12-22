@@ -47,7 +47,10 @@ function createSale(token, o) {
     }
 
     // 1. prices (server-side; client prices for product lines are ignored)
-    var ctx = type === 'SO' ? loadPriceCtx_(groupId, agent.AgentID) : { agentRows: {}, groupRows: loadRetailRows_() };
+    // step by step: this warehouse's own price → the Sale's (คุณฝน) or the customer type's (company) → Standard
+    var custType = nc ? nc.Type : ((getRows_('Customers').filter(function (c) { return c.CustomerID === o.CustomerID; })[0] || {}).Type || '');
+    var L = loadPriceLayers_(type, groupId, agent ? agent.AgentID : '', custType);
+    var ctx = { layersFor: function (l, key) { var w = whOfLine_(l, products[l.SKU]); return [w && L.wh[w] ? L.wh[w][key] || null : null, L.mid[key] || null, L.std[key] || null]; } };
     ctx.tiers = loadTiers_();
     ctx.productsBySku = products;
     var priced = Pricing.priceOrder(lines, ctx);

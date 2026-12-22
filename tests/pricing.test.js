@@ -52,3 +52,22 @@ test('priceOrder: a product without a Product group steps on its own quantity', 
   assert.equal(P.groupKey({ SKU: 'N1', GroupID: '' }), 'SKU:N1');
   assert.equal(P.groupKey({ SKU: 'G', GroupID: 'A' }), 'A');
 });
+
+/* ---- step-by-step price lookup: warehouse → customer type / Sale → Standard ---- */
+test('layerPrice takes the first layer that has a price for the quantity, and says which layer', () => {
+  const P = require('../gas/Pricing.js');
+  const wh = [550, null, null], mid = [500, 480, 450], std = [520, 500, 470];
+  assert.deepEqual(P.layerPrice([wh, mid, std], 5), { price: 550, layer: 0 });     // the warehouse has its own price: used even at qty 5
+  assert.deepEqual(P.layerPrice([null, mid, std], 5), { price: 450, layer: 1 });
+  assert.deepEqual(P.layerPrice([null, null, std], 3), { price: 500, layer: 2 });
+  assert.deepEqual(P.layerPrice([[0, null], [null, null], std], 1), { price: 520, layer: 2 });   // 0 / blank = not set
+  assert.equal(P.layerPrice([null, null, null], 1), null);
+});
+test('priceOrder with layersFor prices each line from its own layers', () => {
+  const P = require('../gas/Pricing.js');
+  const prods = { F: { SKU: 'F', GroupID: 'A' }, C: { SKU: 'C', GroupID: '' } };
+  const ctx = { productsBySku: prods, layersFor: l => l.SKU === 'F' ? [l.WhID === 'WH-03' ? [700] : null, null, [600]] : [null, null, null] };
+  const out = P.priceOrder([{ kind: 'product', SKU: 'F', Unit: 'box', Qty: 1, WhID: 'WH-03' }, { kind: 'product', SKU: 'F', Unit: 'box', Qty: 1 }], ctx);
+  assert.deepEqual(out.map(l => l.UnitPrice), [700, 600]);
+  assert.throws(() => P.priceOrder([{ kind: 'product', SKU: 'C', Unit: 'box', Qty: 1 }], ctx), /ยังไม่ได้ตั้งราคา: C/);
+});

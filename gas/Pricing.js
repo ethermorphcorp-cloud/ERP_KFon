@@ -68,9 +68,22 @@ var Pricing = (function () {
     return out;
   }
 
+  /** Step-by-step lookup: the first layer (row of tier cells, or null) with a price for qty wins. {price, layer: index} or null. */
+  function layerPrice(layers, qty, mins) {
+    for (var i = 0; i < layers.length; i++) {
+      var row = layers[i];
+      if (!row) continue;
+      var clean = row.map(function (v) { return cellOk_(v) && Number(v) > 0 ? Number(v) : null; });
+      var p = pickTier(clean, qty, mins);
+      if (p !== null) return { price: p, layer: i };
+    }
+    return null;
+  }
+
   function round2_(n) { return Math.round(n * 100) / 100; }
 
-  /** Returns copies of lines with UnitPrice and Amount set. ctx = {productsBySku, agentRows, groupRows (keyed sku|unit), tiers ({groupId: mins})}. */
+  /** Returns copies of lines with UnitPrice and Amount set. ctx = {productsBySku, tiers ({groupId: mins}), and either
+   *  layersFor(line, 'sku|unit') → [cells|null, …] tried in order (layerPrice), or agentRows / groupRows (keyed sku|unit, merged per cell)}. */
   function priceOrder(lines, ctx) {
     var tq = tierQty(lines, ctx.productsBySku);
     return lines.map(function (l) {
@@ -78,8 +91,8 @@ var Pricing = (function () {
       for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) c[k] = l[k];
       if (l.kind === 'product') {
         var key = l.SKU + '|' + l.Unit, gid = groupKey(ctx.productsBySku[l.SKU]);
-        var row = mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null);
-        var price = pickTier(row, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid));
+        var layers = ctx.layersFor ? ctx.layersFor(l, key) : [mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null)];
+        var hit = layerPrice(layers, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid)), price = hit ? hit.price : null;
         if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (UNIT_TH[l.Unit] || l.Unit) + ')');
         c.UnitPrice = price;
       } else {
@@ -91,6 +104,6 @@ var Pricing = (function () {
   }
 
   return { DEFAULT_TIERS: DEFAULT_TIERS, TIERS: DEFAULT_TIERS, MAX_TIERS: MAX_TIERS, normTiers: normTiers, tierRanges: tierRanges, tiersFor: tiersFor,
-    mergeRow: mergeRow, pickTier: pickTier, tierQty: tierQty, groupKey: groupKey, priceOrder: priceOrder };
+    mergeRow: mergeRow, pickTier: pickTier, layerPrice: layerPrice, tierQty: tierQty, groupKey: groupKey, priceOrder: priceOrder };
 })();
 if (typeof module !== 'undefined') module.exports = Pricing;

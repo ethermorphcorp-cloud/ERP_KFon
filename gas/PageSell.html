@@ -13,7 +13,15 @@ var SaleTier = {
   ok: function (v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); },
   merge: function (a, g) { var o = []; for (var i = 0; i < MAX_TIERS; i++) o.push(SaleTier.ok(a && a[i]) ? Number(a[i]) : SaleTier.ok(g && g[i]) ? Number(g[i]) : null); return o; },
   /* mins = the Product group's tiers (tiersOf) */
-  pick: function (cells, q, mins) { mins = mins || TIERS; for (var i = mins.length - 1; i >= 0; i--) if (mins[i] <= q && cells && SaleTier.ok(cells[i])) return { price: Number(cells[i]), tier: mins[i], i: i }; return null; }
+  pick: function (cells, q, mins) { mins = mins || TIERS; for (var i = mins.length - 1; i >= 0; i--) if (mins[i] <= q && cells && SaleTier.ok(cells[i])) return { price: Number(cells[i]), tier: mins[i], i: i }; return null; },
+  /* step by step (same as the server): the first layer with a price > 0 for q wins; hit.layer = its index */
+  layer: function (layers, q, mins) {
+    for (var j = 0; j < layers.length; j++) {
+      var row = layers[j] && layers[j].map(function (v) { return SaleTier.ok(v) && Number(v) > 0 ? v : null; }), hit = row ? SaleTier.pick(row, q, mins) : null;
+      if (hit) { hit.layer = j; return hit; }
+    }
+    return null;
+  }
 };
 
 Pages.Sell = {
@@ -168,6 +176,7 @@ Pages.Sell = {
       c.addEventListener('blur', function () { setTimeout(function () { var x = (m.customers || []).filter(function (y) { return y.CustomerID === st.customerId; })[0]; if (!x && c.value.trim()) c.classList.add('is-invalid'); else c.classList.remove('is-invalid'); }, 200); });
       productPicker(c, function () { return (m.customers || []).filter(function (x) { return x.Active !== false; }); }, function (cu) {
         st.customerId = cu.CustomerID; c.value = cu.Name; c.classList.remove('is-invalid');
+        if (st.type === 'CO') loadPrices();
         if (cu.AgentID && st.type === 'SO') { $('#sAgent', md).value = cu.AgentID; onAgent(); }
       }, { label: function (t) { return '+ เพิ่ม "' + t + '" เป็นลูกค้าใหม่'; }, pick: function (t) { st.newCust = true; var sw = $('#sNew', md); if (sw) sw.setAttribute('aria-checked', 'true'); drawCust(t); drawSum(); } },
       { text: function (x) { return [x.Name, x.Phone, x.CustomerID, x.DocName].join(' '); }, empty: 'ไม่พบลูกค้า',
@@ -184,25 +193,25 @@ Pages.Sell = {
       $('#sAgentHelp', md).style.display = t === 'SO' ? '' : 'none';
       loadPrices();
     };
+    /* company bills price by customer type: the picked customer's, or the new customer's */
+    var custType = function () {
+      if (st.newCust) { var t = $('#ncType', md); return t ? t.value : ''; }
+      var c = (m.customers || []).filter(function (x) { return x.CustomerID === st.customerId; })[0];
+      return c ? c.Type || '' : '';
+    };
     var agentOf = function () { var id = $('#sAgent', md).value; return agents.filter(function (a) { return a.AgentID === id; })[0] || null; };
     var onAgent = function () { var a = agentOf(); $('#sAgentHelp', md).textContent = a ? 'ราคาขั้นบันได · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) : ''; loadPrices(); };
 
     /* price preview data: SO → getFonPriceMatrix (box + bottle) for the chosen Sale; CO → getRetailPrices */
     var loadPrices = function () {
-      var a = agentOf(), key = st.type === 'SO' ? (a ? 'SO|' + a.AgentID : '') : 'CO';
+      var a = agentOf(), key = st.type === 'SO' ? (a ? 'SO|' + a.AgentID : '') : 'CO|' + custType();
       if (key === st.priceKey) return draw();
       st.priceKey = key; st.prices = { box: {}, bottle: {} };
       if (!key) { $('#sPriceSrc', md).textContent = 'เลือก Sale เพื่อดูราคา'; return draw(); }
       $('#sPriceSrc', md).textContent = 'กำลังโหลดราคา…';
-      var done = function () { if (st.priceKey === key) { $('#sPriceSrc', md).textContent = st.type === 'SO' ? 'ราคาดึงจาก PriceList ตามขั้นบันไดของ ' + a.Name : 'ราคาขายปลีกบริษัท (ขั้นบันได)'; draw(); } };
-      if (st.type === 'SO') {
-        Promise.all(['box', 'bottle'].map(function (u) { return api('getFonPriceMatrix', { groupId: a.GroupID, agentId: a.AgentID, unit: u }); })).then(function (r) {
-          ['box', 'bottle'].forEach(function (u, i) { r[i].forEach(function (p) { st.prices[u][p.SKU] = SaleTier.merge(p.own, p.inherited); }); });
-          done();
-        }, function (e) { toast('error', cleanErr(e)); });
-      } else {
-        api('getRetailPrices').then(function (r) { r.forEach(function (p) { st.prices[p.Unit][p.SKU] = p.retail; }); done(); }, function (e) { toast('error', cleanErr(e)); });
-      }
+      var done = function () { if (st.priceKey === key) { $('#sPriceSrc', md).textContent = st.type === 'SO' ? 'ราคาตามลำดับ: คลัง → ' + a.Name + ' / ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) + ' → Standard' : 'ราคาตามลำดับ: คลัง → ประเภทลูกค้า' + (custType() ? ' (' + custType() + ')' : '') + ' → Standard'; draw(); } };
+      api('getSalePriceLayers', st.type === 'SO' ? { type: 'SO', groupId: a.GroupID, agentId: a.AgentID } : { type: 'CO', custType: custType() })
+        .then(function (r) { st.prices = r; done(); }, function (e) { toast('error', cleanErr(e)); });
       if (st.type === 'SO' && State.user.role === 'super' && !st.rates) {
         st.rates = {};
         ['box', 'bottle'].forEach(function (u) { api('getCommissionRates', u).then(function (r) { r.forEach(function (g) { st.rates[g.GroupID + '|' + u] = g.cells; }); draw(); }); });
@@ -217,7 +226,9 @@ Pages.Sell = {
         l.err = '';
         if (l.kind === 'other') { l.price = Number(l.UnitPrice) || 0; l.amount = l.price * (Number(l.Qty) || 0); return; }
         if (!l.SKU) { l.price = 0; l.amount = 0; return; }
-        var q = tq[gkey(products[l.SKU]) + '|' + l.Unit] || 0, hit = SaleTier.pick(st.prices[l.Unit][l.SKU], Math.max(q, 1), tiersOf(gkey(products[l.SKU])));
+        var pr = st.prices[l.Unit][l.SKU] || {}, pp = products[l.SKU] || {}, wh = pp.StockOwner === 'FON' && !l.ClinicBorrow ? (l.WhID || 'WH-01') : '';
+        var q = tq[gkey(pp) + '|' + l.Unit] || 0, hit = SaleTier.layer([wh && pr.wh ? pr.wh[wh] : null, pr.mid, pr.std], Math.max(q, 1), tiersOf(gkey(pp)));
+        l.src = hit ? ['ราคาคลัง ' + nameOf(m.warehouses, 'ID', wh), st.type === 'SO' ? 'ราคา Sale' : 'ราคา' + custType(), 'Standard'][hit.layer] : '';
         if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + UNIT_LABEL[l.Unit] + ')' : ''; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
       });
@@ -240,7 +251,7 @@ Pages.Sell = {
           (p && p.StockOwner === 'FON' && !l.ClinicBorrow && whList().length > 1 ? '<select class="rt-select rt-select--sm" data-k="WhID" aria-label="ตัดจากคลัง" style="margin-top:4px">' + opts(whList(), 'ID', 'Name', l.WhID || 'WH-01') + '</select>' : '');
         var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '><option value="box"' + (l.Unit === 'box' ? ' selected' : '') + '>กล่อง</option><option value="bottle"' + (l.Unit === 'bottle' ? ' selected' : '') + '>ขวด</option></select>';
         var price = l.kind === 'other' ? '<div style="display:flex;flex-direction:column;gap:4px"><input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '"><input class="rt-input rt-num" data-k="UnitCost" placeholder="ทุน *" value="' + esc(l.UnitCost === undefined ? '' : l.UnitCost) + '"></div>'
-          : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–') + '</span>';
+          : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) + (l.src ? '<div class="cell-sub">' + esc(l.src) + '</div>' : '') : '–') + '</span>';
         var borrow = l.kind === 'other' ? '–' : '<div class="sell-borrow"><label class="row">' + switchHtml('', !!l.ClinicBorrow, false, 'ยืมยาจากคลินิก').replace('class="app-switch"', 'class="app-switch" data-k="ClinicBorrow"') + (l.ClinicBorrow ? 'ยืม' : 'ไม่ยืม') + '</label>' +
           (l.ClinicBorrow ? '<select class="rt-select" data-k="ClinicID">' + opts(clinics, 'ClinicID', 'Name', l.ClinicID || '', 'เลือกคลินิก') + '</select>' : '') + '</div>';
         return '<tr data-i="' + i + '"><td>' + (i + 1) + '</td><td>' + cell + '</td><td>' + unit + '</td><td class="num">' + price + '</td>' +
@@ -263,7 +274,7 @@ Pages.Sell = {
           if (k === 'ShipID') { inp.addEventListener('change', function () { pickShip(l, inp.value); draw(); var pr = $('#sLines tr[data-i="' + i + '"] [data-k="UnitPrice"]', md); if (pr && l.UnitPrice === '') pr.focus(); }); return; }
           inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', function () {
             l[k] = inp.value;
-            if (k === 'Unit' || k === 'ClinicID') return draw();
+            if (k === 'Unit' || k === 'ClinicID' || k === 'WhID') return draw();
             if (k === 'Qty' || k === 'UnitPrice') { preview(); refreshAmounts(); drawSum(); }
           });
         });
@@ -312,7 +323,8 @@ Pages.Sell = {
 
     $$('#sType [data-t]', md).forEach(function (b) { b.onclick = function () { setType(b.getAttribute('data-t')); }; });
     $('#sAgent', md).onchange = onAgent;
-    $('#sNew', md).addEventListener('click', function () { setTimeout(function () { st.newCust = isOn($('#sNew', md)); drawCust(); drawSum(); }, 0); });
+    $('#sNew', md).addEventListener('click', function () { setTimeout(function () { st.newCust = isOn($('#sNew', md)); drawCust(); drawSum(); if (st.type === 'CO') loadPrices(); }, 0); });
+    $('#ncType', md).addEventListener('change', function () { if (st.type === 'CO') loadPrices(); });
     $('#sMethod', md).onchange = function () {
       var v = this.value; $('#sPayNote', md).style.display = v === 'OTHER' ? '' : 'none';
       var sw = $('#sPaid', md); if (v === 'CREDIT') { sw.setAttribute('aria-checked', 'false'); sw.disabled = true; } else sw.disabled = false;
