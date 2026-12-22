@@ -278,12 +278,22 @@ var REPORT_BUILDERS_ = {
   },
   stock_value: function (s, ent) {
     var products = getRows_('Products').filter(function (p) { return p.StockOwner === ent; }), bySku = byKeyOf_(products, 'SKU');
-    var sum = StockCalc.summary(getRows_('Lots').filter(function (l) { return l.Entity === ent; }), listOpenLines_(ent), bySku);
-    var rows = sum.filter(function (r) { return r.Available > 0; }).map(function (r) {
-      var p = bySku[r.SKU] || {};
-      return { SKU: r.SKU, Name: p.Name || r.SKU, Available: r.Display, Bottles: r.Available, Value: r.Value };
-    }).sort(function (a, b) { return b.Value - a.Value; });
-    return { headers: [{ key: 'SKU', label: 'SKU' }, { key: 'Name', label: 'สินค้า' }, { key: 'Available', label: 'คงเหลือ (พร้อมขาย)', num: true }, { key: 'Value', label: 'มูลค่า', num: true }], rows: rows,
+    var lots = getRows_('Lots').filter(function (l) { return l.Entity === ent; }), rows = [];
+    // คุณฝน's stock: one row per product per sub-warehouse (company stock has no sub-warehouses)
+    var whs = ent === 'FON' ? getRows_('Warehouses') : [], names = byKeyOf_(whs, 'ID'), ids = {};
+    lots.forEach(function (l) { ids[ent === 'FON' ? Warehouse.of(l) : ''] = 1; });
+    Object.keys(ids).sort().forEach(function (wh) {
+      var mine = wh ? lots.filter(Warehouse.inWh(wh)) : lots;
+      StockCalc.summary(mine, listOpenLines_(ent, wh), bySku).filter(function (r) { return r.Available > 0; }).forEach(function (r) {
+        var p = bySku[r.SKU] || {}, row = { SKU: r.SKU, Name: p.Name || r.SKU, Available: r.Display, Bottles: r.Available, Value: r.Value };
+        if (wh) { row.Warehouse = names[wh] ? names[wh].Name : wh; row.WhID = wh; }
+        rows.push(row);
+      });
+    });
+    rows.sort(function (a, b) { return (a.WhID || '').localeCompare(b.WhID || '') || b.Value - a.Value; });
+    var heads = [{ key: 'SKU', label: 'SKU' }, { key: 'Name', label: 'สินค้า' }];
+    if (ent === 'FON') heads.push({ key: 'Warehouse', label: 'คลัง' });
+    return { headers: heads.concat([{ key: 'Available', label: 'คงเหลือ (พร้อมขาย)', num: true }, { key: 'Value', label: 'มูลค่า', num: true }]), rows: rows,
       totals: { Value: round2_(rows.reduce(function (a, r) { return a + r.Value; }, 0)) } };
   },
   clinic_borrow: function (s, ent, from, to) {

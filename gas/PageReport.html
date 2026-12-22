@@ -73,7 +73,7 @@ function wireBillLinks(root) {
     a.onkeydown = function (e) { e.stopPropagation(); };
   });
 }
-var REPORT_PIVOT = { sales_by_doc: "Customer", sales_by_customer: "Customer", sales_by_product: "Name", sales_by_agent: "Agent", commission_by_admin: "Admin", payables: "Creditor", clinic_borrow: "Clinic" };
+var REPORT_PIVOT = { sales_by_doc: "Customer", sales_by_customer: "Customer", sales_by_product: "Name", sales_by_agent: "Agent", commission_by_admin: "Admin", payables: "Creditor", clinic_borrow: "Clinic", stock_value: "Warehouse" };
 function reportList() { return {
   FON: [['profit', 'กำไรขาดทุน', 1], ['payables', 'ยอดค้างจ่าย', 1], ['sales_by_agent', 'ยอดขายรายเซลล์'], ['sales_by_customer', 'ยอดขายรายลูกค้า'], ['sales_by_product', 'ยอดขายรายสินค้า'],
     ['sales_by_doc', 'ยอดขายรายบิล'], ['commission_by_admin', 'ค่าคอมแอดมิน'], ['clinic_borrow', 'ยืม-คืนยาคลินิก'], ['stock_value', 'มูลค่าสต๊อก', 1], ['stock_movement', 'การเปลี่ยนแปลงสต๊อก']],
