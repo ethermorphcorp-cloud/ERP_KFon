@@ -271,8 +271,9 @@ document.addEventListener('change', function (e) {
 });
 function missingReq(fields, o) { var f = fields.filter(function (x) { return x.req && (o[x.key] === '' || o[x.key] === null || o[x.key] === undefined); })[0]; return f ? 'กรุณากรอก ' + f.label : ''; }
 
-/* ---- product search box: attaches a dropdown to `input`; list() returns products; onPick(product) ---- */
-function productPicker(input, list, onPick, extraItem) {
+/* ---- product search box: attaches a dropdown to `input`; list() returns products; onPick(product).
+ * cfg (optional) makes it a search box for other records: {text(p): searched text, row(p): menu row html, empty: no-match text} ---- */
+function productPicker(input, list, onPick, extraItem, cfg) {
   var menu = null, items = [];
   var place = function () {
     if (!menu) return;
@@ -285,15 +286,15 @@ function productPicker(input, list, onPick, extraItem) {
   var close = function () { if (menu) { menu.remove(); menu = null; window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); } };
   var open = function () {
     var q = input.value.trim().toLowerCase();
-    items = list().filter(function (p) { return !q || (p.SKU + ' ' + p.Name).toLowerCase().indexOf(q) > -1; }).slice(0, 30);
+    items = list().filter(function (p) { return !q || (cfg && cfg.text ? cfg.text(p) : p.SKU + ' ' + p.Name).toLowerCase().indexOf(q) > -1; }).slice(0, 30);
     close();
     menu = document.createElement('div');
     menu.className = 'rt-menu';
     var r = input.getBoundingClientRect();
     menu.style.top = (r.bottom + 4) + 'px'; menu.style.left = r.left + 'px'; menu.style.minWidth = Math.max(r.width, 280) + 'px'; menu.style.maxWidth = '420px';
     var gname = function (id) { return State.master ? nameOf(State.master.groups, 'ID', id) : id; };
-    menu.innerHTML = items.map(function (p, i) { return '<button class="rt-menu__item" type="button" data-i="' + i + '"><div><div>' + esc(p.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(gname(p.GroupID)) + ' · ' + 'สต๊อก' + esc(ENTITY_LABEL[p.StockOwner]) + '</div></div></button>'; }).join('') +
-      (!items.length ? '<div class="rt-menu__label">ไม่พบสินค้า</div>' : '') +
+    menu.innerHTML = items.map(function (p, i) { if (cfg && cfg.row) return '<button class="rt-menu__item" type="button" data-i="' + i + '">' + cfg.row(p) + '</button>'; return '<button class="rt-menu__item" type="button" data-i="' + i + '"><div><div>' + esc(p.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(gname(p.GroupID)) + ' · ' + 'สต๊อก' + esc(ENTITY_LABEL[p.StockOwner]) + '</div></div></button>'; }).join('') +
+      (!items.length ? '<div class="rt-menu__label">' + esc(cfg && cfg.empty || 'ไม่พบสินค้า') + '</div>' : '') +
       (extraItem && q ? '<div class="rt-menu__sep"></div><button class="rt-menu__item" type="button" data-x>' + esc(extraItem.label(input.value.trim())) + '</button>' : '');
     menu.addEventListener('mousedown', function (e) {
       e.preventDefault();

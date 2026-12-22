@@ -156,17 +156,22 @@ Pages.Sell = {
         '<section class="rt-card doc-sec"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">3</span>สรุป</h3></div><div class="rt-card__body doc-sum"><div id="sSumL"></div><div class="tot" id="sSumR"></div></div></section></div>',
       foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="sSave">' + icon('check') + 'บันทึกและออกเอกสาร</button>' });
 
-    /* customer box: select of existing customers, or free text when "ลูกค้าใหม่" is on */
-    var drawCust = function () {
-      $('#sCustBox', md).innerHTML = st.newCust ? '<input class="rt-input" id="sCust" placeholder="ชื่อลูกค้าใหม่">'
-        : '<select class="rt-select" id="sCust">' + opts((m.customers || []).filter(function (c) { return c.Active !== false; }), 'CustomerID', 'Name', st.customerId || '', 'เลือกลูกค้า') + '</select>';
+    /* customer box: a search box over existing customers (name / phone / ID), or free text when "ลูกค้าใหม่" is on */
+    var drawCust = function (newName) {
+      var cur = (m.customers || []).filter(function (x) { return x.CustomerID === st.customerId; })[0];
+      $('#sCustBox', md).innerHTML = st.newCust ? '<input class="rt-input" id="sCust" placeholder="ชื่อลูกค้าใหม่" value="' + esc(newName || '') + '">'
+        : '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="sCust" autocomplete="off" placeholder="ค้นหาชื่อ / เบอร์โทร / รหัสลูกค้า" value="' + esc(cur ? cur.Name : '') + '"></div>';
       $('#sNc', md).style.display = st.newCust ? '' : 'none';
       var c = $('#sCust', md);
-      if (!st.newCust) c.onchange = function () {
-        st.customerId = c.value;
-        var cu = (m.customers || []).filter(function (x) { return x.CustomerID === c.value; })[0];
-        if (cu && cu.AgentID && st.type === 'SO') { $('#sAgent', md).value = cu.AgentID; onAgent(); }
-      };
+      if (st.newCust) return;
+      c.addEventListener('input', function () { st.customerId = ''; });
+      c.addEventListener('blur', function () { setTimeout(function () { var x = (m.customers || []).filter(function (y) { return y.CustomerID === st.customerId; })[0]; if (!x && c.value.trim()) c.classList.add('is-invalid'); else c.classList.remove('is-invalid'); }, 200); });
+      productPicker(c, function () { return (m.customers || []).filter(function (x) { return x.Active !== false; }); }, function (cu) {
+        st.customerId = cu.CustomerID; c.value = cu.Name; c.classList.remove('is-invalid');
+        if (cu.AgentID && st.type === 'SO') { $('#sAgent', md).value = cu.AgentID; onAgent(); }
+      }, { label: function (t) { return '+ เพิ่ม "' + t + '" เป็นลูกค้าใหม่'; }, pick: function (t) { st.newCust = true; var sw = $('#sNew', md); if (sw) sw.setAttribute('aria-checked', 'true'); drawCust(t); drawSum(); } },
+      { text: function (x) { return [x.Name, x.Phone, x.CustomerID, x.DocName].join(' '); }, empty: 'ไม่พบลูกค้า',
+        row: function (x) { return '<div><div>' + esc(x.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(x.CustomerID) + '</span>' + (x.Phone ? ' · ' + esc(x.Phone) : '') + (x.AgentID ? ' · ' + esc(nameOf(m.saleAgents, 'AgentID', x.AgentID)) : '') + '</div></div>'; } });
     };
     var setType = function (t) {
       if (st.lines.some(function (l) { return l.SKU; }) && t !== st.type) {
@@ -323,7 +328,7 @@ Pages.Sell = {
             DeliveryDate: l.DeliveryDate || $('#sDate', md).value, Note: l.Note || '', ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID || '' };
         }) };
       if (st.newCust) payload.NewCustomer = { Name: $('#sCust', md).value.trim(), Type: $('#ncType', md).value, Phone: $('#ncPhone', md).value.trim(), DocName: $('#ncDoc', md).value.trim(), TaxID: $('#ncTax', md).value.trim(), Address: $('#ncAddr', md).value.trim() };
-      else payload.CustomerID = $('#sCust', md).value;
+      else payload.CustomerID = st.customerId || '';
       if (!payload.CustomerID && !payload.NewCustomer) return toast('error', 'กรุณาเลือกลูกค้า');
       if (st.type === 'SO' && !payload.AgentID) return toast('error', 'กรุณาเลือก Sale');
       call('createSale', payload).then(function (r) {
