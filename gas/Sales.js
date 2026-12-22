@@ -17,7 +17,7 @@ function createSale(token, o) {
   Order.validatePay(o);
   var shipFee = type === 'SO' ? Order.shippingFee(o.ShippingFee) : 0;   // charged to the Sale: not revenue, not an expense
   var lines = (o.lines || []).map(function (l) {
-    return { kind: l.kind === 'other' ? 'other' : 'product', SKU: String(l.SKU || '').trim(), Unit: l.Unit, Qty: Number(l.Qty),
+    return { kind: l.kind === 'other' ? 'other' : 'product', ship: l.kind === 'other' && !!l.ship, SKU: String(l.SKU || '').trim(), Unit: l.Unit, Qty: Number(l.Qty),
       UnitPrice: l.UnitPrice, UnitCost: l.UnitCost, Description: String(l.Description || '').trim(), DeliveryDate: l.DeliveryDate || o.Date,
       Note: String(l.Note || '').trim(), ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicBorrow ? (l.ClinicID || '') : '' };
   });

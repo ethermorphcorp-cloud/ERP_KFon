@@ -30,7 +30,7 @@ var Order = (function () {
       var row = 'แถว ' + (i + 1) + ': ';
       if (l.kind === 'other') {
         if (!String(l.Description || '').trim()) throw new Error(row + 'กรุณาระบุชื่อรายการ');
-        if (!(Number(l.UnitPrice) > 0) || l.UnitCost === undefined || l.UnitCost === null || l.UnitCost === '' || !(Number(l.UnitCost) >= 0))
+        if (!(Number(l.UnitPrice) > 0 || (l.ship && Number(l.UnitPrice) === 0)) || l.UnitCost === undefined || l.UnitCost === null || l.UnitCost === '' || !(Number(l.UnitCost) >= 0))
           throw new Error(row + 'รายการอื่นๆ ต้องกรอกราคาขายและราคาทุน');
       } else if (l.kind === 'product') {
         if (!l.SKU || (l.Unit !== 'box' && l.Unit !== 'bottle')) throw new Error(row + 'กรุณาเลือกสินค้าและหน่วย');

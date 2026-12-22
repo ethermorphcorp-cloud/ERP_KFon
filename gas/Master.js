@@ -11,6 +11,7 @@ var MASTER_TABLES_ = {
   SaleGroups:        { id: 'GroupID',    prefix: 'SG-',  pad: 2, who: 'super' },
   SaleAgents:        { id: 'AgentID',    prefix: 'AG-',  pad: 3, who: 'super' },
   Customers:         { id: 'CustomerID', prefix: 'CUS-', pad: 4, who: 'all' },
+  ShippingRates:     { id: 'ID',         prefix: 'SHP-', pad: 2, who: 'super' },
   Products:          { id: 'SKU',        prefix: null,           who: 'product' }
 };
 
@@ -33,6 +34,7 @@ function getMaster(token) {
       expenseCategories: getRows_('ExpenseCategories').map(clean_),
       saleGroups: getRows_('SaleGroups').map(clean_),
       saleAgents: getRows_('SaleAgents').map(clean_),
+      shippingRates: shippingRates_(),
       tiers: loadTiers_()
     };
     var json = JSON.stringify(m);
@@ -84,6 +86,21 @@ function refOrNew_(table, v) {
   return rec.ID;
 }
 
+/* Shipping choices start with the shop's usual list the first time the sheet is read empty. */
+var SHIPPING_DEFAULTS_ = [['พัสดุแพคเย็น 150', 150], ['พัสดุแพคเย็น 100', 100], ['พัสดุธรรมดา 60', 60], ['INTER รถเย็น 300', 300], ['รถตู้/รถทัวร์ 350', 350],
+  ['จัดส่งฟรี', 0], ['Messenger (ระบุยอดเอง)', null], ['ค่าส่ง (รวมส่งแยก) (ระบุยอดเอง)', null]];
+function shippingRates_() {
+  var rows = getRows_('ShippingRates');
+  if (rows.length) return rows.map(clean_);
+  return withLock_(function () {
+    var again = getRows_('ShippingRates');
+    if (again.length) return again.map(clean_);
+    var add = SHIPPING_DEFAULTS_.map(function (d, i) { return { ID: 'SHP-' + DocNo.pad(i + 1, 2), Name: d[0], Price: d[1], Active: true }; });
+    appendRows_('ShippingRates', add);
+    return add;
+  });
+}
+
 function saveMaster(token, table, record) {
   var s = requireAuth_(token);
   var t = MASTER_TABLES_[table];
@@ -118,6 +135,10 @@ function saveMaster(token, table, record) {
       else appendRows_(table, [rec]);
     } else {
       if (table === 'SaleAgents' && !rec.GroupID) throw new Error('กรุณาเลือก Sale group');
+      if (table === 'ShippingRates') {
+        if (rec.Price === '' || rec.Price === undefined) rec.Price = null;
+        if (rec.Price !== null) { rec.Price = Number(rec.Price); if (!(rec.Price >= 0)) throw new Error('ราคาค่าขนส่งต้องเป็นตัวเลขตั้งแต่ 0'); }
+      }
       if (table === 'Customers' && rec.AgentID) {
         var ag = getRows_('SaleAgents').filter(function (a) { return a.AgentID === rec.AgentID; })[0];
         if (ag) rec.SaleGroupID = ag.GroupID; // picking a Sale sets the group

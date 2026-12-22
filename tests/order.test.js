@@ -31,3 +31,7 @@ test('shipping fee: blank is 0, money is rounded, negative or text is refused', 
   assert.equal(O.shippingFee(''), 0); assert.equal(O.shippingFee(undefined), 0); assert.equal(O.shippingFee('1,210.456'), 1210.46); assert.equal(O.shippingFee(210), 210);
   assert.throws(() => O.shippingFee(-1), /ค่าจัดส่ง/); assert.throws(() => O.shippingFee('abc'), /ค่าจัดส่ง/);
 });
+test('a shipping line may be free (price 0); other custom lines still need a price', () => {
+  O.validateLines([{ kind: 'other', ship: true, Description: 'จัดส่งฟรี', Qty: 1, UnitPrice: 0, UnitCost: 0 }]);
+  assert.throws(() => O.validateLines([{ kind: 'other', Description: 'x', Qty: 1, UnitPrice: 0, UnitCost: 0 }]), /รายการอื่นๆ/);
+});

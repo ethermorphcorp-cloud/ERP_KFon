@@ -29,6 +29,8 @@ var SCHEMA = {
   Commissions: ['Date','DocNo','UserID','GroupID','Unit','Qty','PerUnit','Amount'],
   Payments: ['PayID','DocNo','Date','Amount','Method','Note','By'],
   Expenses: ['DocNo','Date','Entity','PayMethod','RefDoc','Total','By'],
-  ExpenseLines: ['DocNo','LineNo','CategoryID','Description','Amount','Note']
+  ExpenseLines: ['DocNo','LineNo','CategoryID','Description','Amount','Note'],
+  // shipping choices for bills (Setting → ค่าขนส่ง); Price blank = amount typed in on the bill
+  ShippingRates: ['ID','Name','Price','Active']
 };
 if (typeof module !== 'undefined') module.exports = SCHEMA;
