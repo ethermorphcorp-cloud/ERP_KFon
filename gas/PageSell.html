@@ -108,7 +108,7 @@ Pages.Sell = {
       return del + ' ' + (l.ReturnedAt ? badge('คืนคลินิกแล้ว ' + fmtDate(String(l.ReturnedAt).slice(0, 10)), 'success') : badge('ค้างคืนคลินิก', 'info'));
     };
     $('#sbLines', dw).innerHTML = d.lines.map(function (l) {
-      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + (l.Note ? ' · ' + esc(l.Note) : '') + '</div></td>' +
+      return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) + (l.Source === 'FON' && l.WhID && l.WhID !== 'WH-01' ? ' · ' + esc(nameOf(State.master.warehouses, 'ID', l.WhID)) : '') : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + (l.Note ? ' · ' + esc(l.Note) : '') + '</div></td>' +
         '<td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + ' ' + (l.Unit ? UNIT_LABEL[l.Unit] : '') + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
         '<td>' + lineDel(l) + '</td><td class="actions" data-la="' + l.LineNo + '"></td></tr>';
     }).join('');
@@ -236,7 +236,8 @@ Pages.Sell = {
         if (l.ship) cell = '<select class="rt-select" data-k="ShipID"><option value="">เลือกค่าขนส่ง</option>' + ships().map(function (r) { return '<option value="' + esc(r.ID) + '"' + (r.ID === l.ShipID ? ' selected' : '') + '>' + esc(r.Name) + (r.Price === null || r.Price === undefined || r.Price === '' ? ' · ระบุยอดเอง' : ' · ' + num(r.Price)) + '</option>'; }).join('') + '</select><div class="sell-line-sub">' + badge('ค่าขนส่ง', 'info') + ' ไม่ตัดสต๊อก · ราคาแก้ได้</div>';
         else if (l.kind === 'other') cell = '<input class="rt-input" data-k="Description" value="' + esc(l.Description || '') + '" placeholder="ชื่อรายการ"><div class="sell-line-sub">' + badge('ไม่มีใน PriceList · กรอกเอง', '') + ' ไม่ตัดสต๊อก</div>';
         else cell = '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" data-k="pick" placeholder="พิมพ์ SKU หรือชื่อยา" value="' + esc(p ? p.Name : '') + '"></div>' +
-          (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' ' + badge('Stock owner: ' + ENTITY_LABEL[p.StockOwner], p.StockOwner === 'CO' ? 'info' : '') + '</div>' : '');
+          (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' ' + badge('Stock owner: ' + ENTITY_LABEL[p.StockOwner], p.StockOwner === 'CO' ? 'info' : '') + '</div>' : '') +
+          (p && p.StockOwner === 'FON' && !l.ClinicBorrow && whList().length > 1 ? '<select class="rt-select rt-select--sm" data-k="WhID" aria-label="ตัดจากคลัง" style="margin-top:4px">' + opts(whList(), 'ID', 'Name', l.WhID || 'WH-01') + '</select>' : '');
         var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '><option value="box"' + (l.Unit === 'box' ? ' selected' : '') + '>กล่อง</option><option value="bottle"' + (l.Unit === 'bottle' ? ' selected' : '') + '>ขวด</option></select>';
         var price = l.kind === 'other' ? '<div style="display:flex;flex-direction:column;gap:4px"><input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '"><input class="rt-input rt-num" data-k="UnitCost" placeholder="ทุน *" value="' + esc(l.UnitCost === undefined ? '' : l.UnitCost) + '"></div>'
           : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–') + '</span>';
@@ -334,7 +335,7 @@ Pages.Sell = {
         lines: lines.map(function (l) {
           return { kind: l.kind, ship: !!l.ship, SKU: l.SKU || '', Unit: l.Unit, Qty: Number(l.Qty), Description: l.Description || '', UnitPrice: l.kind === 'other' ? Number(String(l.UnitPrice || '').replace(/,/g, '')) : undefined,
             UnitCost: l.kind === 'other' ? (l.UnitCost === '' || l.UnitCost === undefined ? null : Number(String(l.UnitCost).replace(/,/g, ''))) : undefined,
-            DeliveryDate: l.DeliveryDate || $('#sDate', md).value, Note: l.Note || '', ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID || '' };
+            DeliveryDate: l.DeliveryDate || $('#sDate', md).value, Note: l.Note || '', ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID || '', WhID: l.WhID || '' };
         }) };
       if (st.newCust) payload.NewCustomer = { Name: $('#sCust', md).value.trim(), Type: $('#ncType', md).value, Phone: $('#ncPhone', md).value.trim(), DocName: $('#ncDoc', md).value.trim(), TaxID: $('#ncTax', md).value.trim(), Address: $('#ncAddr', md).value.trim() };
       else payload.CustomerID = st.customerId || '';

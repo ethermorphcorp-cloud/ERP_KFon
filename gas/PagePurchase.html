@@ -53,7 +53,7 @@ Pages.Purchase = {
   receive: function (d, el, done) {
     var h = d.header, products = byId(State.master.products, 'SKU');
     var md = modal({ title: 'รับเข้าสต๊อก', backdropClose: false, sub: esc(h.DocNo) + ' · สต๊อก' + esc(ENTITY_LABEL[h.Entity]), width: 720,
-      body: (h.Status === 'OPEN' ? '<div class="rt-help" style="margin:-4px 0 12px">ใบสั่งซื้อบันทึกไว้แล้ว (สถานะเปิดบิล) · กดยกเลิกได้ถ้ายังไม่ได้รับของ</div>' : '') + '<div class="rt-field" style="max-width:220px;margin-bottom:16px"><label class="rt-label" for="rcDate">วันที่รับเข้า<span class="req">*</span></label><input class="rt-input" type="date" id="rcDate" value="' + esc(h.ReceivedDate || today()) + '" max="' + today() + '"></div>' +
+      body: (h.Status === 'OPEN' ? '<div class="rt-help" style="margin:-4px 0 12px">ใบสั่งซื้อบันทึกไว้แล้ว (สถานะเปิดบิล) · กดยกเลิกได้ถ้ายังไม่ได้รับของ</div>' : '') + '' + (h.Entity === 'FON' && whList().length > 1 ? '<div class="rt-field" style="max-width:280px;margin-bottom:12px"><label class="rt-label" for="rcWh">รับเข้าคลัง</label><select class="rt-select" id="rcWh">' + opts(whList(), 'ID', 'Name', 'WH-01') + '</select></div>' : '') + '<div class="rt-field" style="max-width:220px;margin-bottom:16px"><label class="rt-label" for="rcDate">วันที่รับเข้า<span class="req">*</span></label><input class="rt-input" type="date" id="rcDate" value="' + esc(h.ReceivedDate || today()) + '" max="' + today() + '"></div>' +
         '<div class="rt-card" style="overflow:hidden"><div class="rt-table-wrap"><table class="rt-table po-rc"><thead><tr><th style="width:36px">#</th><th>สินค้า</th><th class="num">สั่ง</th><th class="num" style="width:150px">รับจริง</th><th>หน่วย</th></tr></thead><tbody>' +
         d.lines.map(function (l) {
           var p = products[l.SKU];
@@ -74,7 +74,7 @@ Pages.Purchase = {
       $$('.po-rc tr[data-ln]', md).forEach(function (tr) { var v = $('input', tr).value, q = Number(v); if (v === '' || !(q >= 0) || Math.floor(q) !== q) bad = true; recv.push({ LineNo: Number(tr.getAttribute('data-ln')), Qty: q }); });
       if (bad) return toast('error', 'จำนวนรับจริงต้องเป็นจำนวนเต็มตั้งแต่ 0');
       if (!recv.some(function (r) { return r.Qty > 0; })) return toast('error', 'ต้องรับเข้าอย่างน้อย 1 รายการ');
-      var go = function () { call('receivePO', h.DocNo, rd, recv).then(function (r) { md.remove(); toast('success', 'รับเข้าสต๊อกแล้ว', r.DocNo + (r.lots.length ? ' · ' + r.lots.join(', ') : '')); if (done) done(); }); };
+      var go = function () { call('receivePO', h.DocNo, rd, recv, $('#rcWh', md) ? $('#rcWh', md).value : '').then(function (r) { md.remove(); toast('success', 'รับเข้าสต๊อกแล้ว', r.DocNo + (r.lots.length ? ' · ' + r.lots.join(', ') : '')); if (done) done(); }); };
       var over = d.lines.filter(function (l) { var r = recv.filter(function (x) { return x.LineNo === l.LineNo; })[0]; return r && r.Qty > Number(l.Qty); });
       if (!over.length) return go();
       confirmBox('รับเข้ามากกว่าที่สั่ง', over.map(function (l) { var p = products[l.SKU], r = recv.filter(function (x) { return x.LineNo === l.LineNo; })[0]; return esc(p ? p.Name : l.SKU) + ': สั่ง ' + num(l.Qty, 0) + ' → รับ <b>' + num(r.Qty, 0) + '</b> ' + (UNIT_LABEL[l.Unit] || ''); }).join('<br>') + '<br>ตรวจจำนวนอีกครั้งก่อนยืนยัน', 'ยืนยันรับเข้า').then(function (ok) { if (ok) go(); });

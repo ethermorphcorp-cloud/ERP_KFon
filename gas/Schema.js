@@ -21,16 +21,19 @@ var SCHEMA = {
   PriceTiers: ['GroupID','Mins'],
   PO: ['DocNo','Entity','VendorID','VendorBillNo','Date','ReceivedDate','VatIncluded','Total','Status','Note','CreatedBy'],
   POLines: ['DocNo','LineNo','SKU','Unit','Qty','UnitCost','Expiry','LotID','QtyRecv'],
-  Lots: ['LotID','Entity','SKU','ReceivedDate','SourceDoc','BottlesIn','BottlesLeft','CostPerBottle','Expiry'],
+  Lots: ['LotID','Entity','SKU','ReceivedDate','SourceDoc','BottlesIn','BottlesLeft','CostPerBottle','Expiry','WhID'],   // WhID blank = main warehouse (Warehouse.DEFAULT)
   StockMoves: ['MoveID','Date','Entity','SKU','LotID','Bottles','Type','RefDoc'],
-  Adjustments: ['DocNo','Date','Entity','SKU','ReasonType','CountedBottles','Bottles','Note','By'],
+  Adjustments: ['DocNo','Date','Entity','SKU','ReasonType','CountedBottles','Bottles','Note','By','WhID'],
   Sales: ['DocNo','Type','Entity','Date','CustomerID','AgentID','GroupID','CreatedBy','Subtotal','Discount','Total','CostTotal','PayMethod','PayNote','Status','LinkedDoc','Note','ShippingFee'],
-  SaleLines: ['DocNo','LineNo','Kind','SKU','Unit','Description','Qty','UnitPrice','Amount','UnitCost','CostTotal','Source','DeliveryDate','DeliveredAt','Note','ClinicBorrow','ClinicID','ReturnedAt','AllocJSON'],
+  SaleLines: ['DocNo','LineNo','Kind','SKU','Unit','Description','Qty','UnitPrice','Amount','UnitCost','CostTotal','Source','DeliveryDate','DeliveredAt','Note','ClinicBorrow','ClinicID','ReturnedAt','AllocJSON','WhID'],
   Commissions: ['Date','DocNo','UserID','GroupID','Unit','Qty','PerUnit','Amount'],
   Payments: ['PayID','DocNo','Date','Amount','Method','Note','By'],
   Expenses: ['DocNo','Date','Entity','PayMethod','RefDoc','Total','By'],
   ExpenseLines: ['DocNo','LineNo','CategoryID','Description','Amount','Note'],
   // shipping choices for bills (Setting → ค่าขนส่ง); Price blank = amount typed in on the bill
-  ShippingRates: ['ID','Name','Price','Active']
+  ShippingRates: ['ID','Name','Price','Active'],
+  // sub-warehouses of คุณฝน's stock (Setting → คลังย่อย); WH-01 is the main warehouse
+  Warehouses: ['ID','Name','Active'],
+  Transfers: ['DocNo','Date','Entity','SKU','FromWh','ToWh','Bottles','Note','By']
 };
 if (typeof module !== 'undefined') module.exports = SCHEMA;

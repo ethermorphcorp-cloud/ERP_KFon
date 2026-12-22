@@ -65,6 +65,8 @@ var TIERS = [1, 3, 5, 10, 15, 20];   // default tiers (min qty of each); a Produ
 var MAX_TIERS = 10;
 /** The tier list of a Product group. */
 /** Key a product's quantity counts under for tiers and commission: its Product group, or SKU:<sku> without one (= Pricing.groupKey). */
+/** Active sub-warehouses of คุณฝน's stock (Setting → คลังย่อย), main warehouse first. */
+function whList() { return ((State.master && State.master.warehouses) || []).filter(function (w) { return w.Active !== false; }); }
 function gkey(p) { return p && p.GroupID ? String(p.GroupID) : 'SKU:' + (p ? p.SKU : ''); }
 function tiersOf(groupId) { var t = (State.master && State.master.tiers) || {}; return t[groupId] && t[groupId].length ? t[groupId] : TIERS; }
 /** '1–2', '5', '20+' for tier i of a list. */

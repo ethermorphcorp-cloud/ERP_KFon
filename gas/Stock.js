@@ -8,25 +8,30 @@ function fifoOrder_(a, b) {
 
 /** One row per product of this stock owner (zero-stock products included). */
 /** Cached front door (see cachedRead_ in Db.js). */
-function getStock(token, entity) {
+/** wh (optional, คุณฝน only): one warehouse; omitted = all, each row then carries ByWh {whId: bottles left}. */
+function getStock(token, entity, wh) {
   var s = requireAuth_(token);
-  return cachedRead_(s, 'getStock', [entity], function () { return getStockRaw_(token, entity); });
+  return cachedRead_(s, 'getStock', [entity, wh || ''], function () { return getStockRaw_(token, entity, wh); });
 }
-function getStockRaw_(token, entity) {
+function getStockRaw_(token, entity, wh) {
   var s = requireAuth_(token);
   Perm.assert(CONFIG.ENTITIES.indexOf(entity) > -1 && Perm.canSee(s, entity), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
   var products = getRows_('Products').filter(function (p) { return p.StockOwner === entity; });
   var bySku = byKeyOf_(products, 'SKU');
-  var lots = getRows_('Lots').filter(function (l) { return l.Entity === entity; });
+  wh = wh || '';
+  var allLots = getRows_('Lots').filter(function (l) { return l.Entity === entity; });
+  var lots = wh ? allLots.filter(Warehouse.inWh(wh)) : allLots, byWh = {};
+  allLots.forEach(function (l) { var w = Warehouse.of(l), b = byWh[l.SKU] || (byWh[l.SKU] = {}); b[w] = (b[w] || 0) + (Number(l.BottlesLeft) || 0); });
   var owedMap = clinicOwed_(byKeyOf_(getRows_('Products'), 'SKU')), owed = [];
-  Object.keys(owedMap).forEach(function (k) { var i = k.indexOf('|'); if (k.slice(0, i) === entity) owed.push({ SKU: k.slice(i + 1), Bottles: owedMap[k] }); });
-  var sum = byKeyOf_(StockCalc.summary(lots, listOpenLines_(entity), bySku, owed), 'SKU');
+  // bottles owed to clinics are held in the main warehouse (hand-backs come out of it)
+  if (!wh || wh === Warehouse.DEFAULT) Object.keys(owedMap).forEach(function (k) { var i = k.indexOf('|'); if (k.slice(0, i) === entity) owed.push({ SKU: k.slice(i + 1), Bottles: owedMap[k] }); });
+  var sum = byKeyOf_(StockCalc.summary(lots, listOpenLines_(entity, wh), bySku, owed), 'SKU');
   var next = {};
   lots.filter(function (l) { return Number(l.BottlesLeft) > 0; }).sort(fifoOrder_).forEach(function (l) { if (!next[l.SKU]) next[l.SKU] = l.LotID; });
   var rows = products.map(function (p) {
     var r = sum[p.SKU] || { Available: 0, Reserved: 0, OnHand: 0, Value: 0 }, per = Number(p.BottlesPerBox) || 1;
     return { SKU: p.SKU, Name: p.Name, CategoryID: p.CategoryID, BrandID: p.BrandID, GroupID: p.GroupID, BottlesPerBox: per, Active: p.Active,
-      Available: r.Available, Reserved: r.Reserved, OnHand: r.OnHand, Value: r.Value, NextLot: next[p.SKU] || '',
+      Available: r.Available, Reserved: r.Reserved, OnHand: r.OnHand, Value: r.Value, NextLot: next[p.SKU] || '', ByWh: byWh[p.SKU] || {},
       MinStock: Number(p.MinStock) > 0 ? Number(p.MinStock) : null, Status: StockCalc.status(r, per, p.MinStock) };
   }).sort(function (a, b) { return String(a.GroupID).localeCompare(String(b.GroupID)) || a.SKU.localeCompare(b.SKU); });
   return Perm.stripCost(rows, s);
@@ -73,9 +78,10 @@ function adjustStock(token, o) {
     var p = getRows_('Products').filter(function (x) { return x.SKU === o.SKU; })[0];
     if (!p) throw new Error('ไม่พบสินค้า ' + o.SKU);
     if (p.StockOwner !== o.Entity) throw new Error(o.SKU + ' ไม่ใช่สินค้าของสต๊อกนี้');
-    var lots = getRows_('Lots').filter(function (l) { return l.Entity === o.Entity && l.SKU === o.SKU; });
+    var wh = o.Entity === 'FON' ? whCheck_(o.WhID) : Warehouse.DEFAULT;
+    var lots = getRows_('Lots').filter(function (l) { return l.Entity === o.Entity && l.SKU === o.SKU && Warehouse.of(l) === wh; });
     var system = lots.reduce(function (a, l) { return a + (Number(l.BottlesLeft) || 0); }, 0);
-    var reserved = listOpenLines_(o.Entity).reduce(function (a, x) { return x.SKU === o.SKU ? a + x.Bottles : a; }, 0);
+    var reserved = listOpenLines_(o.Entity, wh).reduce(function (a, x) { return x.SKU === o.SKU ? a + x.Bottles : a; }, 0);
     var delta = o.ReasonType === 'COUNT' ? Number(o.CountedBottles) - (system + reserved) : o.ReasonType === 'DAMAGE' ? -Number(o.Bottles) : Number(o.Bottles);
     if (delta === 0) return { delta: 0, system: system, reserved: reserved };
     var ym = ymNow_(), docNo = DocNo.format(prefix_('ADJ'), ym, nextSeq_('ADJ' + ym));
@@ -84,7 +90,7 @@ function adjustStock(token, o) {
       var cpb = o.CostPerBottle !== undefined && o.CostPerBottle !== null && o.CostPerBottle !== '' ? Number(o.CostPerBottle) : latest ? Number(latest.CostPerBottle) || 0 : 0;
       if (!(cpb >= 0)) throw new Error('ต้นทุนต่อขวดไม่ถูกต้อง');
       var lotId = DocNo.lot(ym.slice(2), nextSeqN_('LOT' + ym, 1));
-      appendRows_('Lots', [{ LotID: lotId, Entity: o.Entity, SKU: o.SKU, ReceivedDate: todayBkk_(), SourceDoc: docNo, BottlesIn: delta, BottlesLeft: delta, CostPerBottle: cpb, Expiry: '' }]);
+      appendRows_('Lots', [{ LotID: lotId, Entity: o.Entity, SKU: o.SKU, ReceivedDate: todayBkk_(), SourceDoc: docNo, BottlesIn: delta, BottlesLeft: delta, CostPerBottle: cpb, Expiry: '', WhID: wh === Warehouse.DEFAULT ? '' : wh }]);
       addMoves_([{ Entity: o.Entity, SKU: o.SKU, LotID: lotId, Bottles: delta, Type: 'ADJ_IN', RefDoc: docNo }]);
     } else {
       var res;
@@ -94,12 +100,62 @@ function adjustStock(token, o) {
       addMoves_(res.allocations.map(function (a) { return { Entity: o.Entity, SKU: o.SKU, LotID: a.LotID, Bottles: -a.Bottles, Type: 'ADJ_OUT', RefDoc: docNo }; }));
     }
     appendRows_('Adjustments', [{ DocNo: docNo, Date: todayBkk_(), Entity: o.Entity, SKU: o.SKU, ReasonType: o.ReasonType,
-      CountedBottles: o.ReasonType === 'COUNT' ? Number(o.CountedBottles) : null, Bottles: delta, Note: note, By: s.name }]);
+      CountedBottles: o.ReasonType === 'COUNT' ? Number(o.CountedBottles) : null, Bottles: delta, Note: note, By: s.name, WhID: wh === Warehouse.DEFAULT ? '' : wh }]);
     return { DocNo: docNo, delta: delta, system: system };
   });
 }
 
 /** Stock movement report: per product, the balance at the end of each day and the net change, for one stock (Entity) over [from, to]. */
+/** Moves bottles of one คุณฝน product between its sub-warehouses: o = {SKU, From, To, Bottles, Note}.
+ *  Takes oldest lots first from From (bottles promised to clinics stay in the main warehouse) and makes new lots in To
+ *  with the same cost and dates. Logged in Transfers + StockMoves (TRANSFER_OUT / TRANSFER_IN, net 0). */
+function transferStock(token, o) {
+  var s = requireAuth_(token);
+  o = o || {};
+  Perm.assert(Perm.seesCost(s, 'FON'), 'ไม่มีสิทธิ์ย้ายสต๊อกนี้');
+  var bottles = Number(o.Bottles);
+  if (!(bottles > 0) || Math.floor(bottles) !== bottles) throw new Error('จำนวนที่ย้ายต้องเป็นจำนวนเต็มมากกว่า 0 (ขวด)');
+  return withLock_(function () {
+    var from = whCheck_(o.From), to = whCheck_(o.To);
+    if (from === to) throw new Error('คลังต้นทางและปลายทางต้องไม่ซ้ำกัน');
+    var p = getRows_('Products').filter(function (x) { return x.SKU === o.SKU; })[0];
+    if (!p) throw new Error('ไม่พบสินค้า ' + o.SKU);
+    if (p.StockOwner !== 'FON') throw new Error(o.SKU + ' ไม่ใช่สินค้าสต๊อก' + stockName_('FON'));
+    var per = Number(p.BottlesPerBox) || 1;
+    var lots = getRows_('Lots').filter(function (l) { return l.Entity === 'FON' && l.SKU === o.SKU && Warehouse.of(l) === from && Number(l.BottlesLeft) > 0; });
+    var have = lots.reduce(function (a, l) { return a + Number(l.BottlesLeft); }, 0);
+    var held = from === Warehouse.DEFAULT ? clinicOwed_(byKeyOf_(getRows_('Products'), 'SKU'))['FON|' + o.SKU] || 0 : 0;
+    if (have - held < bottles) throw new Error('สต๊อกใน ' + whName_(from) + ' ไม่พอ: มี ' + Units.format(have, per) + (held ? ' (กันไว้คืนคลินิก ' + Units.format(held, per) + ')' : ''));
+    var ym = ymNow_(), docNo = DocNo.format(prefix_('TRF'), ym, nextSeq_('TRF' + ym));
+    var pieces = Fifo.allocate(lots, bottles).allocations.length, first = nextSeqN_('LOT' + ym, pieces), ids = [];
+    for (var i = 0; i < pieces; i++) ids.push(DocNo.lot(ym.slice(2), first + i));
+    var r = Warehouse.transfer(lots, bottles, to === Warehouse.DEFAULT ? '' : to, ids, docNo);
+    r.created.forEach(function (l) { if (!l.WhID) l.WhID = ''; });
+    writeRows_('Lots', r.lots);
+    appendRows_('Lots', r.created);
+    var moves = [];
+    r.allocations.forEach(function (a, i) {
+      moves.push({ Entity: 'FON', SKU: o.SKU, LotID: a.LotID, Bottles: -a.Bottles, Type: 'TRANSFER_OUT', RefDoc: docNo });
+      moves.push({ Entity: 'FON', SKU: o.SKU, LotID: r.created[i].LotID, Bottles: a.Bottles, Type: 'TRANSFER_IN', RefDoc: docNo });
+    });
+    addMoves_(moves);
+    appendRows_('Transfers', [{ DocNo: docNo, Date: todayBkk_(), Entity: 'FON', SKU: o.SKU, FromWh: from, ToWh: to, Bottles: bottles, Note: String(o.Note || '').trim(), By: s.name }]);
+    return { DocNo: docNo, Bottles: bottles, From: whName_(from), To: whName_(to) };
+  });
+}
+
+/** Latest transfers between คุณฝน warehouses (newest first, at most 200). */
+function getTransfers(token) {
+  var s = requireAuth_(token);
+  Perm.assert(Perm.canSee(s, 'FON'), 'ไม่มีสิทธิ์ดูสต๊อกนี้');
+  var prods = byKeyOf_(getRows_('Products'), 'SKU'), whs = byKeyOf_(getRows_('Warehouses'), 'ID');
+  return getRows_('Transfers').slice(-200).reverse().map(function (t) {
+    var p = prods[t.SKU] || {};
+    return { DocNo: t.DocNo, Date: t.Date, SKU: t.SKU, Name: p.Name || t.SKU, From: (whs[t.FromWh] || {}).Name || t.FromWh, To: (whs[t.ToWh] || {}).Name || t.ToWh,
+      Qty: Units.format(Number(t.Bottles) || 0, Number(p.BottlesPerBox) || 1), Note: t.Note, By: t.By };
+  });
+}
+
 function getStockMovement(token, f) {
   var s = requireAuth_(token);
   return cachedRead_(s, 'getStockMovement', [f], function () { return getStockMovementRaw_(token, f); });

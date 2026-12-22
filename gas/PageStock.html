@@ -4,6 +4,12 @@
 <script>
 var STOCK_STATUS = { OK: ['ปกติ', 'success'], LOW: ['ใกล้หมด', 'warning'], OUT: ['หมด', 'danger'] };
 var ADJ_LABEL = { COUNT: 'นับจริง', DAMAGE: 'ของเสีย', OTHER: 'อื่นๆ' };
+/** "สต๊อกคลัง 5 กล่อง · บางนา 3 ขวด" under a product when its stock sits in more than one warehouse. */
+function whSpread(r) {
+  var by = r.ByWh || {}, ids = Object.keys(by).filter(function (k) { return by[k] > 0; });
+  if (ids.length < 2) return ids.length === 1 && ids[0] !== 'WH-01' ? '<div class="cell-sub">อยู่ที่ ' + esc(nameOf(State.master.warehouses, 'ID', ids[0])) + '</div>' : '';
+  return '<div class="cell-sub">' + ids.sort().map(function (k) { return esc(nameOf(State.master.warehouses, 'ID', k)) + ' ' + unitDisplay(by[k], r.BottlesPerBox || 1); }).join(' · ') + '</div>';
+}
 
 Pages.Stock = {
   render: function (el) {
@@ -14,12 +20,14 @@ Pages.Stock = {
     var canEdit = State.user.role === 'super' || State.user.role === 'company';
     var canAdj = seesCost('CO') || seesCost('FON');
     el.innerHTML = '<div class="rt-page-head"><h1>สต๊อกและรายการสินค้า</h1><div style="display:flex;gap:8px">' +
+      (seesCost('FON') ? '<button class="rt-btn rt-btn--secondary" type="button" id="stTrf">' + icon('truck') + 'ย้ายคลัง</button>' : '') +
       (canAdj ? '<button class="rt-btn rt-btn--secondary" type="button" id="stAdj">ปรับสต๊อก</button>' : '') +
       (canEdit ? '<button class="rt-btn rt-btn--primary" type="button" id="stAddP">' + icon('plus') + 'เพิ่มสินค้า</button>' : '') + '</div></div>' +
       '<div class="app-tabs" role="tablist" id="stTabs">' + tabs.map(function (t, i) { return '<button class="app-tab' + (i ? '' : ' is-active') + '" type="button" data-k="' + t.k + '">' + t.l + (t.k === 'RES' ? ' <span class="rt-badge" id="stResN">–</span>' : '') + '</button>'; }).join('') + '</div><div id="stBody"></div>';
     this.tab = tabs[0].k;
     $$('#stTabs [data-k]', el).forEach(function (b) { b.onclick = function () { $$('#stTabs [data-k]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.tab = b.getAttribute('data-k'); self.draw(el); }; });
     var ab = $('#stAdj', el); if (ab) ab.onclick = function () { self.adjust(el, self.tab === 'RES' ? null : self.tab, null); };
+    var tb = $('#stTrf', el); if (tb) tb.onclick = function () { self.transfer(el, null); };
     var pb = $('#stAddP', el); if (pb) pb.onclick = function () { openRecordForm('Products', { StockOwner: self.tab === 'FON' ? 'FON' : 'CO', Active: true, BottlesPerBox: 1 }, function () { getMaster(true).then(function () { self.draw(el); }); }); };
     api('getReserved').then(function (r) { var b = $('#stResN', el); if (b) b.textContent = r.length; });
     getMaster().then(function () { self.draw(el); });
@@ -31,7 +39,8 @@ Pages.Stock = {
     body.innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="stQ" placeholder="ค้นหา SKU / ชื่อสินค้า" aria-label="ค้นหา"></div>' +
       '<select class="rt-select" id="stCat" aria-label="Cate"><option value="">ทุก Cate</option>' + opts(m.categories, 'ID', 'Name', '') + '</select>' +
       '<select class="rt-select" id="stBrand" aria-label="Brand"><option value="">ทุก Brand</option>' + opts(m.brands, 'ID', 'Name', '') + '</select>' +
-      '<select class="rt-select" id="stGrp" aria-label="Product group"><option value="">ทุก Product group</option>' + opts(m.groups, 'ID', 'Name', '') + '</select></div>' +
+      '<select class="rt-select" id="stGrp" aria-label="Product group"><option value="">ทุก Product group</option>' + opts(m.groups, 'ID', 'Name', '') + '</select>' +
+      (ent === 'FON' ? '<select class="rt-select" id="stWh" aria-label="คลัง"><option value="">ทุกคลัง</option>' + opts(whList(), 'ID', 'Name', self.wh || '') + '</select>' : '') + '</div>' +
       '<div class="rt-table-wrap" id="stTable">' + skelTable(10) + '</div><div class="rt-table-foot" id="stFoot"></div></div>';
     var paint = function () {
       var rows = self.rows || [], q = $('#stQ', body).value.trim().toLowerCase(), c = $('#stCat', body).value, b = $('#stBrand', body).value, g = $('#stGrp', body).value;
@@ -44,7 +53,7 @@ Pages.Stock = {
           if (brand && nm.indexOf(brand + ' ') === 0) nm = nm.slice(brand.length + 1);
           var gc = ''; if (!(i > 0 && list[i - 1].GroupID === r.GroupID)) { var n = 1; while (list[i + n] && list[i + n].GroupID === r.GroupID) n++; gc = '<td rowspan="' + n + '">' + esc(r.GroupID ? nameOf(m.groups, 'ID', r.GroupID) || '–' : 'ไม่มี Product group') + '</td>'; }
           return '<tr class="is-click" data-sku="' + esc(r.SKU) + '"' + (r.Active === false ? ' style="opacity:.55"' : '') + '>' + gc +
-            '<td class="cell-main">' + esc(nm) + '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · 1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div></td><td>' + esc(brand || '–') + '</td>' +
+            '<td class="cell-main">' + esc(nm) + '<div class="cell-sub"><span class="rt-mono">' + esc(r.SKU) + '</span> · 1 กล่อง = ' + r.BottlesPerBox + ' ขวด</div>' + (ent === 'FON' && !self.wh ? whSpread(r) : '') + '</td><td>' + esc(brand || '–') + '</td>' +
             '<td>' + esc(nameOf(m.categories, 'ID', r.CategoryID)) + '</td>' +
             '<td class="num"' + (r.MinStock ? '' : ' style="color:var(--ink-muted)" title="ยังไม่ตั้ง · เตือนเมื่อต่ำกว่า 5 กล่อง"') + '>' + (r.MinStock ? unitDisplay(r.MinStock, r.BottlesPerBox) : '–') + '</td>' +
             '<td class="num">' + unitStack(r.OnHand, r.BottlesPerBox) + '</td><td class="num">' + (r.Reserved ? unitStack(r.Reserved, r.BottlesPerBox) : '–') + '</td><td class="num u2-strong' + (r.Available < 0 ? ' neg' : '') + '"' + (r.Available < 0 ? ' title="ติดลบ = ต้องรับของเข้าก่อนจึงจะคืนคลินิกได้ครบ"' : '') + '>' + unitStack(r.Available, r.BottlesPerBox) + '</td>' +
@@ -58,7 +67,8 @@ Pages.Stock = {
       $$('[data-edit]', body).forEach(function (bt) { bt.onclick = function () { var p = (m.products || []).filter(function (x) { return x.SKU === bt.getAttribute('data-edit'); })[0]; openRecordForm('Products', p, function () { getMaster(true).then(function () { self.draw(el); }); }); }; });
     };
     ['#stQ', '#stCat', '#stBrand', '#stGrp'].forEach(function (s) { $(s, body).addEventListener('input', paint); });
-    swr(this, 'getStock', [ent], function (rows) { self.rows = rows; paint(); }, function (e) { $('#stTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+    var whSel = $('#stWh', body); if (whSel) whSel.onchange = function () { self.wh = whSel.value; self.draw(el); };
+    swr(this, 'getStock', ent === 'FON' && self.wh ? [ent, self.wh] : [ent], function (rows) { self.rows = rows; paint(); }, function (e) { $('#stTable', body).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
   },
   /** Phone card for one stock row (td.m-card; shown instead of the cells under 768px). The bar fills against
    *  twice the minimum stock, or twice the default 5-box warning line when no minimum is set. */
@@ -106,6 +116,48 @@ Pages.Stock = {
       var b = $('#lAdj', md); if (b) b.onclick = function () { md.close(); self.adjust(el, ent, sku); };
     });
   },
+  /* move one คุณฝน product between sub-warehouses (transferStock); recent moves listed under the form */
+  transfer: function (el, sku) {
+    var self = this, m = State.master, whs = whList();
+    var prods = (m.products || []).filter(function (p) { return p.StockOwner === 'FON' && p.Active !== false; });
+    var md = modal({ title: 'ย้ายสต๊อกระหว่างคลัง', width: 640, backdropClose: false, sub: 'สต๊อก' + esc(ENTITY_LABEL.FON) + ' · ตัดล็อตเก่าก่อน (FIFO) ต้นทุนและวันรับเข้าตามล็อตเดิม',
+      body: '<div class="rt-form-grid">' +
+        '<div class="rt-field span-2"><label class="rt-label" for="trSku">สินค้า<span class="req">*</span></label><select class="rt-select" id="trSku">' + opts(prods.map(function (p) { return { SKU: p.SKU, L: p.SKU + ' · ' + p.Name }; }), 'SKU', 'L', sku || '', 'เลือกสินค้า') + '</select></div>' +
+        '<div class="rt-field"><label class="rt-label" for="trFrom">จากคลัง<span class="req">*</span></label><select class="rt-select" id="trFrom">' + opts(whs, 'ID', 'Name', whs[0] ? whs[0].ID : '') + '</select></div>' +
+        '<div class="rt-field"><label class="rt-label" for="trTo">ไปคลัง<span class="req">*</span></label><select class="rt-select" id="trTo">' + opts(whs, 'ID', 'Name', whs[1] ? whs[1].ID : '') + '</select></div>' +
+        '<div class="rt-field"><label class="rt-label" for="trBox">จำนวน (กล่อง)</label><input class="rt-input rt-num" id="trBox" inputmode="numeric" placeholder="0"></div>' +
+        '<div class="rt-field"><label class="rt-label" for="trBt">+ ขวด</label><input class="rt-input rt-num" id="trBt" inputmode="numeric" placeholder="0"></div>' +
+        '<div class="span-2 rt-help" id="trHave"></div>' +
+        '<div class="rt-field span-2"><label class="rt-label" for="trNote">หมายเหตุ</label><input class="rt-input" id="trNote" placeholder="ไม่บังคับ"></div></div>' +
+        '<div id="trHist" style="margin-top:16px"></div>',
+      foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="trOk">' + icon('check') + 'ย้ายสต๊อก</button>' });
+    var prod = function () { return prods.filter(function (p) { return p.SKU === $('#trSku', md).value; })[0]; };
+    var have = function () {
+      var p = prod(), out = $('#trHave', md);
+      if (!p) { out.textContent = ''; return; }
+      out.textContent = 'กำลังดูยอด…';
+      api('getStock', 'FON', $('#trFrom', md).value).then(function (rows) {
+        var r = rows.filter(function (x) { return x.SKU === p.SKU; })[0];
+        out.innerHTML = 'พร้อมย้ายใน ' + esc(nameOf(whs, 'ID', $('#trFrom', md).value)) + ': <b>' + unitDisplay(r ? Math.max(0, r.Available) : 0, Number(p.BottlesPerBox) || 1) + '</b>';
+      });
+    };
+    ['#trSku', '#trFrom'].forEach(function (s) { $(s, md).onchange = have; });
+    api('getTransfers').then(function (rows) {
+      $('#trHist', md).innerHTML = rows.length ? '<div class="rt-label" style="margin-bottom:6px">ย้ายล่าสุด</div><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>วันที่</th><th>สินค้า</th><th>จาก → ไป</th><th class="num">จำนวน</th></tr></thead><tbody>' +
+        rows.slice(0, 5).map(function (t) { return '<tr><td>' + fmtDate(t.Date) + '</td><td class="cell-main">' + esc(t.Name) + '<div class="cell-sub rt-mono">' + esc(t.DocNo) + '</div></td><td>' + esc(t.From) + ' → ' + esc(t.To) + '</td><td class="num">' + esc(t.Qty) + '</td></tr>'; }).join('') + '</tbody></table></div>' : '';
+    }, function () { /* history is optional */ });
+    $('#trOk', md).onclick = function () {
+      var p = prod(); if (!p) return toast('error', 'กรุณาเลือกสินค้า');
+      var bottles = (Number($('#trBox', md).value) || 0) * (Number(p.BottlesPerBox) || 1) + (Number($('#trBt', md).value) || 0);
+      if (!(bottles > 0)) return toast('error', 'กรุณากรอกจำนวนที่ย้าย');
+      call('transferStock', { SKU: p.SKU, From: $('#trFrom', md).value, To: $('#trTo', md).value, Bottles: bottles, Note: $('#trNote', md).value.trim() }).then(function (r) {
+        md.close();
+        toast('success', 'ย้ายสต๊อกแล้ว', r.DocNo + ' · ' + r.From + ' → ' + r.To);
+        if (self.tab === 'FON') self.draw(el);
+      });
+    };
+    have();
+  },
   adjust: function (el, ent, sku) {
     var self = this, m = State.master, ents = ['CO', 'FON'].filter(seesCost);
     if (!ent || ents.indexOf(ent) < 0) ent = ents[0];
@@ -113,6 +165,7 @@ Pages.Stock = {
       body: '<div class="rt-form-grid">' +
         '<div class="rt-field"><label class="rt-label" for="ajEnt">สต๊อก</label><select class="rt-select" id="ajEnt">' + ents.map(function (e) { return '<option value="' + e + '"' + (e === ent ? ' selected' : '') + '>' + 'สต๊อก' + esc(ENTITY_LABEL[e]) + '</option>'; }).join('') + '</select></div>' +
         '<div class="rt-field"><label class="rt-label" for="ajSku">สินค้า<span class="req">*</span></label><select class="rt-select" id="ajSku"></select></div>' +
+        '<div class="rt-field span-2" id="ajWhF"><label class="rt-label" for="ajWh">คลัง</label><select class="rt-select" id="ajWh">' + opts(whList(), 'ID', 'Name', self.wh || 'WH-01') + '</select></div>' +
         '<div class="rt-field span-2"><span class="rt-label">เหตุผล<span class="req">*</span></span><div class="app-seg" id="ajWhy"><button type="button" data-r="COUNT" class="is-active">นับจริง</button><button type="button" data-r="DAMAGE">ของเสีย</button><button type="button" data-r="OTHER">อื่นๆ</button></div></div>' +
         '<div class="span-2" id="ajFields"></div>' +
         '<div class="rt-field span-2"><label class="rt-label" for="ajNote">หมายเหตุ<span class="req" id="ajNoteReq" style="display:none">*</span></label><input class="rt-input" id="ajNote" placeholder="ไม่บังคับ"></div></div>',
@@ -122,7 +175,8 @@ Pages.Stock = {
     var loadStock = function () {
       var e = $('#ajEnt', md).value;
       $('#ajSku', md).innerHTML = opts((m.products || []).filter(function (p) { return p.StockOwner === e && p.Active !== false; }).map(function (p) { return { SKU: p.SKU, L: p.SKU + ' · ' + p.Name }; }), 'SKU', 'L', sku || '', 'เลือกสินค้า');
-      api('getStock', e).then(function (rows) { stock = {}; rows.forEach(function (r) { stock[r.SKU] = r.OnHand; }); fields(); });
+      $('#ajWhF', md).style.display = e === 'FON' ? '' : 'none';
+      api('getStock', e, e === 'FON' ? $('#ajWh', md).value : '').then(function (rows) { stock = {}; rows.forEach(function (r) { stock[r.SKU] = r.OnHand; }); fields(); });
     };
     var preview = function () {
       var p = prod(), out = $('#ajPrev', md); if (!out || !p) return;
@@ -139,11 +193,13 @@ Pages.Stock = {
       preview();
     };
     $('#ajEnt', md).onchange = function () { sku = ''; loadStock(); };
+    $('#ajWh', md).onchange = function () { sku = $('#ajSku', md).value; loadStock(); };
     $('#ajSku', md).onchange = fields;
     $$('#ajWhy [data-r]', md).forEach(function (b) { b.onclick = function () { $$('#ajWhy [data-r]', md).forEach(function (x) { x.classList.toggle('is-active', x === b); }); why = b.getAttribute('data-r'); fields(); }; });
     $('#ajOk', md).onclick = function () {
       var p = prod(); if (!p) return toast('error', 'กรุณาเลือกสินค้า');
       var o = { Entity: $('#ajEnt', md).value, SKU: p.SKU, ReasonType: why, Note: $('#ajNote', md).value.trim() };
+      if (o.Entity === 'FON') o.WhID = $('#ajWh', md).value;
       if (why === 'COUNT') o.CountedBottles = (Number($('#ajBox', md).value) || 0) * (Number(p.BottlesPerBox) || 1) + (Number($('#ajBt', md).value) || 0);
       else o.Bottles = Number($('#ajQty', md).value);
       call('adjustStock', o).then(function (r) {

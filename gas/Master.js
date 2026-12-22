@@ -12,6 +12,7 @@ var MASTER_TABLES_ = {
   SaleAgents:        { id: 'AgentID',    prefix: 'AG-',  pad: 3, who: 'super' },
   Customers:         { id: 'CustomerID', prefix: 'CUS-', pad: 4, who: 'all' },
   ShippingRates:     { id: 'ID',         prefix: 'SHP-', pad: 2, who: 'super' },
+  Warehouses:        { id: 'ID',         prefix: 'WH-',  pad: 2, who: 'super' },
   Products:          { id: 'SKU',        prefix: null,           who: 'product' }
 };
 
@@ -35,6 +36,7 @@ function getMaster(token) {
       saleGroups: getRows_('SaleGroups').map(clean_),
       saleAgents: getRows_('SaleAgents').map(clean_),
       shippingRates: shippingRates_(),
+      warehouses: warehouses_(),
       tiers: loadTiers_()
     };
     var json = JSON.stringify(m);
@@ -101,6 +103,28 @@ function shippingRates_() {
   });
 }
 
+/* Sub-warehouses start with the main warehouse and the shop's usual places the first time the sheet is read empty. */
+var WAREHOUSE_DEFAULTS_ = ['สต๊อกคลัง', 'สต๊อกคลินิกบางนา', 'สต๊อกคลินิกลาดพร้าว', 'สต๊อกคลินิกพญาไท', 'สต๊อกร้านแยก'];
+function warehouses_() {
+  var rows = getRows_('Warehouses');
+  if (rows.length) return rows.map(clean_);
+  return withLock_(function () {
+    var again = getRows_('Warehouses');
+    if (again.length) return again.map(clean_);
+    var add = WAREHOUSE_DEFAULTS_.map(function (n, i) { return { ID: 'WH-' + DocNo.pad(i + 1, 2), Name: n, Active: true }; });
+    appendRows_('Warehouses', add);
+    return add;
+  });
+}
+/** An active warehouse ID, or the main one when blank; throws for an unknown / closed one. */
+function whCheck_(id) {
+  id = String(id || '') || Warehouse.DEFAULT;
+  var w = getRows_('Warehouses').filter(function (x) { return x.ID === id; })[0];
+  if (id !== Warehouse.DEFAULT && (!w || w.Active === false)) throw new Error('ไม่พบคลัง ' + id + ' หรือคลังถูกปิด');
+  return id;
+}
+function whName_(id) { var w = getRows_('Warehouses').filter(function (x) { return x.ID === id; })[0]; return w ? w.Name : id; }
+
 function saveMaster(token, table, record) {
   var s = requireAuth_(token);
   var t = MASTER_TABLES_[table];
@@ -135,6 +159,9 @@ function saveMaster(token, table, record) {
       else appendRows_(table, [rec]);
     } else {
       if (table === 'SaleAgents' && !rec.GroupID) throw new Error('กรุณาเลือก Sale group');
+      if (table === 'Warehouses' && rec.ID === Warehouse.DEFAULT && rec.Active === false) throw new Error('ปิดคลังหลักไม่ได้ (เปลี่ยนชื่อได้)');
+      if (table === 'Warehouses' && rec.ID && rec.Active === false && getRows_('Lots').some(function (l) { return Warehouse.of(l) === rec.ID && Number(l.BottlesLeft) > 0; }))
+        throw new Error('ยังมีสต๊อกอยู่ในคลังนี้ · ย้ายออกให้หมดก่อนปิด');
       if (table === 'ShippingRates') {
         if (rec.Price === '' || rec.Price === undefined) rec.Price = null;
         if (rec.Price !== null) { rec.Price = Number(rec.Price); if (!(rec.Price >= 0)) throw new Error('ราคาค่าขนส่งต้องเป็นตัวเลขตั้งแต่ 0'); }

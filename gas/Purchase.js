@@ -48,8 +48,9 @@ function savePO(token, o) {
   });
 }
 
-/** recv (optional): [{LineNo, Qty}] actually received, in each line's unit; lines left out arrive as ordered, 0 = none (no lot). */
-function receivePO(token, docNo, receivedDate, recv) {
+/** recv (optional): [{LineNo, Qty}] actually received, in each line's unit; lines left out arrive as ordered, 0 = none (no lot).
+ *  wh (optional, คุณฝน POs): the warehouse the goods go into; blank = main warehouse. */
+function receivePO(token, docNo, receivedDate, recv, wh) {
   var s = requireAuth_(token);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(receivedDate || ''))) throw new Error('กรุณาระบุวันที่รับเข้า');
   return withLock_(function () {
@@ -63,6 +64,7 @@ function receivePO(token, docNo, receivedDate, recv) {
     var got = Order.receiveQty(lines, recv);
     lines.forEach(function (l) { l.QtyRecv = got[l.LineNo]; });
     var arriving = lines.filter(function (l) { return l.QtyRecv > 0; });
+    var whIn = head.Entity === 'FON' ? whCheck_(wh) : Warehouse.DEFAULT;
     var ym = ymNow_(), first = nextSeqN_('LOT' + ym, arriving.length), lots = [], moves = [];
     arriving.forEach(function (l, i) {
       var ratio = Number(products[l.SKU].BottlesPerBox) || 1;
@@ -70,7 +72,7 @@ function receivePO(token, docNo, receivedDate, recv) {
       var lotId = DocNo.lot(ym.slice(2), first + i);
       var cpb = Math.round(l.UnitCost / (l.Unit === 'box' ? ratio : 1) * 10000) / 10000;
       lots.push({ LotID: lotId, Entity: head.Entity, SKU: l.SKU, ReceivedDate: receivedDate, SourceDoc: docNo,
-        BottlesIn: bottles, BottlesLeft: bottles, CostPerBottle: cpb, Expiry: l.Expiry });
+        BottlesIn: bottles, BottlesLeft: bottles, CostPerBottle: cpb, Expiry: l.Expiry, WhID: whIn === Warehouse.DEFAULT ? '' : whIn });
       moves.push({ Entity: head.Entity, SKU: l.SKU, LotID: lotId, Bottles: bottles, Type: 'PO_IN', RefDoc: docNo });
       l.LotID = lotId;
     });
