@@ -212,12 +212,12 @@ Pages.Sell = {
     /* recompute preview prices with tier quantities per (product group, unit) */
     var preview = function () {
       var tq = {};
-      st.lines.forEach(function (l) { if (l.kind === 'product' && l.SKU && Number(l.Qty) > 0) { var k = products[l.SKU].GroupID + '|' + l.Unit; tq[k] = (tq[k] || 0) + Number(l.Qty); } });
+      st.lines.forEach(function (l) { if (l.kind === 'product' && l.SKU && Number(l.Qty) > 0) { var k = gkey(products[l.SKU]) + '|' + l.Unit; tq[k] = (tq[k] || 0) + Number(l.Qty); } });
       st.lines.forEach(function (l) {
         l.err = '';
         if (l.kind === 'other') { l.price = Number(l.UnitPrice) || 0; l.amount = l.price * (Number(l.Qty) || 0); return; }
         if (!l.SKU) { l.price = 0; l.amount = 0; return; }
-        var q = tq[products[l.SKU].GroupID + '|' + l.Unit] || 0, hit = SaleTier.pick(st.prices[l.Unit][l.SKU], Math.max(q, 1), tiersOf(products[l.SKU].GroupID));
+        var q = tq[gkey(products[l.SKU]) + '|' + l.Unit] || 0, hit = SaleTier.pick(st.prices[l.Unit][l.SKU], Math.max(q, 1), tiersOf(gkey(products[l.SKU])));
         if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + UNIT_LABEL[l.Unit] + ')' : ''; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
       });

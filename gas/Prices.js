@@ -200,8 +200,14 @@ function getCommissionRates(token, unit) {
   checkUnit_(unit);
   var by = {};
   getRows_('CommissionRates').forEach(function (r) { if (r.Unit === unit) by[r.GroupID] = r; });
-  return getRows_('ProductGroups').filter(function (g) { return g.Active !== false; })
+  var rows = getRows_('ProductGroups').filter(function (g) { return g.Active !== false; })
     .map(function (g) { return { GroupID: g.ID, Name: g.Name, cells: cells_(by[g.ID], T_COLS_) }; });
+  // products without a Product group have their own rate row, keyed SKU:<sku> (Pricing.groupKey)
+  getRows_('Products').filter(function (p) { return p.Active !== false && !p.GroupID; }).forEach(function (p) {
+    var k = Pricing.groupKey(p);
+    rows.push({ GroupID: k, Name: p.Name + ' (ไม่มี Product group)', SKU: p.SKU, cells: cells_(by[k], T_COLS_) });
+  });
+  return rows;
 }
 
 function saveCommissionRates(token, unit, rows) {

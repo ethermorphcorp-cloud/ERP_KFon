@@ -43,3 +43,12 @@ test('priceOrder steps each group on its own tiers', () => {
   const out = P.priceOrder([{kind:'product', SKU:'BX-001', Unit:'box', Qty:5}, {kind:'product', SKU:'BY-203', Unit:'bottle', Qty:5}], ctx);
   assert.deepEqual(out.map(l => l.UnitPrice), [900, 300]);   // A on 1/4/6: qty 5 → 2nd tier; B on the default 1/3/5…: qty 5 → 3rd tier
 });
+test('priceOrder: a product without a Product group steps on its own quantity', () => {
+  const P = require('../gas/Pricing.js');
+  const prods = { N1: { SKU: 'N1', GroupID: '' }, N2: { SKU: 'N2', GroupID: '' } };
+  const ls = [{ kind: 'product', SKU: 'N1', Unit: 'box', Qty: 1 }, { kind: 'product', SKU: 'N2', Unit: 'box', Qty: 3 }];
+  const out = P.priceOrder(ls, { productsBySku: prods, groupRows: { 'N1|box': [100, 90, 80], 'N2|box': [100, 90, 80] } });
+  assert.deepEqual(out.map(l => l.UnitPrice), [100, 90]);   // N1 alone = 1 (tier 1), not 4 together
+  assert.equal(P.groupKey({ SKU: 'N1', GroupID: '' }), 'SKU:N1');
+  assert.equal(P.groupKey({ SKU: 'G', GroupID: 'A' }), 'A');
+});

@@ -195,7 +195,7 @@ Pages.PriceList = {
       var mins = tiersOf(r.GroupID);
       return '<tr class="pl-rng-row"><td rowspan="' + (n + 1) + '">' + esc(gname(r.GroupID)) + '</td><td>ช่วงจำนวน (' + UNIT_LABEL[st.unit] + ')</td>' + cols.map(function (c) { return '<td class="num">' + (c < mins.length ? tierLabel(mins, c) : '') + '</td>'; }).join('') + (extra ? '<td></td>' : '') + '</tr>';
     };
-    var gname = function (id) { return nameOf(m.groups, 'ID', id); };
+    var gname = function (id) { return id ? nameOf(m.groups, 'ID', id) : 'ไม่มี Product group'; };
     var prods = byId(m.products, 'SKU');
     /* product name without its brand in front ("Brand X เซรั่ม 1" → "เซรั่ม 1") */
     var pname = function (r) { var p = prods[r.SKU] || r, b = String(nameOf(m.brands, 'ID', p.BrandID || r.BrandID) || ''), n = String(r.Name || ''); return b && b !== '–' && n.indexOf(b + ' ') === 0 ? n.slice(b.length + 1) : n; };

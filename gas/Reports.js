@@ -248,9 +248,9 @@ var REPORT_BUILDERS_ = {
     inRng.forEach(function (c) { need[c.DocNo] = 1; });
     getRows_('SaleLines').forEach(function (l) { if (need[l.DocNo] && l.Kind === 'product') (linesBy[l.DocNo] = linesBy[l.DocNo] || []).push(l); });
     var rows = inRng.map(function (c) {
-      return { Admin: users[c.UserID] ? users[c.UserID].Name : c.UserID, Date: c.Date, DocNo: c.DocNo, Group: grp[c.GroupID] ? grp[c.GroupID].Name : c.GroupID,
+      return { Admin: users[c.UserID] ? users[c.UserID].Name : c.UserID, Date: c.Date, DocNo: c.DocNo, Group: grp[c.GroupID] ? grp[c.GroupID].Name : /^SKU:/.test(c.GroupID) && prod[c.GroupID.slice(4)] ? prod[c.GroupID.slice(4)].Name + ' (ไม่มี group)' : c.GroupID,
         Unit: c.Unit === 'box' ? 'กล่อง' : 'ขวด', Qty: c.Qty, QtyU: c.Qty + ' ' + (c.Unit === 'box' ? 'กล่อง' : 'ขวด'), PerUnit: c.PerUnit, Amount: c.Amount, neg: c.Amount < 0,
-        Items: (linesBy[c.DocNo] || []).filter(function (l) { return l.Unit === c.Unit && prod[l.SKU] && prod[l.SKU].GroupID === c.GroupID; }).map(function (l) {
+        Items: (linesBy[c.DocNo] || []).filter(function (l) { return l.Unit === c.Unit && prod[l.SKU] && Pricing.groupKey(prod[l.SKU]) === c.GroupID; }).map(function (l) {
           return { SKU: l.SKU, Name: prod[l.SKU].Name, QtyU: (c.Qty < 0 ? -Number(l.Qty) : Number(l.Qty)) + ' ' + (c.Unit === 'box' ? 'กล่อง' : 'ขวด') };
         }) };
     }).sort(function (a, b) { return a.Admin === b.Admin ? (a.Date === b.Date ? (a.DocNo < b.DocNo ? -1 : 1) : (a.Date < b.Date ? -1 : 1)) : (a.Admin < b.Admin ? -1 : 1); });

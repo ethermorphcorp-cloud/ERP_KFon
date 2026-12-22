@@ -112,7 +112,6 @@ function saveMaster(token, table, record) {
         throw new Error('เปลี่ยนเจ้าของสต๊อกไม่ได้ เพราะสินค้านี้มีล็อตแล้ว');
       }
       if (record._isNew && old) throw new Error('SKU นี้มีอยู่แล้ว');
-      if (!record.GroupID || (typeof record.GroupID === 'object' && !tidy_(record.GroupID._new))) throw new Error('กรุณาเลือก Product group');
       // "อื่นๆ" in the product form sends { _new: 'name' }: reuse a same-named entry or add it to the Setting list (after every check above)
       ['CategoryID', 'Categories', 'BrandID', 'Brands', 'GroupID', 'ProductGroups'].forEach(function (k, i, a) { if (i % 2 === 0 && record[k] !== undefined) rec[k] = refOrNew_(a[i + 1], record[k]); });
       if (old) { Object.assign(old, rec); writeRows_(table, [old]); }

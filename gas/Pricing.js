@@ -52,14 +52,17 @@ var Pricing = (function () {
     return null;
   }
 
-  /** {groupId|unit: total qty} over product lines. */
+  /** The key a product's quantity is counted under: its Product group, or 'SKU:<sku>' when it has none (counted on its own). */
+  function groupKey(p) { return p && p.GroupID ? String(p.GroupID) : 'SKU:' + (p ? p.SKU : ''); }
+
+  /** {groupKey|unit: total qty} over product lines. */
   function tierQty(lines, productsBySku) {
     var out = {};
     lines.forEach(function (l) {
       if (l.kind !== 'product') return;
       var p = productsBySku[l.SKU];
       if (!p) throw new Error('ไม่พบสินค้า: ' + l.SKU);
-      var k = p.GroupID + '|' + l.Unit;
+      var k = groupKey(p) + '|' + l.Unit;
       out[k] = (out[k] || 0) + Number(l.Qty);
     });
     return out;
@@ -74,7 +77,7 @@ var Pricing = (function () {
       var c = {};
       for (var k in l) if (Object.prototype.hasOwnProperty.call(l, k)) c[k] = l[k];
       if (l.kind === 'product') {
-        var key = l.SKU + '|' + l.Unit, gid = ctx.productsBySku[l.SKU].GroupID;
+        var key = l.SKU + '|' + l.Unit, gid = groupKey(ctx.productsBySku[l.SKU]);
         var row = mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null);
         var price = pickTier(row, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid));
         if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (UNIT_TH[l.Unit] || l.Unit) + ')');
@@ -88,6 +91,6 @@ var Pricing = (function () {
   }
 
   return { DEFAULT_TIERS: DEFAULT_TIERS, TIERS: DEFAULT_TIERS, MAX_TIERS: MAX_TIERS, normTiers: normTiers, tierRanges: tierRanges, tiersFor: tiersFor,
-    mergeRow: mergeRow, pickTier: pickTier, tierQty: tierQty, priceOrder: priceOrder };
+    mergeRow: mergeRow, pickTier: pickTier, tierQty: tierQty, groupKey: groupKey, priceOrder: priceOrder };
 })();
 if (typeof module !== 'undefined') module.exports = Pricing;

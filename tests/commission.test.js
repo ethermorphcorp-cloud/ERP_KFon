@@ -12,3 +12,11 @@ test('commission steps on the group tiers when given', () => {
   const rows = C.compute(lines, products, rates, {A:[1, 6]});
   assert.equal(rows[0].PerUnit, 20);   // A box qty 5 < 6 → first tier
 });
+test('products without a Product group count on their own (key SKU:<sku>), grouped ones on the group total', () => {
+  const prods = { G1: { SKU: 'G1', GroupID: 'A' }, G2: { SKU: 'G2', GroupID: 'A' }, N1: { SKU: 'N1', GroupID: '' }, N2: { SKU: 'N2' } };
+  const ls = [{ kind: 'product', SKU: 'G1', Unit: 'box', Qty: 2 }, { kind: 'product', SKU: 'G2', Unit: 'box', Qty: 3 },
+    { kind: 'product', SKU: 'N1', Unit: 'box', Qty: 3 }, { kind: 'product', SKU: 'N2', Unit: 'box', Qty: 1 }];
+  const r = { 'A|box': [10, 20, 30], 'SKU:N1|box': [5, 6, 7], 'SKU:N2|box': [1, 2, 3] };
+  const rows = C.compute(ls, prods, r);
+  assert.deepEqual(rows.map(x => [x.GroupID, x.Qty, x.PerUnit]), [['A', 5, 30], ['SKU:N1', 3, 6], ['SKU:N2', 1, 1]]);
+});
