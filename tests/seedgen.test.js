@@ -11,7 +11,7 @@ test('volumes', () => {
   assert.equal(t.PO.length, 18); assert.equal(t.Products.length, 24); assert.equal(t.Customers.length, 45);
   assert.equal(t.FonPrices.filter(r => r.Scope.startsWith('G:')).length, 143);
   assert.equal(t.FonPrices.filter(r => r.Scope.startsWith('A:')).length, 20);
-  assert.equal(t.CoPrices.length, 28); assert.equal(t.CommissionRates.length, 6);
+  assert.equal(t.CoPrices.length, 48); assert.equal(t.CommissionRates.length, 8);   // + Standard of the 10 คุณฝน products; + one no-group product
   assert.equal(t.Expenses.length, 45);
   assert.equal(t.Adjustments.length, 9);
 });
@@ -44,4 +44,34 @@ test('every row has exactly the schema columns', () => {
     assert.ok(SCHEMA[name], 'unknown table ' + name);
     for (const r of t[name]) assert.deepEqual(Object.keys(r).sort(), SCHEMA[name].slice().sort(), name);
   }
+});
+
+/* ---- the newer shapes: sub-warehouses, products without a group, shipping, layered prices ---- */
+test('sample data has products without a Product group, and they sell', () => {
+  const none = t.Products.filter(p => !p.GroupID);
+  assert.ok(none.some(p => p.StockOwner === 'CO') && none.some(p => p.StockOwner === 'FON'), 'one per stock owner');
+  for (const p of none) assert.ok(t.SaleLines.some(l => l.SKU === p.SKU), p.SKU + ' is sold');
+  assert.ok(t.CommissionRates.some(r => r.GroupID === 'SKU:' + none.find(p => p.StockOwner === 'FON').SKU), 'own commission rate');
+});
+test('sample data uses sub-warehouses: transfers, stock left in more than one, bills from them', () => {
+  assert.equal(t.Warehouses.length, 5);
+  assert.ok(t.Transfers.length >= 5, 'transfers ' + t.Transfers.length);
+  const whs = new Set(t.Lots.filter(l => l.Entity === 'FON' && l.BottlesLeft > 0).map(l => l.WhID || 'WH-01'));
+  assert.ok(whs.size >= 3, 'warehouses holding stock: ' + [...whs]);
+  assert.ok(t.SaleLines.filter(l => l.WhID && l.WhID !== 'WH-01').length >= 20, 'lines from sub-warehouses');
+  assert.ok(t.SaleLines.every(l => !l.WhID || l.Source === 'FON'), 'only คุณฝน lines carry a warehouse');
+});
+test('sample data has the shipping list, shipping lines (one free) and Sale shipping fees', () => {
+  assert.ok(t.ShippingRates.length >= 6);
+  const names = new Set(t.ShippingRates.map(r => r.Name));
+  const ship = t.SaleLines.filter(l => l.Kind === 'other' && names.has(l.Description));
+  assert.ok(ship.length >= 10, 'shipping lines ' + ship.length);
+  assert.ok(ship.some(l => Number(l.UnitPrice) === 0), 'a free-shipping line');
+  assert.ok(t.Sales.filter(d => Number(d.ShippingFee) > 0).length >= 20, 'bills with a Sale shipping fee');
+});
+test('sample prices cover every step: warehouse, customer type, and a Standard for คุณฝน products', () => {
+  assert.ok(t.FonPrices.some(r => r.Scope.startsWith('W:')));
+  assert.ok(t.FonPrices.some(r => r.Scope.startsWith('C:')));
+  const fon = t.Products.filter(p => p.StockOwner === 'FON').map(p => p.SKU);
+  assert.ok(fon.every(s => t.CoPrices.some(r => r.SKU === s && r.R1 !== '')), 'Standard for every คุณฝน product');
 });

@@ -11,6 +11,7 @@ var SeedGen = (function () {
       Order: typeof Order !== 'undefined' ? Order : require('./Order.js'),
       Units: typeof Units !== 'undefined' ? Units : require('./Units.js'),
       DocNo: typeof DocNo !== 'undefined' ? DocNo : require('./DocNo.js'),
+      Warehouse: typeof Warehouse !== 'undefined' ? Warehouse : require('./Warehouse.js'),
       SCHEMA: typeof SCHEMA !== 'undefined' ? SCHEMA : require('./Schema.js')
     };
     return L_;
@@ -24,7 +25,11 @@ var SeedGen = (function () {
   var WEIGHTS = [14, 12, 10, 8, 7, 6, 5, 5, 4, 4, 3, 1.5, 1.5, 2, 14, 12, 10, 8, 6, 5, 4, 3, 1.5, 1.5];
   // scarce SKUs get one exact receipt: 'oos' ends at 0 bottles, a number = bottles left (under one box).
   var SCARCE = { 11: 3, 12: 5, 13: 'oos', 22: 'oos', 23: 2 };
-  var NO_GROUP_PRICE = { group: 'SG-03', idx: 5, unit: 'bottle' };   // the one missing FonPrices group row
+  var NO_GROUP_PRICE = { group: 'SG-03', idx: 5, unit: 'bottle' };
+  var NO_GROUP = [9, 21];   // one company and one คุณฝน product without a Product group
+  var WH_NAMES = ['สต๊อกคลัง', 'สต๊อกคลินิกบางนา', 'สต๊อกคลินิกลาดพร้าว', 'สต๊อกคลินิกพญาไท', 'สต๊อกร้านแยก'];   // = Master.js WAREHOUSE_DEFAULTS_
+  var SHIPPING = [['พัสดุแพคเย็น 150', 150], ['พัสดุแพคเย็น 100', 100], ['พัสดุธรรมดา 60', 60], ['INTER รถเย็น 300', 300], ['รถตู้/รถทัวร์ 350', 350],
+    ['จัดส่งฟรี', 0], ['Messenger (ระบุยอดเอง)', null], ['ค่าส่ง (รวมส่งแยก) (ระบุยอดเอง)', null]];   // = Master.js SHIPPING_DEFAULTS_   // the one missing FonPrices group row
   var CO_REFILL = { 0: [0, 3, 5], 1: [1, 3, 6], 2: [2, 4, 6], 3: [0], 4: [1], 5: [2], 6: [4], 7: [5], 8: [3], 9: [6], 10: [2] };
   var FON_REFILL = { 14: [0, 2, 4], 15: [1, 3, 4], 16: [1], 17: [0], 18: [2], 19: [3], 20: [4], 21: [2] };
   var CO_REFILL_DAYS = [14, 28, 35, 42, 56, 63, 70], FON_REFILL_DAYS = [14, 28, 42, 56, 70];
@@ -72,7 +77,7 @@ var SeedGen = (function () {
   function build(opts) {
     opts = opts || {};
     var X = lib_(), from = opts.from, to = opts.to;
-    var pre = { SO: 'SO', CO: 'CO', CS: 'CS', PO: 'PO', EX: 'EX', ADJ: 'ADJ' };
+    var pre = { SO: 'SO', CO: 'CO', CS: 'CS', PO: 'PO', EX: 'EX', ADJ: 'ADJ', TRF: 'TRF' };
     Object.keys(opts.prefix || {}).forEach(function (k) { if (opts.prefix[k]) pre[k] = String(opts.prefix[k]); });
     var rnd = rng_(opts.seed === undefined || opts.seed === null ? 1 : Number(opts.seed));
     function int(a, b) { return a + Math.floor(rnd() * (b - a + 1)); }
@@ -123,6 +128,7 @@ var SeedGen = (function () {
         BottlesPerBox: i % 6 === 5 ? 10 : (i === 7 || i === 20) ? 1 : 8, StockOwner: isCo ? 'CO' : 'FON', Active: i !== 13,
         _i: i, _cost: 80 + int(0, 12) * 10, _w: WEIGHTS[i] });
     }
+    NO_GROUP.forEach(function (i) { products[i].GroupID = ''; });   // counted on their own quantity (tiers and commission)
     var bySku = {};
     products.forEach(function (p) { bySku[p.SKU] = p; });
     var CO_IDX = [], FON_IDX = [];
@@ -134,6 +140,9 @@ var SeedGen = (function () {
       { VendorID: 'VEN-004', Name: 'ร้าน สกินแคร์โฮลเซล', Phone: '089-444-5566', Active: true }];
     var clinics = [{ ClinicID: 'CL-001', Name: 'คลินิกสวยใส', Active: true }, { ClinicID: 'CL-002', Name: 'คลินิกหมอเก่ง', Active: true },
       { ClinicID: 'CL-003', Name: 'คลินิกผิวดี', Active: true }];
+    var warehouses = WH_NAMES.map(function (n, k) { return { ID: 'WH-0' + (k + 1), Name: n, Active: true }; });
+    var SUB_WH = warehouses.slice(1).map(function (w) { return w.ID; });
+    var shippingRates = SHIPPING.map(function (s, k) { return { ID: 'SHP-' + pad_(k + 1, 2), Name: s[0], Price: s[1], Active: true }; });
     var saleGroups = [{ GroupID: 'SG-01', Name: 'Sale group 1' }, { GroupID: 'SG-02', Name: 'Sale group 2' }, { GroupID: 'SG-03', Name: 'Sale group 3' }];
     var agentNames = ['Sale แพร', 'Sale ต้น', 'Sale นิด', 'Sale บอย', 'Sale ฝ้าย', 'Sale เจ', 'Sale โอ๊ต', 'Sale มิ้นท์'];
     var agents = agentNames.map(function (n, k) {
@@ -175,6 +184,14 @@ var SeedGen = (function () {
         coPrices.push(row);
       });
     });
+    FON_IDX.forEach(function (idx) {   // Standard for คุณฝน's own products: the last step of the price lookup
+      var p = products[idx];
+      ['box', 'bottle'].forEach(function (u) {
+        var r1 = r10_(p._cost * 2.0 * unitN(p, u) * unitF(p, u)), row = { SKU: p.SKU, Unit: u, StdCost: '', KFon: '' };
+        ['R1', 'R3', 'R5', 'R10', 'R15', 'R20'].forEach(function (c, t) { row[c] = r10_(r1 * MULT[t]); });
+        coPrices.push(row);
+      });
+    });
     var GF = { 'SG-01': 1, 'SG-02': 0.97, 'SG-03': 0.95 }, TCOLS = ['T1', 'T3', 'T5', 'T10', 'T15', 'T20'];
     var fonPrices = [], groupCells = {};
     saleGroups.forEach(function (g) {
@@ -199,6 +216,23 @@ var SeedGen = (function () {
         fonPrices.push(row);
       }
     });
+    // a warehouse with its own price (ลาดพร้าว sells a few products dearer), and company prices by customer type
+    [14, 15, 16, 18].forEach(function (idx) {
+      var p = products[idx];
+      ['box', 'bottle'].forEach(function (u) {
+        var g = groupCells['SG-01|' + p.SKU + '|' + u], row = { Scope: 'W:WH-03', SKU: p.SKU, Unit: u };
+        TCOLS.forEach(function (c, t) { row[c] = t < 3 ? (u === 'box' ? r10_(g[t] * 1.08) : r5_(g[t] * 1.08)) : null; });
+        fonPrices.push(row);
+      });
+    });
+    coPrices.filter(function (r) { return bySku[r.SKU].StockOwner === 'CO'; }).forEach(function (r) {
+      [['ตัวแทน', 0.85], ['คลินิก', 0.9]].forEach(function (ct, k) {
+        if (k === 1 && bySku[r.SKU]._i % 2) return;   // clinics get a price on half of the products; the rest use Standard
+        var row = { Scope: 'C:' + ct[0], SKU: r.SKU, Unit: r.Unit };
+        TCOLS.forEach(function (c, t) { var v = r[['R1', 'R3', 'R5', 'R10', 'R15', 'R20'][t]]; row[c] = v ? r10_(v * ct[1]) : null; });
+        fonPrices.push(row);
+      });
+    });
     var fonCosts = [];
     FON_IDX.forEach(function (idx) {
       var p = products[idx], b = 5 * int(1, 4);
@@ -215,18 +249,29 @@ var SeedGen = (function () {
       });
     });
 
+    NO_GROUP.forEach(function (i) {
+      if (products[i].StockOwner !== 'FON') return;
+      ['box', 'bottle'].forEach(function (u, j) {
+        var row = { GroupID: 'SKU:' + products[i].SKU, Unit: u };
+        TCOLS.forEach(function (c, t) { row[c] = [[12, 13, 14, 15, 16, 18], [1.5, 1.5, 2, 2, 2.5, 3]][j][t]; });
+        commissionRates.push(row);
+      });
+    });
+
     // engine lookups, shaped like Prices.js loaders
     var retailRows = {}, kfon = {}, rates = {};
     coPrices.forEach(function (r) { retailRows[r.SKU + '|' + r.Unit] = ['R1', 'R3', 'R5', 'R10', 'R15', 'R20'].map(function (c) { return r[c]; }); kfon[r.SKU + '|' + r.Unit] = r.KFon; });
     commissionRates.forEach(function (r) { rates[r.GroupID + '|' + r.Unit] = TCOLS.map(function (c) { return r[c]; }); });
-    function priceCtx(groupId, agentId) {
-      var a = {}, g = {};
-      fonPrices.forEach(function (r) {
-        var cells = TCOLS.map(function (c) { return r[c]; });
-        if (agentId && r.Scope === 'A:' + agentId) a[r.SKU + '|' + r.Unit] = cells;
-        if (r.Scope === 'G:' + groupId) g[r.SKU + '|' + r.Unit] = cells;
-      });
-      return { agentRows: a, groupRows: g, productsBySku: bySku };
+    var scopeRows = {};
+    fonPrices.forEach(function (r) { (scopeRows[r.Scope] = scopeRows[r.Scope] || {})[r.SKU + '|' + r.Unit] = TCOLS.map(function (c) { return r[c]; }); });
+    /* the app's lookup (Prices.js loadPriceLayers_): the line's warehouse → the Sale (A over G) or the customer type → Standard */
+    function priceCtx(b) {
+      var at = function (scope, key) { return (scopeRows[scope] || {})[key] || null; };
+      return { productsBySku: bySku, layersFor: function (l, key) {
+        var a = b.type === 'SO' ? at('A:' + b.agent, key) : null, g = b.type === 'SO' ? at('G:' + b.group, key) : null;
+        var mid = b.type === 'SO' ? (a || g ? X.Pricing.mergeRow(a, g) : null) : at('C:' + b.custType, key);
+        return [l.WhID ? at('W:' + l.WhID, key) : null, mid, retailRows[key] || null];
+      } };
     }
 
     /* ---------- pass 1: what happens (bills, lines, cancels, deliveries, adjustments) ---------- */
@@ -270,9 +315,9 @@ var SeedGen = (function () {
     shuffle(bills.filter(function (b) { return b.type === 'SO' && !b.cancel; })).slice(0, 15).forEach(function (b) { b.other = true; });
     shuffle(bills.filter(function (b) { return b.type === 'CO' && !b.cancel; })).slice(0, 5).forEach(function (b) { b.other = true; });
 
-    var OTHER_DESC = ['ค่าส่งด่วน', 'ค่าแพ็คกล่องของขวัญ', 'ค่าส่ง EMS', 'ค่าบริการจัดชุดโปรโมชั่น'];
+    var OTHER_DESC = ['ค่าแพ็คกล่องของขวัญ', 'ค่าบริการจัดชุดโปรโมชั่น', 'ค่าการ์ดอวยพร'];
     var REASONS = ['ลูกค้ายกเลิกออเดอร์', 'คีย์รายการผิด', 'ลูกค้าเปลี่ยนสินค้า', 'ซ้ำกับบิลอื่น'];
-    var newK = 0;
+    var newK = 0, shipK = 0;
     bills.forEach(function (b) {
       if (b.type === 'SO') {
         if (b.role === 'new') {
@@ -289,8 +334,11 @@ var SeedGen = (function () {
         b.by = wpick([users[0], users[2], users[3]], [30, 40, 30]);
         // 28% of bills are FON-stock only, the rest 76% company-stock lines: ≈55% CO lines overall and ≈250 CS documents
         if (!b.mustCO && chance(0.28)) b.noCO = true;
+        b.wh = chance(0.2) ? pick(SUB_WH) : 'WH-01';   // which of คุณฝน's warehouses the bill's own-stock lines come from
       } else {
-        b.customer = wpick(buyers, buyerW).CustomerID;
+        var cb = wpick(buyers, buyerW);
+        b.customer = cb.CustomerID;
+        b.custType = cb.Type;
         b.by = wpick([users[1], users[3]], [60, 40]);
       }
       b.method = wpick(['TRANSFER', 'CASH', 'CREDIT', 'OTHER'], [50, 20, 25, 5]);
@@ -318,8 +366,15 @@ var SeedGen = (function () {
           break;
         }
       }
-      if (b.other) { var up = int(10, 50) * 10; lines.push({ kind: 'other', SKU: '', Unit: '', Description: pick(OTHER_DESC), Qty: 1, UnitPrice: up, UnitCost: Math.round(up * 0.6), ClinicBorrow: false, ClinicID: '' }); }
+      if (b.other) {
+        var sr = chance(0.7) ? pick(shippingRates) : null;
+        if (sr && shipK++ % 5 === 0) sr = shippingRates.filter(function (x) { return x.Price === 0; })[0];   // every 5th is free shipping   // most extra lines are shipping picked from Setting → ค่าขนส่ง
+        var up = sr ? (sr.Price === null ? int(8, 30) * 10 : sr.Price) : int(10, 50) * 10;
+        lines.push({ kind: 'other', SKU: '', Unit: '', Description: sr ? sr.Name : pick(OTHER_DESC), Qty: 1, UnitPrice: up, UnitCost: sr ? Math.round(up * 0.8) : Math.round(up * 0.6), ClinicBorrow: false, ClinicID: '' });
+      }
+      if (b.type === 'SO' && !b.cancel && chance(0.12)) { var sf = pick(shippingRates.filter(function (r) { return r.Price !== 0; })); b.shipFee = sf.Price === null ? int(8, 30) * 10 : sf.Price; }
       if (b.role === 'clinic') { lines[0].ClinicBorrow = true; lines[0].ClinicID = pick(clinics).ClinicID; }
+      lines.forEach(function (l) { l.WhID = l.kind === 'product' && !l.ClinicBorrow && products[l._i].StockOwner === 'FON' ? b.wh || 'WH-01' : ''; });
       lines.forEach(function (l) {
         l.DeliveryDate = min_(add_(b.date, int(0, 3)), to);
         l.DeliveredAt = '';
@@ -410,6 +465,35 @@ var SeedGen = (function () {
     function move(stamp, m) {
       moves.push({ MoveID: 'MV-' + pad_(next('MOVE'), 7), Date: stamp, Entity: m.Entity, SKU: m.SKU, LotID: m.LotID, Bottles: m.Bottles, Type: m.Type, RefDoc: m.RefDoc });
     }
+    var trfRows = [];
+    function whOf(l) { return l.WhID || 'WH-01'; }
+    function inWh(ent, sku, wh) { return lots.filter(function (x) { return x.Entity === ent && x.SKU === sku && x.BottlesLeft > 0 && (ent !== 'FON' || whOf(x) === wh); }); }
+    function lotOrder(a, b) { return a.ReceivedDate === b.ReceivedDate ? (a.LotID < b.LotID ? -1 : 1) : (a.ReceivedDate < b.ReceivedDate ? -1 : 1); }
+    /* move bottles of a คุณฝน product between warehouses, like transferStock: oldest lots first, new lots keep cost and dates */
+    function transfer(stamp, sku, from, toWh, bottles, note) {
+      var d = stamp.slice(0, 10), ym = ym_(d), src = inWh('FON', sku, from).sort(lotOrder);
+      if (!bottles || sum_(src, function (l) { return l.BottlesLeft; }) < bottles) return 0;
+      var docNo = X.DocNo.format(pre.TRF, ym, next('TRF' + ym)), n = X.Fifo.allocate(src, bottles).allocations.length, ids = [];
+      for (var k = 0; k < n; k++) ids.push(X.DocNo.lot(ym.slice(2), next('LOT' + ym)));
+      var r = X.Warehouse.transfer(src, bottles, toWh === 'WH-01' ? '' : toWh, ids, docNo);
+      r.lots.forEach(function (x) { lotById[x.LotID].BottlesLeft = x.BottlesLeft; });
+      r.created.forEach(function (x, k) {
+        x.ReceivedDate = String(x.ReceivedDate); lots.push(x); lotById[x.LotID] = x;
+        move(stamp, { Entity: 'FON', SKU: sku, LotID: r.allocations[k].LotID, Bottles: -r.allocations[k].Bottles, Type: 'TRANSFER_OUT', RefDoc: docNo });
+        move(stamp, { Entity: 'FON', SKU: sku, LotID: x.LotID, Bottles: x.BottlesIn, Type: 'TRANSFER_IN', RefDoc: docNo });
+      });
+      trfRows.push({ DocNo: docNo, Date: d, Entity: 'FON', SKU: sku, FromWh: from, ToWh: toWh, Bottles: bottles, Note: note || '', By: FON_U.Name });
+      return bottles;
+    }
+    /* a warehouse short of what a line needs is topped up from the others first (main warehouse first) */
+    function ensure(stamp, sku, wh, need) {
+      var have = sum_(inWh('FON', sku, wh), function (l) { return l.BottlesLeft; });
+      ['WH-01'].concat(SUB_WH).forEach(function (w) {
+        if (have >= need || w === wh) return;
+        var can = Math.min(need - have, sum_(inWh('FON', sku, w), function (l) { return l.BottlesLeft; }));
+        if (can > 0) have += transfer(stamp, sku, w, wh, can, wh === 'WH-01' ? 'ย้ายของกลับคลังหลัก' : 'เติมของให้ ' + WH_NAMES[Number(wh.slice(3)) - 1]);
+      });
+    }
     function pay(docNo, date, amount, method, note, by) { pays.push({ DocNo: docNo, Date: date, Amount: r2_(amount), Method: method, Note: note || '', By: by }); }
 
     pos.slice().sort(function (a, b) { return a.Date < b.Date ? -1 : a.Date > b.Date ? 1 : 0; }).forEach(function (po) {
@@ -449,6 +533,14 @@ var SeedGen = (function () {
           first = first || lot;
         });
       });
+      // 1b. stock sent out to the clinics' and the shop's warehouses every ~2 weeks
+      var wi = W.indexOf(d);
+      if (wi > 0 && wi % 12 === 6) [14, 15, 16, 17, 18, 19, 20, 21].forEach(function (idx, k) {
+        if ((wi / 6 + k) % 3) return;
+        var p = products[idx], main = sum_(inWh('FON', p.SKU, 'WH-01'), function (l) { return l.BottlesLeft; });
+        var n = Math.min(2 * p.BottlesPerBox, Math.floor(main * 0.3));
+        if (n > 0) transfer(d + ' 09:30:00', p.SKU, 'WH-01', SUB_WH[(wi / 6 + k) % SUB_WH.length], n, 'ส่งของไปคลังย่อย');
+      });
       // 2. sales
       bills.filter(function (b) { return b.date === d; }).forEach(function (b, bi) {
         var stamp = d + ' ' + pad_(10 + Math.floor(bi / 6), 2) + ':' + pad_((bi % 6) * 9 + 3, 2) + ':00';
@@ -456,9 +548,9 @@ var SeedGen = (function () {
           var p = l.kind === 'product' ? products[l._i] : null;
           return { kind: l.kind, SKU: l.SKU, Unit: l.Unit, Qty: l.Qty, UnitPrice: l.UnitPrice, UnitCost: l.UnitCost, Description: l.Description || '',
             DeliveryDate: l.DeliveryDate, DeliveredAt: l.DeliveredAt, ReturnedAt: l.ReturnedAt, Note: '', ClinicBorrow: l.ClinicBorrow, ClinicID: l.ClinicID,
-            Source: p ? p.StockOwner : '' };
+            Source: p ? p.StockOwner : '', WhID: l.WhID || '' };
         });
-        var ctx = b.type === 'SO' ? priceCtx(b.group, b.agent) : { agentRows: {}, groupRows: retailRows, productsBySku: bySku };
+        var ctx = priceCtx(b);
         var priced = X.Pricing.priceOrder(lines, ctx);
         var sub = r2_(sum_(priced, function (l) { return l.Amount; }));
         var tot = X.Order.totals(priced, b.discount < sub ? b.discount : 0);
@@ -466,7 +558,9 @@ var SeedGen = (function () {
         priced.forEach(function (l) {
           if (l.kind === 'other') { l.UnitCost = Number(l.UnitCost); l.CostTotal = r2_(l.UnitCost * l.Qty); l.AllocJSON = ''; return; }
           var p = bySku[l.SKU], bottles = X.Units.toBottles(l.Qty, l.Unit, p.BottlesPerBox);
-          var pool = lots.filter(function (x) { return x.Entity === l.Source && x.SKU === l.SKU && x.BottlesLeft > 0; });
+          var wh = l.Source === 'FON' ? l.WhID || 'WH-01' : '';
+          if (wh) ensure(stamp, l.SKU, wh, bottles);
+          var pool = inWh(l.Source, l.SKU, wh);
           var res = X.Fifo.allocate(pool, bottles);
           res.lots.forEach(function (x) { lotById[x.LotID].BottlesLeft = x.BottlesLeft; });
           l.Alloc = res.allocations;
@@ -490,7 +584,7 @@ var SeedGen = (function () {
         b.csNo = hasCo ? X.DocNo.format(pre.CS, ym, n) : '';
         b.head = { DocNo: b.docNo, Type: b.type, Entity: b.type === 'SO' ? 'FON' : 'CO', Date: d, CustomerID: customerId, AgentID: b.agent || '',
           GroupID: b.group || '', CreatedBy: b.by.Name, Subtotal: tot.Subtotal, Discount: tot.Discount, Total: tot.Total,
-          CostTotal: r2_(sum_(priced, function (l) { return l.CostTotal; })), PayMethod: b.method, PayNote: b.payNote, Status: 'OPEN', LinkedDoc: b.csNo, Note: '' };
+          CostTotal: r2_(sum_(priced, function (l) { return l.CostTotal; })), PayMethod: b.method, PayNote: b.payNote, Status: 'OPEN', LinkedDoc: b.csNo, Note: '', ShippingFee: b.shipFee || 0 };
         sales.push(b.head);
         if (hasCo) {
           b.csHead = { DocNo: b.csNo, Type: 'CS', Entity: 'CO', Date: d, CustomerID: '', AgentID: '', GroupID: '', CreatedBy: b.by.Name,
@@ -502,7 +596,7 @@ var SeedGen = (function () {
           var row = { DocNo: b.docNo, LineNo: k + 1, Kind: l.kind, SKU: l.kind === 'product' ? l.SKU : '', Unit: l.kind === 'product' ? l.Unit : '',
             Description: l.Description, Qty: l.Qty, UnitPrice: l.UnitPrice, Amount: l.Amount, UnitCost: l.UnitCost, CostTotal: l.CostTotal,
             Source: l.Source, DeliveryDate: l.DeliveryDate, DeliveredAt: l.DeliveredAt, Note: l.Note, ClinicBorrow: l.ClinicBorrow, ClinicID: l.ClinicID,
-            ReturnedAt: l.ReturnedAt, AllocJSON: l.AllocJSON };
+            ReturnedAt: l.ReturnedAt, AllocJSON: l.AllocJSON, WhID: l.kind === 'product' && l.Source === 'FON' ? l.WhID || 'WH-01' : '' };
           saleLines.push(row);
           if (l.Alloc) {
             bookedLines.push({ bill: b, row: row, bottles: l.Bottles });
@@ -521,7 +615,8 @@ var SeedGen = (function () {
       adjPlan.forEach(function (a) {
         if (a.date !== d) return;
         var p = products[a.i], ent = p.StockOwner, stamp = d + ' 17:30:00', who = ent === 'CO' ? CO_U.Name : FON_U.Name;
-        var skuLots = lots.filter(function (l) { return l.Entity === ent && l.SKU === p.SKU; });
+        if (ent === 'FON' && a.d < 0) ensure(stamp, p.SKU, 'WH-01', -a.d);   // counts and write-offs are done in the main warehouse
+        var skuLots = lots.filter(function (l) { return l.Entity === ent && l.SKU === p.SKU && whOf(l) === 'WH-01'; });
         var system = sum_(skuLots, function (l) { return l.BottlesLeft; }), reserved = reservedAt(ent, p.SKU, stamp);
         var docNo = X.DocNo.format(pre.ADJ, ym, next('ADJ' + ym));
         if (a.d > 0) {
@@ -641,7 +736,9 @@ var SeedGen = (function () {
       po.lines.forEach(function (l) { if (l.LotID) l.Expiry = lotExpiry[l.LotID]; poLines.push(l); });
     });
 
+    lots.forEach(function (l) { if (!l.WhID) l.WhID = ''; });
     var tables = {
+      Warehouses: warehouses, ShippingRates: shippingRates, Transfers: trfRows,
       Users: users, Categories: categories, Brands: brands, ProductGroups: groups, ExpenseCategories: expenseCats, Products: products,
       Vendors: vendors, Customers: customers.concat(newCustomers), Clinics: clinics, SaleGroups: saleGroups, SaleAgents: agents,
       CoPrices: coPrices, FonCosts: fonCosts, FonPrices: fonPrices, CommissionRates: commissionRates,
@@ -669,8 +766,9 @@ var SeedGen = (function () {
     t.Lots.forEach(function (l) {
       if (l.BottlesLeft < 0) err('Lot ' + l.LotID + ': BottlesLeft < 0');
       var mv = movesBy[l.LotID] || [];
-      var ins = sum_(mv.filter(function (m) { return m.Type === 'PO_IN' || m.Type === 'ADJ_IN'; }), function (m) { return m.Bottles; });
-      var rest = sum_(mv.filter(function (m) { return m.Type !== 'PO_IN' && m.Type !== 'ADJ_IN'; }), function (m) { return m.Bottles; });
+      var isIn = function (m) { return m.Type === 'PO_IN' || m.Type === 'ADJ_IN' || m.Type === 'TRANSFER_IN'; };
+      var ins = sum_(mv.filter(isIn), function (m) { return m.Bottles; });
+      var rest = sum_(mv.filter(function (m) { return !isIn(m); }), function (m) { return m.Bottles; });
       if (ins !== l.BottlesIn) err('Lot ' + l.LotID + ': BottlesIn ' + l.BottlesIn + ' ≠ receipt moves ' + ins);
       if (l.BottlesLeft !== l.BottlesIn + rest) err('Lot ' + l.LotID + ': BottlesLeft ' + l.BottlesLeft + ' ≠ BottlesIn + StockMoves ' + (l.BottlesIn + rest));
       var k = l.Entity + '|' + l.SKU;

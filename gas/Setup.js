@@ -88,7 +88,9 @@ function seedDemoData() {
 }
 
 /* ---------- 3-month demo data (Task 17) ---------- */
-var DEMO_TX_TABLES_ = ['PO', 'POLines', 'Lots', 'StockMoves', 'Adjustments', 'Sales', 'SaleLines', 'Commissions', 'Payments', 'Expenses', 'ExpenseLines'];
+var DEMO_TX_TABLES_ = ['PO', 'POLines', 'Lots', 'StockMoves', 'Adjustments', 'Sales', 'SaleLines', 'Commissions', 'Payments', 'Expenses', 'ExpenseLines', 'Transfers'];
+/* filled only when still empty: the app also starts them with the same defaults the first time it is opened, and they are settings the user edits */
+var DEMO_FILL_TABLES_ = ['Warehouses', 'ShippingRates'];
 var DEMO_MASTER_TABLES_ = ['Categories', 'Brands', 'ProductGroups', 'Products', 'Vendors', 'Customers', 'Clinics', 'SaleGroups', 'SaleAgents',
   'CoPrices', 'FonCosts', 'FonPrices', 'CommissionRates'];
 var DEMO_USERNAMES_ = ['co_admin', 'staff1', 'staff2', 'staff3'];
@@ -153,6 +155,7 @@ function seedDemoData3m(seed) {
 
   appendRows_('Users', newUsers);
   appendRows_('ExpenseCategories', newCats);
+  DEMO_FILL_TABLES_.forEach(function (n) { if (getRows_(n).length) log.push(n + ': มีอยู่แล้ว ไม่เพิ่ม'); else { appendRows_(n, t[n]); log.push(n + ': +' + t[n].length); } });
   DEMO_MASTER_TABLES_.concat(DEMO_TX_TABLES_).forEach(function (n) { appendRows_(n, t[n]); log.push(n + ': +' + t[n].length); });
 
   // running numbers continue after the seeded documents
