@@ -228,7 +228,7 @@ Pages.Sell = {
         if (l.kind === 'other') { l.price = Number(l.UnitPrice) || 0; l.amount = l.price * (Number(l.Qty) || 0); return; }
         if (!l.SKU) { l.price = 0; l.amount = 0; return; }
         var pr = st.prices[l.Unit][l.SKU] || {}, pp = products[l.SKU] || {}, wh = pp.StockOwner === 'FON' && !l.ClinicBorrow ? (l.WhID || 'WH-01') : '';
-        var q = tq[gkey(pp) + '|' + l.Unit] || 0, hit = SaleTier.layer([wh && pr.wh ? pr.wh[wh] : null, pr.mid, pr.std], Math.max(q, 1), tiersOf(gkey(pp)));
+        var q = tq[gkey(pp) + '|' + l.Unit] || 0, hit = SaleTier.layer([wh && pr.wh ? pr.wh[wh] : null, pr.mid, pr.std], Math.max(q, 1), tiersOf(gkey(pp), l.Unit));
         l.src = hit ? ['ราคาคลัง ' + nameOf(m.warehouses, 'ID', wh), st.type === 'SO' ? 'ราคา Sale' : 'ราคา' + custType(), 'Standard'][hit.layer] : '';
         if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + esc(unitName(l.SKU, l.Unit)) + ')' : ''; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
@@ -292,7 +292,7 @@ Pages.Sell = {
     var drawSum = function () {
       var tq = preview();
       $('#sTiers', md).innerHTML = Object.keys(tq).map(function (k) {
-        var parts = k.split('|'), q = tq[k], mins = tiersOf(parts[0]), ti = mins.filter(function (x) { return x <= q; }).length - 1;
+        var parts = k.split('|'), q = tq[k], mins = tiersOf(parts[0], parts[1]), ti = mins.filter(function (x) { return x <= q; }).length - 1;
         return '<span class="tier-chip">' + esc(nameOf(m.groups, 'ID', parts[0])) + ' · ' + UNIT_LABEL[parts[1]] + ' รวม ' + q + ' → ใช้ราคาขั้น ' + (ti + 1) + ' (' + tierLabel(mins, Math.max(ti, 0)) + ')</span>';
       }).join('');
       var sub = st.lines.reduce(function (a, l) { return a + (l.amount || 0); }, 0);
@@ -301,7 +301,7 @@ Pages.Sell = {
       var comm = null;
       if (st.type === 'SO' && st.rates) {
         comm = 0;
-        Object.keys(tq).forEach(function (k) { var h = SaleTier.pick(st.rates[k], tq[k], tiersOf(k.split('|')[0])); if (h) comm += h.price * tq[k]; });
+        Object.keys(tq).forEach(function (k) { var h = SaleTier.pick(st.rates[k], tq[k], tiersOf(k.split('|')[0], k.split('|')[1])); if (h) comm += h.price * tq[k]; });
       }
       var custName = st.newCust ? ($('#sCust', md) ? $('#sCust', md).value.trim() : '') : '';
       $('#sSumL', md).innerHTML =

@@ -10,5 +10,5 @@ test('price tables carry all six tiers', () => {
 test('price tables have ten tier slots and PriceTiers holds the tiers per group', () => {
   for (const t of ['FonPrices','CommissionRates']) for (const c of ['T_7','T_8','T_9','T_10']) assert.ok(SCHEMA[t].includes(c), t + ' ' + c);
   for (const c of ['R_7','R_8','R_9','R_10']) assert.ok(SCHEMA.CoPrices.includes(c));
-  assert.deepEqual(SCHEMA.PriceTiers, ['GroupID','Mins']);
+  assert.deepEqual(SCHEMA.PriceTiers, ['GroupID','Mins','Unit']);
 });

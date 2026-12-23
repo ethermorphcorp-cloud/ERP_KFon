@@ -82,7 +82,8 @@ var MAX_TIERS = 10;
 /** Active sub-warehouses of คุณฝน's stock (Setting → คลังย่อย), main warehouse first. */
 function whList() { return ((State.master && State.master.warehouses) || []).filter(function (w) { return w.Active !== false; }); }
 function gkey(p) { return p && p.GroupID ? String(p.GroupID) : 'SKU:' + (p ? p.SKU : ''); }
-function tiersOf(groupId) { var t = (State.master && State.master.tiers) || {}; return t[groupId] && t[groupId].length ? t[groupId] : TIERS; }
+/** A Product group's tiers for one unit: the unit's own list, else the group's shared list, else the default. */
+function tiersOf(groupId, unit) { var t = (State.master && State.master.tiers) || {}, l = (unit && t[groupId + '|' + unit]) || t[groupId]; return l && l.length ? l : TIERS; }
 /** '1–2', '5', '20+' for tier i of a list. */
 function tierLabel(mins, i) { var mx = i + 1 < mins.length ? mins[i + 1] - 1 : null; return mx === null ? mins[i] + '+' : mx === mins[i] ? String(mins[i]) : mins[i] + '–' + mx; }
 

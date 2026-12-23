@@ -27,9 +27,9 @@ var Pricing = (function () {
     return mins.map(function (m, i) { return { min: m, max: i + 1 < mins.length ? mins[i + 1] - 1 : null }; });
   }
 
-  /** The tiers of a Product group, or the default. */
-  function tiersFor(tiersByGroup, groupId) {
-    var t = tiersByGroup && tiersByGroup[groupId];
+  /** The tiers of a Product group for one unit: its own list ("group|unit"), else the group's shared list, else the default. */
+  function tiersFor(tiersByGroup, groupId, unit) {
+    var t = tiersByGroup && ((unit && tiersByGroup[groupId + '|' + unit]) || tiersByGroup[groupId]);
     return t && t.length ? t : DEFAULT_TIERS;
   }
 
@@ -92,7 +92,7 @@ var Pricing = (function () {
       if (l.kind === 'product') {
         var key = l.SKU + '|' + l.Unit, gid = groupKey(ctx.productsBySku[l.SKU]);
         var layers = ctx.layersFor ? ctx.layersFor(l, key) : [mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null)];
-        var hit = layerPrice(layers, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid)), price = hit ? hit.price : null;
+        var hit = layerPrice(layers, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid, l.Unit)), price = hit ? hit.price : null;
         if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (String(((ctx.productsBySku || {})[l.SKU] || {})[l.Unit === 'box' ? 'BigUnit' : 'SmallUnit'] || '').trim() || UNIT_TH[l.Unit] || l.Unit) + ')');
         c.UnitPrice = price;
       } else {

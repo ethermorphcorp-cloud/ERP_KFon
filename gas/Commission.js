@@ -7,7 +7,7 @@ var Commission = (function () {
   function compute(lines, productsBySku, rates, tiers) {
     var tq = P_().tierQty(lines, productsBySku), out = [];
     Object.keys(tq).forEach(function (k) {
-      var per = P_().pickTier((rates || {})[k] || null, tq[k], P_().tiersFor(tiers, k.split('|')[0]));
+      var per = P_().pickTier((rates || {})[k] || null, tq[k], P_().tiersFor(tiers, k.split('|')[0], k.split('|')[1]));
       if (!per) return;
       var parts = k.split('|');
       out.push({ GroupID: parts[0], Unit: parts[1], Qty: tq[k], PerUnit: per, Amount: round2_(per * tq[k]) });

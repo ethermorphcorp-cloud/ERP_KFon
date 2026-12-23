@@ -147,8 +147,8 @@ Pages.PriceList = {
         'FON:cost': ['ต้นทุน' + ENTITY_LABEL.FON, 'ต้นทุนจาก' + ENTITY_LABEL.CO + 'ดึงจาก "ขาย' + ENTITY_LABEL.FON + '" อัตโนมัติ ส่วนสินค้าจากผู้ขายอื่นกรอกต้นทุนเองได้ที่นี่', 'coins'],
         'FON:std': ['ราคา Standard (' + ENTITY_LABEL.FON + ')', 'ขั้นสุดท้ายของการดึงราคาในบิล: 1) ราคาคลัง → 2) ราคาตาม Sale group / Sale → 3) ราคา Standard · สินค้าที่ไม่อยู่ใน Price list ให้กรอกราคาขายและราคาทุนเองในบิล', 'price'],
         'FON:comm': ['ค่าคอมแอดมิน', 'บาทต่อหน่วยตามขั้นจำนวนของ Product group ในบิล จ่ายให้แอดมินที่สร้างบิล', 'percent'],
-        'CO:tiers': ['ขั้นบันไดราคา', 'กำหนดจำนวนขั้นและจำนวนขั้นต่ำของแต่ละขั้น แยกตาม Product group · ใช้กับราคา' + ENTITY_LABEL.CO + ' ราคา' + ENTITY_LABEL.FON + ' และค่าคอม · ขั้นสุดท้ายคือ “ขึ้นไป”', 'layers'],
-        'FON:tiers': ['ขั้นบันไดราคา', 'กำหนดจำนวนขั้นและจำนวนขั้นต่ำของแต่ละขั้น แยกตาม Product group · ใช้กับราคา' + ENTITY_LABEL.CO + ' ราคา' + ENTITY_LABEL.FON + ' และค่าคอม · ขั้นสุดท้ายคือ “ขึ้นไป”', 'layers']
+        'CO:tiers': ['ขั้นบันไดราคา', 'กำหนดจำนวนขั้นและจำนวนขั้นต่ำของแต่ละขั้น แยกตาม Product group และหน่วย (หน่วยใหญ่ / หน่วยย่อย) · ใช้กับราคา' + ENTITY_LABEL.CO + ' ราคา' + ENTITY_LABEL.FON + ' และค่าคอม · ขั้นสุดท้ายคือ “ขึ้นไป”', 'layers'],
+        'FON:tiers': ['ขั้นบันไดราคา', 'กำหนดจำนวนขั้นและจำนวนขั้นต่ำของแต่ละขั้น แยกตาม Product group และหน่วย (หน่วยใหญ่ / หน่วยย่อย) · ใช้กับราคา' + ENTITY_LABEL.CO + ' ราคา' + ENTITY_LABEL.FON + ' และค่าคอม · ขั้นสุดท้ายคือ “ขึ้นไป”', 'layers']
       }[st.owner + ':' + st.type] || ['ราคา', '', 'price'];
       html += '<div class="rt-card pl-info"><span class="ic">' + icon(info[2]) + '</span><div><h3>' + esc(info[0]) + '</h3><p>' + esc(info[1]) + '</p></div></div>';
     }
@@ -193,12 +193,12 @@ Pages.PriceList = {
     var editable = st.type === 'tiers' || st.type === 'wh' || st.type === 'std' ? State.user.role === 'super' : this.canEdit() && (st.owner === 'CO' || State.user.role === 'super');
     $('#plSave', el).hidden = !editable;
     $('#plCopy', el).hidden = !(editable && st.owner === 'FON' && st.type === 'sell' && st.group);
-    $('#plUnit', el).style.display = (st.owner === 'FON' && st.type === 'cost') || st.type === 'tiers' ? 'none' : '';
+    $('#plUnit', el).style.display = st.owner === 'FON' && st.type === 'cost' ? 'none' : '';
     $('#plSearch', el).style.display = st.type === 'tiers' ? 'none' : '';
     var p;
     if (st.type === 'tiers') {
       $('#plTable', el).innerHTML = skelTable(6);
-      api('getPriceTiers').then(function (rows) { self.rows = rows; self.drawTiers(el, editable); }, function (e) { $('#plTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
+      api('getPriceTiers', st.unit).then(function (rows) { self.rows = rows; self.drawTiers(el, editable); }, function (e) { $('#plTable', el).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; });
       return;
     }
     if (this.scopeTable()) {
@@ -221,13 +221,13 @@ Pages.PriceList = {
   drawTable: function (el, editable) {
     var st = this.st, rows = this.rows || [], self = this, m = State.master, html = '', foot = '', legend = '';
     /* each Product group has its own tiers: columns are ขั้น 1..N (N = the most tiers shown); a range row above each group says what each column means */
-    var nT = rows.reduce(function (a, r) { return Math.max(a, tiersOf(r.GroupID).length); }, 1), cols = []; for (var ci = 0; ci < nT; ci++) cols.push(ci);
+    var nT = rows.reduce(function (a, r) { return Math.max(a, tiersOf(r.GroupID, st.unit).length); }, 1), cols = []; for (var ci = 0; ci < nT; ci++) cols.push(ci);
     var tierHead = cols.map(function (c) { return '<th class="num">ขั้น ' + (c + 1) + '</th>'; }).join('');
-    var tierCells = function (r, cell) { var mins = tiersOf(r.GroupID); return cols.map(function (c) { return c < mins.length ? '<td class="num">' + cell(c, tierLabel(mins, c)) + '</td>' : '<td class="num pl-na" aria-hidden="true">–</td>'; }).join(''); };
+    var tierCells = function (r, cell) { var mins = tiersOf(r.GroupID, st.unit); return cols.map(function (c) { return c < mins.length ? '<td class="num">' + cell(c, tierLabel(mins, c)) + '</td>' : '<td class="num pl-na" aria-hidden="true">–</td>'; }).join(''); };
     var rngRow = function (r, i, extra) {   // group cell (spans the range row and the group's products) + ranges
       if (i > 0 && rows[i - 1].GroupID === r.GroupID) return '';
       var n = 1; while (rows[i + n] && rows[i + n].GroupID === r.GroupID) n++;
-      var mins = tiersOf(r.GroupID);
+      var mins = tiersOf(r.GroupID, st.unit);
       return '<tr class="pl-rng-row"><td rowspan="' + (n + 1) + '">' + esc(gname(r.GroupID)) + '</td><td>ช่วงจำนวน (' + UNIT_LABEL[st.unit] + ')</td>' + cols.map(function (c) { return '<td class="num">' + (c < mins.length ? tierLabel(mins, c) : '') + '</td>'; }).join('') + (extra ? '<td></td>' : '') + '</tr>';
     };
     var gname = function (id) { return id ? nameOf(m.groups, 'ID', id) : 'ไม่มี Product group'; };
@@ -279,7 +279,7 @@ Pages.PriceList = {
     var rows = this.rows || [], cols = []; for (var c = 0; c < MAX_TIERS; c++) cols.push(c);
     if (!rows.length) { $('#plTable', el).innerHTML = '<div class="app-empty">ยังไม่มี Product group</div>'; $('#plFoot', el).innerHTML = ''; return; }
     $('#plTable', el).innerHTML = '<table class="rt-table pl-table pl-tiers"><thead><tr><th>Product group</th><th class="num">จำนวนขั้น</th>' + cols.map(function (c) { return '<th class="num">ขั้น ' + (c + 1) + '</th>'; }).join('') + '<th class="actions"></th></tr></thead><tbody>' + rows.map(function (r, i) {
-      return '<tr data-i="' + i + '" data-tg="' + esc(r.GroupID) + '"><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub pl-sub">' + (r.custom ? badge('ตั้งเอง', 'info') : badge('ค่าเริ่มต้น')) + '</div></td><td class="num" data-n>' + r.mins.length + '</td>' +
+      return '<tr data-i="' + i + '" data-tg="' + esc(r.GroupID) + '"><td class="cell-main">' + esc(r.Name) + '<div class="cell-sub pl-sub">' + (r.shared ? badge('ใช้ร่วมกันสองหน่วย') : r.custom ? badge('ตั้งเอง', 'info') : badge('ค่าเริ่มต้น')) + '</div></td><td class="num" data-n>' + r.mins.length + '</td>' +
         cols.map(function (c) { var v = c < r.mins.length ? r.mins[c] : ''; return '<td class="num"><input class="rt-input rt-num" inputmode="numeric" data-tm="' + c + '" value="' + v + '"' + (c === 0 || !editable ? ' disabled' : '') + ' aria-label="' + esc(r.Name) + ' ขั้น ' + (c + 1) + ' จำนวนขั้นต่ำ" placeholder="' + (c === 0 ? '1' : '') + '"><div class="pl-rng" data-r></div></td>'; }).join('') +
         '<td class="actions">' + (editable ? '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" data-def>ค่าเริ่มต้น</button>' : '') + '</td></tr>';
     }).join('') + '</tbody></table>';
@@ -290,7 +290,7 @@ Pages.PriceList = {
       var d = $('[data-def]', tr); if (d) d.onclick = function () { $$('input[data-tm]', tr).forEach(function (i, c) { i.value = c < TIERS.length ? TIERS[c] : ''; }); self.tierRow(tr); };
     });
     $('#plLegend', el).innerHTML = '';
-    $('#plFoot', el).innerHTML = '<span>ใส่จำนวนขั้นต่ำของแต่ละขั้น · สูงสุดของขั้น = ขั้นถัดไป − 1 · ขั้นสุดท้าย = ขึ้นไป · เว้นว่าง = ไม่ใช้ขั้นนั้น · ใช้ร่วมกันทั้งกล่องและขวด</span><span>ราคาและค่าคอมผูกกับลำดับขั้น ถ้าแทรกหรือลบขั้นตรงกลาง ให้ตรวจราคาของกลุ่มนั้นอีกครั้ง</span>' + (editable ? '' : '<span>' + badge('อ่านอย่างเดียว') + '</span>');
+    $('#plFoot', el).innerHTML = '<span>ใส่จำนวนขั้นต่ำของแต่ละขั้น · สูงสุดของขั้น = ขั้นถัดไป − 1 · ขั้นสุดท้าย = ขึ้นไป · เว้นว่าง = ไม่ใช้ขั้นนั้น · ตั้งแยกหน่วยใหญ่ / หน่วยย่อย ("ใช้ร่วมกันสองหน่วย" = ยังใช้ชุดเดียวกันอยู่ บันทึกหน่วยนี้แล้วจะแยกออก)</span><span>ราคาและค่าคอมผูกกับลำดับขั้น ถ้าแทรกหรือลบขั้นตรงกลาง ให้ตรวจราคาของกลุ่มนั้นอีกครั้ง</span>' + (editable ? '' : '<span>' + badge('อ่านอย่างเดียว') + '</span>');
     paginate($('#plTable', el), $('#plFoot', el));
   },
   /* reads one tier row: [mins] or an error message; shows each tier's range under its input */
@@ -315,7 +315,7 @@ Pages.PriceList = {
       var errs = [];
       trs.forEach(function (tr) { var r = rows[Number(tr.getAttribute('data-i'))], t = self.tierRow(tr); if (t.err) errs.push(r.Name + ': ' + t.err); else out.push({ GroupID: r.GroupID, mins: t.mins }); });
       if (errs.length) return toast('error', 'ขั้นบันไดไม่ถูกต้อง', errs[0]);
-      return call('savePriceTiers', out).then(function () { toast('success', 'บันทึกขั้นบันไดแล้ว', 'ราคาและค่าคอมคิดตามขั้นใหม่ตั้งแต่บิลถัดไป'); return getMaster(true); }).then(function () { self.load(el); });
+      return call('savePriceTiers', out, st.unit).then(function () { toast('success', 'บันทึกขั้นบันไดแล้ว', 'ราคาและค่าคอมคิดตามขั้นใหม่ตั้งแต่บิลถัดไป'); return getMaster(true); }).then(function () { self.load(el); });
     }
     if (this.scopeTable()) {
       trs.forEach(function (tr) { out.push({ SKU: rows[Number(tr.getAttribute('data-i'))].SKU, cells: self.readCells(tr) }); });

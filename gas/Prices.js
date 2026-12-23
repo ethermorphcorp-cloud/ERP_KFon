@@ -324,23 +324,28 @@ function saveCommissionRates(token, unit, rows) {
 }
 
 /* ---------- tier lists per Product group ---------- */
-/** {groupId: [mins]} for the groups that have their own list (others use Pricing.DEFAULT_TIERS). */
+/** {groupId: [mins], 'groupId|unit': [mins]} for the groups that have their own list (others use Pricing.DEFAULT_TIERS).
+ *  A unit's own list wins over the group's shared one (Pricing.tiersFor). */
 function loadTiers_() {
   var out = {};
-  getRows_('PriceTiers').forEach(function (r) { try { out[r.GroupID] = Pricing.normTiers(r.Mins); } catch (e) { /* a broken row falls back to the default */ } });
+  getRows_('PriceTiers').forEach(function (r) { try { out[r.Unit ? r.GroupID + '|' + r.Unit : r.GroupID] = Pricing.normTiers(r.Mins); } catch (e) { /* a broken row falls back to the default */ } });
   return out;
 }
-/** Every active Product group with its tiers; custom = has its own list. */
-function getPriceTiers(token) {
+/** Every active Product group with its tiers for one unit (none = the shared list); custom = its own list, shared = still one list for both units. */
+function getPriceTiers(token, unit) {
   requireAuth_(token);
+  if (unit) checkUnit_(unit);
   var t = loadTiers_();
   return getRows_('ProductGroups').filter(function (g) { return g.Active !== false; })
-    .map(function (g) { return { GroupID: g.ID, Name: g.Name, mins: Pricing.tiersFor(t, g.ID), custom: !!t[g.ID] }; });
+    .map(function (g) { var own = !!(unit && t[g.ID + '|' + unit]); return { GroupID: g.ID, Name: g.Name, mins: Pricing.tiersFor(t, g.ID, unit), custom: own || !!t[g.ID], shared: !own && !!t[g.ID] }; });
 }
-/** rows: [{GroupID, mins}] (mins null / empty = back to the default). Super admin only: tiers drive every price and commission. */
-function savePriceTiers(token, rows) {
+/** rows: [{GroupID, mins}] (mins null / empty = back to the default). unit box / bottle saves that unit's own list: a group's
+ *  shared list is first split into one per unit so the other unit keeps its tiers. No unit = one list for both units.
+ *  Super admin only: tiers drive every price and commission. */
+function savePriceTiers(token, rows, unit) {
   var s = requireAuth_(token);
   Perm.assert(s.role === 'super', 'เฉพาะ Super admin ตั้งขั้นบันไดได้');
+  if (unit) { checkUnit_(unit); return saveUnitTiers_(rows, unit); }
   var groups = byKeyOf_(getRows_('ProductGroups'), 'ID'), def = Pricing.DEFAULT_TIERS.join(',');
   var clean = (rows || []).map(function (r) {
     if (!groups[r.GroupID]) throw new Error('ไม่พบ Product group ' + r.GroupID);
@@ -364,6 +369,37 @@ function savePriceTiers(token, rows) {
     if (Object.keys(del).length) deleteWhere_('PriceTiers', function (r) { return del[r.GroupID]; });
     invalidateMaster_();
     return { saved: upd.length + add.length, reset: Object.keys(del).length };
+  });
+}
+
+function saveUnitTiers_(rows, unit) {
+  var groups = byKeyOf_(getRows_('ProductGroups'), 'ID'), def = Pricing.DEFAULT_TIERS.join(','), other = unit === 'box' ? 'bottle' : 'box';
+  var clean = (rows || []).map(function (r) {
+    if (!groups[r.GroupID]) throw new Error('ไม่พบ Product group ' + r.GroupID);
+    var empty = r.mins === null || r.mins === undefined || (Array.isArray(r.mins) && !r.mins.length) || String(r.mins).trim() === '';
+    var mins = empty ? null : Pricing.normTiers(r.mins);
+    if (mins && mins.join(',') === def) mins = null;
+    return { GroupID: r.GroupID, mins: mins };
+  });
+  return withLock_(function () {
+    var by = {}, upd = [], add = [], del = [];
+    getRows_('PriceTiers').forEach(function (r) { by[r.GroupID + '|' + (r.Unit || '')] = r; });
+    clean.forEach(function (r) {
+      var shared = by[r.GroupID + '|'], mine = by[r.GroupID + '|' + unit];
+      if (shared) {   // split: the other unit keeps the shared list as its own
+        if (!by[r.GroupID + '|' + other]) add.push({ GroupID: r.GroupID, Unit: other, Mins: shared.Mins });
+        del.push(shared);
+      }
+      if (!r.mins) { if (mine) del.push(mine); return; }
+      mine = mine || { GroupID: r.GroupID, Unit: unit };
+      mine.Mins = r.mins.join(',');
+      (mine._row ? upd : add).push(mine);
+    });
+    writeRows_('PriceTiers', upd);
+    appendRows_('PriceTiers', add);
+    if (del.length) deleteWhere_('PriceTiers', function (r) { return del.some(function (d) { return d.GroupID === r.GroupID && (d.Unit || '') === (r.Unit || ''); }); });
+    invalidateMaster_();
+    return { saved: upd.length + add.length, reset: del.length };
   });
 }
 

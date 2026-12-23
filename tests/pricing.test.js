@@ -71,3 +71,17 @@ test('priceOrder with layersFor prices each line from its own layers', () => {
   assert.deepEqual(out.map(l => l.UnitPrice), [700, 600]);
   assert.throws(() => P.priceOrder([{ kind: 'product', SKU: 'C', Unit: 'box', Qty: 1 }], ctx), /ยังไม่ได้ตั้งราคา: C/);
 });
+test('tiersFor: a unit\'s own list wins, then the group\'s shared list, then the default', () => {
+  const t = { A: [1, 5], 'A|bottle': [1, 12, 24], 'B|box': [1, 2] };
+  assert.deepEqual(P.tiersFor(t, 'A', 'bottle'), [1, 12, 24]);
+  assert.deepEqual(P.tiersFor(t, 'A', 'box'), [1, 5]);
+  assert.deepEqual(P.tiersFor(t, 'B', 'box'), [1, 2]);
+  assert.deepEqual(P.tiersFor(t, 'B', 'bottle'), P.DEFAULT_TIERS);
+});
+test('priceOrder picks the tier from the line unit\'s own list', () => {
+  const products = { S1: { SKU: 'S1', GroupID: 'G', BottlesPerBox: 10 } };
+  const cells = [100, 90, 80, null, null, null];
+  const ctx = { productsBySku: products, tiers: { 'G|bottle': [1, 12, 24] }, layersFor: () => [null, cells, null] };
+  const r = P.priceOrder([{ kind: 'product', SKU: 'S1', Unit: 'bottle', Qty: 12 }], ctx);
+  assert.equal(r[0].UnitPrice, 90);   // 12 bottles = tier 2 of the bottle list (the default list would give tier 4 → empty)
+});

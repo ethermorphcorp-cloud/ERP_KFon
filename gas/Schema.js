@@ -18,7 +18,7 @@ var SCHEMA = {
   FonPrices: ['Scope','SKU','Unit','T1','T3','T5','T10','T15','T20','T_7','T_8','T_9','T_10'],
   CommissionRates: ['GroupID','Unit','T1','T3','T5','T10','T15','T20','T_7','T_8','T_9','T_10'],
   // tier slots are positional: T1..T20 then T_7..T_10 hold tiers 1..10 of the group's list in PriceTiers (R* likewise)
-  PriceTiers: ['GroupID','Mins'],
+  PriceTiers: ['GroupID','Mins','Unit'],   // Unit blank = one list for both units; box / bottle = that unit's own list
   PO: ['DocNo','Entity','VendorID','VendorBillNo','Date','ReceivedDate','VatIncluded','Total','Status','Note','CreatedBy'],
   POLines: ['DocNo','LineNo','SKU','Unit','Qty','UnitCost','Expiry','LotID','QtyRecv'],
   Lots: ['LotID','Entity','SKU','ReceivedDate','SourceDoc','BottlesIn','BottlesLeft','CostPerBottle','Expiry','WhID'],   // WhID blank = main warehouse (Warehouse.DEFAULT)
