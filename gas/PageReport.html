@@ -182,9 +182,9 @@ Pages.Report = {
     };
     var body = shown.map(function (it) {
       return '<tr><td class="s0" title="' + esc(nameOf(State.master.groups, 'ID', it.GroupID)) + '">' + esc(nameOf(State.master.groups, 'ID', it.GroupID)) + '</td>' +
-        '<td class="s1"><div class="mv-name" title="' + esc(it.Name) + '">' + esc(it.Name) + '</div><div class="cell-sub">' + esc(it.SKU) + ' · 1 กล่อง = ' + it.BottlesPerBox + ' ขวด' + (it.MinStock ? ' · ขั้นต่ำ ' + n(it.MinStock) : '') + '</div></td>' +
+        '<td class="s1"><div class="mv-name" title="' + esc(it.Name) + '">' + esc(it.Name) + '</div><div class="cell-sub">' + esc(it.SKU) + ' · ' + unitPack(Object.assign({}, byId(State.master.products, 'SKU')[it.SKU], { BottlesPerBox: it.BottlesPerBox })) + (it.MinStock ? ' · ขั้นต่ำ ' + n(it.MinStock) : '') + '</div></td>' +
         '<td class="n edge">' + n(it.open) + '</td>' + D.days.map(function (d, k) { return cell(it, k); }).join('') +
-        '<td class="n edge" title="' + esc(unitDisplay(it.close, it.BottlesPerBox)) + '">' + n(it.close) + '</td></tr>';
+        '<td class="n edge" title="' + esc(unitDisplay(it.close, it.BottlesPerBox, it.SKU)) + '">' + n(it.close) + '</td></tr>';
     }).join('');
     $('#rpTable', el).innerHTML = rows.length ? '<div class="mv-wrap"><table class="mv-table"><thead>' + head + '</thead><tbody>' + body + '</tbody></table></div>' : '<div class="app-empty">ไม่พบสินค้า</div>';
     $('#rpFoot', el).innerHTML = '<span>' + (pages > 1 && !all ? 'แสดง ' + (first + 1) + '–' + (first + shown.length) + ' จาก ' + rows.length + ' รายการ' : rows.length + ' รายการ') + ' · ' + D.days.length + ' วัน · ' +
@@ -233,7 +233,7 @@ Pages.Report = {
     var dw = drawer({ title: it.Name, width: 520,
       sub: '<span>การเคลื่อนไหว · ' + esc(String(ENTITY_LABEL[c.e]).trim()) + ' · ' + fmtDate(day) + '</span>',
       body: '<div class="dw-kv" style="margin-bottom:16px"><div><div class="rt-label">เปลี่ยนแปลงสุทธิ</div><div class="rt-num" style="font-weight:600;color:' + (chg > 0 ? 'var(--success)' : chg < 0 ? 'var(--danger)' : 'inherit') + '">' + sg(chg) + ' ขวด</div></div>' +
-        '<div><div class="rt-label">คงเหลือสิ้นวัน</div><div class="rt-num" style="font-weight:600">' + Number(it.remaining[k]).toLocaleString('en-US') + ' ขวด</div><div class="cell-sub">' + esc(unitDisplay(it.remaining[k], it.BottlesPerBox)) + '</div></div></div><div id="mvList">' + skelTable(4) + '</div>',
+        '<div><div class="rt-label">คงเหลือสิ้นวัน</div><div class="rt-num" style="font-weight:600">' + Number(it.remaining[k]).toLocaleString('en-US') + ' ขวด</div><div class="cell-sub">' + esc(unitDisplay(it.remaining[k], it.BottlesPerBox, it.SKU)) + '</div></div></div><div id="mvList">' + skelTable(4) + '</div>',
       foot: '<span class="sp"></span><button class="rt-btn rt-btn--secondary" type="button" data-close>ปิด</button>' });
     api('getStockMovesDay', { Entity: c.e, SKU: sku, day: day }).then(function (list) {
       $('#mvList', dw).innerHTML = list.length ? list.map(function (m) {

@@ -38,7 +38,7 @@ function getDocHtml(token, docNo) {
     d.type = 'PO'; d.header = po.header;
     d.party = { label: 'ผู้ขาย', name: v.Name || po.header.VendorID, address: '', taxId: '', phone: v.Phone || '' };
     d.lines = po.lines.map(function (l) {
-      var u = l.Unit === 'box' ? 'กล่อง' : 'ขวด', got = l.QtyRecv !== null && l.QtyRecv !== undefined && l.QtyRecv !== '', q = got ? Number(l.QtyRecv) : l.Qty;
+      var u = unitTh_(l.SKU, l.Unit), got = l.QtyRecv !== null && l.QtyRecv !== undefined && l.QtyRecv !== '', q = got ? Number(l.QtyRecv) : l.Qty;
       return { name: l.Name || l.SKU, sku: l.SKU, unit: u, qty: q, price: l.UnitCost, amount: round2_(q * l.UnitCost),
         note: [l.Expiry ? 'หมดอายุ ' + dmy_(l.Expiry) : '', got && q !== Number(l.Qty) ? 'สั่ง ' + l.Qty + ' ' + u + ' · รับจริง ' + q + ' ' + u : ''].filter(String).join(' · ') };
     });
@@ -50,7 +50,7 @@ function getDocHtml(token, docNo) {
     d.type = h.Type; d.header = h;
     d.party = h.Type === 'CS' ? { label: 'ลูกค้า', name: stockName_('FON'), address: '', taxId: '', phone: '' }
       : { label: 'ลูกค้า', name: c.DocName || c.Name || '–', address: c.Address || '', taxId: c.TaxID || '', phone: c.Phone || '' };
-    d.lines = sale.lines.map(function (l) { return { name: l.Name, sku: l.Kind === 'product' ? l.SKU : '', unit: l.Unit ? (l.Unit === 'box' ? 'กล่อง' : 'ขวด') : '', qty: l.Qty, price: l.UnitPrice, amount: l.Amount, note: l.Note || '' }; });
+    d.lines = sale.lines.map(function (l) { return { name: l.Name, sku: l.Kind === 'product' ? l.SKU : '', unit: l.Unit ? unitTh_(l.SKU, l.Unit) : '', qty: l.Qty, price: l.UnitPrice, amount: l.Amount, note: l.Note || '' }; });
     d.totals = Order.totals(d.lines.map(function (l) { return { Amount: l.amount }; }), h.Type === 'CS' ? 0 : h.Discount);
     d.vat = true;
     d.extra = [['วิธีชำระ', ({ TRANSFER: 'โอน', CASH: 'เงินสด', CREDIT: 'เครดิต', OTHER: 'อื่นๆ' })[h.PayMethod] + (h.PayNote ? ' · ' + h.PayNote : '')]]
@@ -90,7 +90,7 @@ function getAgentSummaryHtml(token, o) {
   var T = { goods: 0, ship: 0, discount: 0, net: 0 }, per = {};
   var bills = heads.map(function (h, i) {
     var lines = byDoc[h.DocNo].sort(function (a, b) { return a.LineNo - b.LineNo; }).map(function (l) {
-      return { name: l.Kind === 'other' ? l.Description : ((products[l.SKU] || {}).Name || l.SKU), qty: Number(l.Qty) || 0, unit: l.Unit ? (l.Unit === 'box' ? 'กล่อง' : 'ขวด') : '', price: Number(l.UnitPrice) || 0, amount: Number(l.Amount) || 0, product: l.Kind === 'product' };
+      return { name: l.Kind === 'other' ? l.Description : ((products[l.SKU] || {}).Name || l.SKU), qty: Number(l.Qty) || 0, unit: l.Unit ? unitTh_(l.SKU, l.Unit) : '', price: Number(l.UnitPrice) || 0, amount: Number(l.Amount) || 0, product: l.Kind === 'product' };
     });
     var goods = round2_(lines.reduce(function (a, l) { return a + l.amount; }, 0)), ship = Number(h.ShippingFee) || 0, disc = Number(h.Discount) || 0;
     var net = round2_((Number(h.Total) || 0) + ship);

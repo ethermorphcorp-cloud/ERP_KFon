@@ -18,7 +18,7 @@ var MASTER_UI = {
   SaleAgents: { title: 'Sale', key: 'saleAgents', id: 'AgentID', cols: [['GroupID', 'Sale group', function (v) { return nameOf(State.master.saleGroups, 'GroupID', v); }]],
     fields: function () { return [{ key: 'Name', label: 'ชื่อ Sale', req: true }, { key: 'GroupID', label: 'Sale group', type: 'select', req: true, blank: 'เลือก', options: function () { return (State.master.saleGroups || []).map(function (g) { return { v: g.GroupID, l: g.Name }; }); } }, { key: 'Active', label: 'ใช้งาน', type: 'bool', span: true }]; } },
   Products: { title: 'สินค้า', key: 'products', id: 'SKU',
-    cols: [['GroupID', 'Product group', function (v) { return nameOf(State.master.groups, 'ID', v); }], ['BottlesPerBox', 'ขวด/กล่อง'], ['StockOwner', 'เจ้าของสต๊อก', function (v) { return ENTITY_LABEL[v] || v; }]],
+    cols: [['GroupID', 'Product group', function (v) { return nameOf(State.master.groups, 'ID', v); }], ['BottlesPerBox', 'หน่วยย่อย/หน่วยใหญ่'], ['StockOwner', 'เจ้าของสต๊อก', function (v) { return ENTITY_LABEL[v] || v; }]],
     fields: function () {
       var m = State.master;
       return [
@@ -36,6 +36,7 @@ var MASTER_UI = {
 
 /** Opens the add/edit form for one master record. */
 function openRecordForm(table, rec, onSaved) {
+  if (table === 'Products') return openProductForm(rec, onSaved);
   var ui = MASTER_UI[table], fields = ui.fields(), isNew = !rec || !rec[ui.id];
   var m = modal({ title: (isNew ? 'เพิ่ม' : 'แก้ไข') + ui.title, width: 620, sub: isNew ? '' : esc(rec[ui.id]),
     body: formHtml(fields, rec || {}) + '<div class="lg-err" id="rfErr" hidden style="margin-top:12px"></div>',
@@ -49,6 +50,115 @@ function openRecordForm(table, rec, onSaved) {
     call('saveMaster', table, o).then(function (saved) {
       m.remove();
       toast('success', 'บันทึกแล้ว', saved[ui.id] + ' · ' + saved.Name);
+      return getMaster(true).then(function () { if (onSaved) onSaved(saved); });
+    });
+  };
+  return m;
+}
+
+/** The next SKU the server will give a new product (same rule as DocNo.nextSku), shown on the form. */
+function nextSkuPreview() {
+  var parsed = (State.master.products || []).map(function (p) { return String(p.SKU).match(/^(.*?)(\d+)$/); }).filter(Boolean);
+  if (!parsed.length) return 'SKU-0001';
+  var last = parsed[parsed.length - 1], max = 0;
+  parsed.forEach(function (m) { if (m[1] === last[1]) max = Math.max(max, Number(m[2])); });
+  var n = String(max + 1); while (n.length < last[2].length) n = '0' + n;
+  return last[1] + n;
+}
+/* Product form in three zones (like ARICH's ยา form): 1 รายละเอียดสินค้า (SKU runs by itself, names, owner, หน่วยเดียว | สองหน่วย, หน่วยย่อยต่อหน่วยใหญ่);
+   2 หน่วยใหญ่ and 3 หน่วยย่อย — each: ชื่อหน่วย, สต๊อกขั้นต่ำ, ราคาทุน (+ ขายให้คุณฝน for company stock), ราคา Standard per tier. */
+function openProductForm(rec, onSaved) {
+  rec = Object.assign({ StockOwner: 'CO', Active: true }, rec || {});
+  var isNew = !rec.SKU, u = State.user, mst = State.master;
+  var detail = MASTER_UI.Products.fields().filter(function (f) { return ['SKU', 'BottlesPerBox', 'MinStock'].indexOf(f.key) < 0; });
+  detail.forEach(function (f) { if (f.key === 'Name') f.span = true; });
+  var per0 = Number(rec.BottlesPerBox) || 1, two = isNew ? true : per0 > 1;
+  var min0 = Number(rec.MinStock), hasMin = rec.MinStock !== '' && rec.MinStock !== null && rec.MinStock !== undefined && !isNaN(min0);
+  var canPrice = function (owner) { return owner === 'CO' ? u.role === 'super' || u.role === 'company' : u.role === 'super'; };
+  var zone = function (n, title, sub, inner, id) {
+    return '<section class="pf-zone"' + (id ? ' id="' + id + '"' : '') + '><div class="pf-zone__h"><span class="pf-zone__n">' + n + '</span><b>' + esc(title) + '</b>' + (sub ? '<span class="rt-help">' + sub + '</span>' : '') + '</div>' + inner + '</section>';
+  };
+  var num = function (id, v, ph) { return '<input class="rt-input rt-num" type="number" min="0" step="any" id="' + id + '" value="' + (v === null || v === undefined || v === '' ? '' : esc(v)) + '"' + (ph ? ' placeholder="' + esc(ph) + '"' : '') + '>'; };
+  var unitZone = function (n, unit, eg) {
+    var nm = unit === 'box' ? rec.BigUnit : rec.SmallUnit;
+    var minV = !hasMin ? '' : unit === 'box' ? (two ? Math.floor(min0 / per0) || '' : min0) : (min0 % per0) || '';
+    var mins = tiersOf(rec.GroupID || ('SKU:' + rec.SKU));
+    return zone(n, unit === 'box' ? 'หน่วยใหญ่' : 'หน่วยย่อย', unit === 'box' ? '<span data-pf-one>' + (two ? '' : 'หน่วยเดียว') + '</span>' : '',
+      '<div class="rt-form-grid">' +
+        '<div class="rt-field"><label class="rt-label" for="pfName_' + unit + '">ชื่อหน่วย (เช่น ' + eg + ')<span class="req">*</span></label><input class="rt-input" id="pfName_' + unit + '" maxlength="20" value="' + esc(nm || (isNew ? (unit === 'box' ? 'กล่อง' : 'ขวด') : '')) + '"></div>' +
+        '<div class="rt-field"><label class="rt-label" for="pfMin_' + unit + '">สต๊อกขั้นต่ำ (<span data-un="' + unit + '"></span>)</label>' + num('pfMin_' + unit, minV, 'ไม่ตั้ง') + '</div>' +
+        '<div class="rt-field" data-pf-price><label class="rt-label" for="pfCost_' + unit + '">ราคาทุน / <span data-un="' + unit + '"></span></label>' + num('pfCost_' + unit, '') + '</div>' +
+        '<div class="rt-field" data-pf-price data-pf-co><label class="rt-label" for="pfKfon_' + unit + '">ขายให้' + esc(ENTITY_LABEL.FON) + ' / <span data-un="' + unit + '"></span></label>' + num('pfKfon_' + unit, '') + '</div>' +
+      '</div>' +
+      '<div data-pf-price><div class="pf-sub">ราคา Standard ต่อ<span data-un="' + unit + '"></span> <span class="rt-help">ขั้นราคาตาม Product group · ว่าง = ไม่มีราคาขั้นนั้น</span></div>' +
+        '<div class="pf-tiers">' + mins.map(function (m, i) { return '<div class="rt-field"><label class="rt-label" for="pfStd_' + unit + '_' + i + '">จำนวน <span data-tl="' + i + '">' + tierLabel(mins, i) + '</span></label>' + num('pfStd_' + unit + '_' + i, '') + '</div>'; }).join('') + '</div></div>');
+  };
+  var seg = '<div class="app-seg" id="pfUnits" role="radiogroup" aria-label="รูปแบบหน่วย"><button type="button" data-v="one">หน่วยเดียว</button><button type="button" data-v="two">สองหน่วย</button></div>';
+  var body =
+    zone(1, 'รายละเอียดสินค้า', '',
+      '<div class="rt-form-grid" style="margin-bottom:var(--space-4)"><div class="rt-field"><span class="rt-label">SKU</span><div class="pf-sku">' + (isNew ? '<b class="rt-mono">' + esc(nextSkuPreview()) + '</b> <span class="rt-help">ระบบรันเลขให้อัตโนมัติ</span>' : '<b class="rt-mono">' + esc(rec.SKU) + '</b>') + '</div></div></div>' +
+      formHtml(detail, rec) +
+      '<div class="rt-form-grid" style="margin-top:var(--space-4)"><div class="rt-field"><span class="rt-label">รูปแบบหน่วย</span>' + seg + '</div>' +
+        '<div class="rt-field" id="pfPackF"><label class="rt-label" for="pfPack">จำนวน<span data-un="bottle"></span>ต่อ 1 <span data-un="box"></span><span class="req">*</span></label>' + num('pfPack', two && !isNew ? per0 : '', 'เช่น 10') + '</div></div>') +
+    unitZone(2, 'box', 'กล่อง, แพ็ค, หลอด') + '<div id="pfSmall">' + unitZone(3, 'bottle', 'ขวด, ซอง') + '</div>' +
+    '<div class="lg-err" id="pfErr" hidden style="margin-top:12px"></div>';
+  var m = modal({ title: isNew ? 'เพิ่มสินค้า' : 'แก้ไขสินค้า', sub: isNew ? '' : esc(rec.SKU + ' · ' + rec.Name), width: 760, body: body,
+    foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="pfSave">' + icon('check') + 'บันทึก</button>' });
+  $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+  var owner = function () { var s = $('#f_StockOwner', m); return s ? s.value : rec.StockOwner; };
+  var relabel = function () {
+    ['box', 'bottle'].forEach(function (k) { var v = ($('#pfName_' + k, m).value || '').trim() || (k === 'box' ? 'หน่วยใหญ่' : 'หน่วยย่อย'); $$('[data-un="' + k + '"]', m).forEach(function (s) { s.textContent = v; }); });
+  };
+  var refresh = function () {
+    $$('#pfUnits [data-v]', m).forEach(function (b) { b.classList.toggle('is-active', (b.getAttribute('data-v') === 'two') === two); });
+    $('#pfPackF', m).hidden = !two; $('#pfSmall', m).hidden = !two;
+    $('[data-pf-one]', m).textContent = two ? '' : 'หน่วยเดียว';
+    var cp = canPrice(owner());
+    $$('[data-pf-price]', m).forEach(function (e) { e.hidden = !cp; });
+    $$('[data-pf-co]', m).forEach(function (e) { e.hidden = !cp || owner() !== 'CO'; });
+    relabel();
+  };
+  $$('#pfUnits [data-v]', m).forEach(function (b) { b.onclick = function () { two = b.getAttribute('data-v') === 'two'; refresh(); }; });
+  ['box', 'bottle'].forEach(function (k) { $('#pfName_' + k, m).addEventListener('input', relabel); });
+  if ($('#f_StockOwner', m)) $('#f_StockOwner', m).addEventListener('change', refresh);
+  var g = $('#f_GroupID', m);
+  if (g) g.addEventListener('change', function () { var mins = tiersOf(g.value || 'SKU:'); $$('[data-tl]', m).forEach(function (s) { var i = Number(s.getAttribute('data-tl')); s.textContent = i < mins.length ? tierLabel(mins, i) : ''; }); });
+  refresh();
+  var loaded = isNew;
+  if (!isNew) api('getProductPrices', rec.SKU).then(function (pr) {
+    ['box', 'bottle'].forEach(function (k) {
+      var x = pr[k] || {}, set = function (id, v) { var e = $(id, m); if (e && v !== null && v !== undefined) e.value = v; };
+      set('#pfCost_' + k, x.cost); set('#pfKfon_' + k, x.kfon);
+      (x.std || []).forEach(function (v, i) { set('#pfStd_' + k + '_' + i, v); });
+    });
+    loaded = true;
+  }, function () { loaded = false; });
+  var err = function (t) { $('#pfErr', m).hidden = !t; $('#pfErr', m).textContent = t || ''; };
+  $('#pfSave', m).onclick = function () {
+    var o = readForm(detail, m), miss = missingReq(detail, o);
+    if (miss) return err(miss);
+    var big = $('#pfName_box', m).value.trim(), small = $('#pfName_bottle', m).value.trim(), per = two ? Number($('#pfPack', m).value) : 1;
+    if (!big) return err('กรุณาใส่ชื่อหน่วยใหญ่');
+    if (two && !small) return err('กรุณาใส่ชื่อหน่วยย่อย');
+    if (two && !(per >= 2 && Math.floor(per) === per)) return err('จำนวนหน่วยย่อยต่อ 1 หน่วยใหญ่ต้องเป็นจำนวนเต็มตั้งแต่ 2 (ถ้ามีหน่วยเดียว เลือก "หน่วยเดียว")');
+    if (!isNew && per !== per0 && !confirm('เปลี่ยนจำนวนหน่วยย่อยต่อหน่วยใหญ่จาก ' + per0 + ' เป็น ' + per + '? สต๊อกนับเป็นหน่วยย่อย จำนวนหน่วยใหญ่ที่แสดงจะเปลี่ยนตาม')) return;
+    var mb = $('#pfMin_box', m).value, ms = two ? $('#pfMin_bottle', m).value : '';
+    o.BigUnit = big; o.SmallUnit = two ? small : big; o.BottlesPerBox = per;
+    o.MinStock = mb === '' && ms === '' ? '' : (Number(mb) || 0) * per + (Number(ms) || 0);
+    if (isNew) o._isNew = true; else o.SKU = rec.SKU;
+    var prices = null;
+    if (canPrice(o.StockOwner) && loaded) {
+      prices = {};
+      (two ? ['box', 'bottle'] : ['box']).forEach(function (k) {
+        var v = function (id) { var e = $(id, m); return !e || e.value === '' ? null : Number(e.value); };
+        prices[k] = { cost: v('#pfCost_' + k), std: $$('[id^="pfStd_' + k + '_"]', m).map(function (e) { return e.value === '' ? null : Number(e.value); }) };
+        if (o.StockOwner === 'CO') prices[k].kfon = v('#pfKfon_' + k);
+      });
+    }
+    err('');
+    call('saveProduct', o, prices).then(function (saved) {
+      m.remove();
+      toast('success', isNew ? 'เพิ่มสินค้าแล้ว' : 'บันทึกสินค้าแล้ว', saved.SKU + ' · ' + saved.Name);
       return getMaster(true).then(function () { if (onSaved) onSaved(saved); });
     });
   };

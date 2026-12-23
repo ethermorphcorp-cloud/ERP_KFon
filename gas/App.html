@@ -62,7 +62,18 @@ var ROLE_LABEL = { super: 'Super admin', company: 'Company admin', staff: 'Staff
 var ENTITY_LABEL = { CO: 'บริษัท', FON: 'คุณฝน' };
 /** Stock names sit inside Thai phrases ("สต๊อก" + name): pad a Latin/digit edge with a space; HTML drops it at line edges. */
 function joinName(n) { n = String(n || '').trim(); return (/^[A-Za-z0-9]/.test(n) ? ' ' : '') + n + (/[A-Za-z0-9.)]$/.test(n) ? ' ' : ''); }
-var UNIT_LABEL = { box: 'กล่อง', bottle: 'ขวด' };
+var UNIT_LABEL = { box: 'หน่วยใหญ่', bottle: 'หน่วยย่อย' };   // a product's own names: unitName()
+/** A product's unit name (p: product or SKU): BigUnit for box, SmallUnit for bottle; blank = กล่อง / ขวด. */
+function unitName(p, unit) {
+  if (typeof p === 'string') p = (byId((State.master || {}).products, 'SKU'))[p];
+  var n = unit === 'box' ? p && p.BigUnit : p && p.SmallUnit;
+  return String(n || '').trim() || (unit === 'box' ? 'กล่อง' : 'ขวด');
+}
+function unitIsOne(p) { if (typeof p === 'string') p = (byId((State.master || {}).products, 'SKU'))[p]; return Number(p && p.BottlesPerBox) === 1; }
+/** "1 กล่อง = 10 ขวด", or "หน่วยเดียว (หลอด)". */
+function unitPack(p) { return unitIsOne(p) ? 'หน่วยเดียว (' + esc(unitName(p, 'box')) + ')' : '1 ' + esc(unitName(p, 'box')) + ' = ' + p.BottlesPerBox + ' ' + esc(unitName(p, 'bottle')); }
+/** <option>s for a line's unit: หน่วยใหญ่ (+ หน่วยย่อย unless the product has one unit). */
+function unitOptions(p, sel) { return ['box'].concat(unitIsOne(p) && sel !== 'bottle' ? [] : ['bottle']).map(function (u) { return '<option value="' + u + '"' + (sel === u ? ' selected' : '') + '>' + esc(unitName(p, u)) + '</option>'; }).join(''); }
 var PAY_LABEL = { TRANSFER: 'โอน', CASH: 'เงินสด', CREDIT: 'เครดิต', OTHER: 'อื่นๆ' };
 var TIERS = [1, 3, 5, 10, 15, 20];   // default tiers (min qty of each); a Product group may have its own list (master.tiers)
 var MAX_TIERS = 10;
@@ -150,9 +161,9 @@ function today() { var d = new Date(Date.now() + 7 * 3600000); return d.toISOStr
 function thisYm() { return today().slice(0, 7).replace('-', ''); }
 function ymLabel(ym) { var th = ['ม.ค.', 'ก.พ.', 'มี.ค.', 'เม.ย.', 'พ.ค.', 'มิ.ย.', 'ก.ค.', 'ส.ค.', 'ก.ย.', 'ต.ค.', 'พ.ย.', 'ธ.ค.']; return th[Number(ym.slice(4, 6)) - 1] + ' ' + ym.slice(0, 4); }
 function ymOptions(n, sel) { var out = [], d = new Date(Date.now() + 7 * 3600000); d.setUTCDate(1); for (var i = 0; i < (n || 12); i++) { var ym = d.toISOString().slice(0, 7).replace('-', ''); out.push('<option value="' + ym + '"' + (ym === sel ? ' selected' : '') + '>' + ymLabel(ym) + '</option>'); d.setUTCMonth(d.getUTCMonth() - 1); } return out.join(''); }
-function unitDisplay(bottles, perBox) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); var bx = Math.floor(b / perBox), bt = b % perBox, p = []; if (bx) p.push(bx + ' กล่อง'); if (bt || !bx) p.push(bt + ' ขวด'); return s + p.join(' '); }
+function unitDisplay(bottles, perBox, prod) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); var bx = Math.floor(b / perBox), bt = b % perBox, p = []; if (bx) p.push(bx + ' ' + unitName(prod, 'box')); if (bt || !bx) p.push(bt + ' ' + unitName(prod, perBox === 1 ? 'box' : 'bottle')); return s + p.join(' '); }
 /** Same quantity on two lines: boxes on top, the leftover bottles under it (tables). */
-function unitStack(bottles, perBox) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); var bx = Math.floor(b / perBox); return '<span class="u2"><span>' + (bx ? s : '') + bx + ' กล่อง</span><small>' + (bx ? '' : s) + (b % perBox) + ' ขวด</small></span>'; }
+function unitStack(bottles, perBox, prod) { perBox = Number(perBox) || 1; var b = Number(bottles) || 0, s = b < 0 ? '-' : ''; b = Math.abs(b); var bx = Math.floor(b / perBox); if (perBox === 1) return '<span class="u2"><span>' + s + b + ' ' + esc(unitName(prod, 'box')) + '</span></span>'; return '<span class="u2"><span>' + (bx ? s : '') + bx + ' ' + esc(unitName(prod, 'box')) + '</span><small>' + (bx ? '' : s) + (b % perBox) + ' ' + esc(unitName(prod, 'bottle')) + '</small></span>'; }
 function opts(list, valKey, labelKey, sel, blank) {
   var h = blank !== undefined ? '<option value="">' + esc(blank) + '</option>' : '';
   return h + (list || []).map(function (x) { var v = typeof x === 'object' ? x[valKey] : x, l = typeof x === 'object' ? (typeof labelKey === 'function' ? labelKey(x) : x[labelKey]) : x; return '<option value="' + esc(v) + '"' + (String(v) === String(sel) ? ' selected' : '') + '>' + esc(l) + '</option>'; }).join('');

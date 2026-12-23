@@ -4,7 +4,7 @@
 var Pricing = (function () {
   var DEFAULT_TIERS = [1, 3, 5, 10, 15, 20];
   var MAX_TIERS = 10;
-  var UNIT_TH = { box: 'กล่อง', bottle: 'ขวด' };
+  var UNIT_TH = { box: 'กล่อง', bottle: 'ขวด' };   // when the product names no unit (Products.BigUnit / SmallUnit)
 
   function cellOk_(v) { return v !== null && v !== undefined && v !== '' && !isNaN(Number(v)); }
 
@@ -93,7 +93,7 @@ var Pricing = (function () {
         var key = l.SKU + '|' + l.Unit, gid = groupKey(ctx.productsBySku[l.SKU]);
         var layers = ctx.layersFor ? ctx.layersFor(l, key) : [mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null)];
         var hit = layerPrice(layers, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid)), price = hit ? hit.price : null;
-        if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (UNIT_TH[l.Unit] || l.Unit) + ')');
+        if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (String(((ctx.productsBySku || {})[l.SKU] || {})[l.Unit === 'box' ? 'BigUnit' : 'SmallUnit'] || '').trim() || UNIT_TH[l.Unit] || l.Unit) + ')');
         c.UnitPrice = price;
       } else {
         c.UnitPrice = Number(l.UnitPrice);

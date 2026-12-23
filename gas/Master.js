@@ -141,9 +141,12 @@ function saveMaster(token, table, record) {
 
     if (table === 'Products') {
       rec.SKU = String(rec.SKU || '').trim().toUpperCase();
+      if (!rec.SKU && record._isNew) rec.SKU = DocNo.nextSku(rows.map(function (r) { return r.SKU; }));   // new product: the next running number
       if (!rec.SKU) throw new Error('กรุณากรอก SKU');
+      ['BigUnit', 'SmallUnit'].forEach(function (k) { if (rec[k] !== undefined) { rec[k] = tidy_(rec[k]); if (rec[k].length > 20) throw new Error('ชื่อหน่วยยาวได้ไม่เกิน 20 ตัวอักษร'); } });
+      if (Number(rec.BottlesPerBox) === 1 && rec.BigUnit !== undefined) rec.SmallUnit = rec.BigUnit;   // one unit only
       rec.BottlesPerBox = Number(rec.BottlesPerBox);
-      if (!(rec.BottlesPerBox >= 1) || Math.floor(rec.BottlesPerBox) !== rec.BottlesPerBox) throw new Error('จำนวนขวดต่อกล่องต้องเป็นจำนวนเต็มตั้งแต่ 1');
+      if (!(rec.BottlesPerBox >= 1) || Math.floor(rec.BottlesPerBox) !== rec.BottlesPerBox) throw new Error('จำนวนหน่วยย่อยต่อ 1 หน่วยใหญ่ต้องเป็นจำนวนเต็มตั้งแต่ 1');
       if (CONFIG.ENTITIES.indexOf(rec.StockOwner) < 0) throw new Error('กรุณาเลือกเจ้าของสต๊อก');
       if (rec.MinStock === '' || rec.MinStock === null) rec.MinStock = '';
       else if (rec.MinStock !== undefined) { rec.MinStock = Number(rec.MinStock); if (!(rec.MinStock >= 0) || Math.floor(rec.MinStock) !== rec.MinStock) throw new Error('สต๊อกขั้นต่ำต้องเป็นจำนวนเต็มตั้งแต่ 0'); }
@@ -233,12 +236,56 @@ function saveUser(token, record, newPassword) {
   });
 }
 
+/** Product form: saves the product, then each unit's cost and Standard prices when this user may set them.
+ *  prices: {box: {cost, kfon, std: [cells]}, bottle: {...}} — a unit left out is not touched; null skips prices. */
+function saveProduct(token, record, prices) {
+  var s = requireAuth_(token);
+  var p = saveMaster(token, 'Products', record);
+  if (!prices) return p;
+  var units = Number(p.BottlesPerBox) === 1 ? ['box'] : ['box', 'bottle'];
+  units = units.filter(function (u) { return prices[u]; });
+  if (!units.length || !Perm.canEditPrices(s, p.StockOwner)) return p;
+  if (p.StockOwner === 'CO') {
+    saveCoPrices(token, units.map(function (u) { return { SKU: p.SKU, Unit: u, StdCost: prices[u].cost, KFon: prices[u].kfon, retail: prices[u].std }; }));
+  } else {
+    units.forEach(function (u) { saveStdPrices(token, u, [{ SKU: p.SKU, cells: prices[u].std }]); });
+    saveFonCosts(token, units.map(function (u) { return { SKU: p.SKU, Unit: u, OtherCost: prices[u].cost }; }));
+  }
+  return p;
+}
+/** The product form's prices: {box|bottle: {std: [cells], cost, kfon}}; cost and kfon only for those who see cost. */
+function getProductPrices(token, sku) {
+  var s = requireAuth_(token), p = prodOf_(sku);
+  if (!p) throw new Error('ไม่พบสินค้า ' + sku);
+  Perm.assert(Perm.canSee(s, p.StockOwner), 'ไม่มีสิทธิ์ดูสินค้านี้');
+  var co = {}, fc = {}, num = function (v) { return v === '' || v === null || v === undefined ? null : Number(v); }, out = {};
+  getRows_('CoPrices').forEach(function (r) { if (r.SKU === sku) co[r.Unit] = r; });
+  getRows_('FonCosts').forEach(function (r) { if (r.SKU === sku) fc[r.Unit] = r; });
+  ['box', 'bottle'].forEach(function (u) {
+    var r = co[u] || {};
+    out[u] = { std: cells_(co[u], R_COLS_) };
+    if (Perm.seesCost(s, p.StockOwner)) { out[u].cost = p.StockOwner === 'CO' ? num(r.StdCost) : num((fc[u] || {}).OtherCost); out[u].kfon = num(r.KFon); }
+  });
+  return out;
+}
+
 function dropUserSessionCache_(userId) {
   var all = PropertiesService.getScriptProperties().getProperties(), cache = CacheService.getScriptCache();
   Object.keys(all).forEach(function (k) {
     if (k.indexOf(CONFIG.PROPS.SESSION_PREFIX) !== 0) return;
     try { if (JSON.parse(all[k]).userId === userId) cache.remove(CONFIG.CACHE.SESSION_PREFIX + k.slice(CONFIG.PROPS.SESSION_PREFIX.length)); } catch (e) { /* ignore */ }
   });
+}
+
+/* ---------- product units (each product names its หน่วยใหญ่ / หน่วยย่อย; blank = กล่อง / ขวด) ---------- */
+var _prodMemo_ = { rows: null, map: {} };
+function prodOf_(sku) { var rows = getRows_('Products'); if (rows !== _prodMemo_.rows) _prodMemo_ = { rows: rows, map: byKeyOf_(rows, 'SKU') }; return _prodMemo_.map[sku] || null; }
+function unitTh_(sku, unit) { return Units.name(prodOf_(sku), unit); }
+function unitFmt_(sku, bottles, per) { return Units.format(bottles, per, prodOf_(sku)); }
+/** Unit name for a price/commission key: SKU:<sku> = that product, else the first product of the Product group. */
+function groupUnitTh_(key, unit) {
+  if (/^SKU:/.test(key)) return unitTh_(key.slice(4), unit);
+  return Units.name(getRows_('Products').filter(function (p) { return p.GroupID === key; })[0], unit);
 }
 
 /* ---------- Settings ---------- */

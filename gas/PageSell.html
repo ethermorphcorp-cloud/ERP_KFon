@@ -117,7 +117,7 @@ Pages.Sell = {
     };
     $('#sbLines', dw).innerHTML = d.lines.map(function (l) {
       return '<tr><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + (l.Kind === 'product' ? '<span class="rt-mono">' + esc(l.SKU) + '</span> · ' + 'สต๊อก' + esc(ENTITY_LABEL[l.Source]) + (l.Source === 'FON' && l.WhID && l.WhID !== 'WH-01' ? ' · ' + esc(nameOf(State.master.warehouses, 'ID', l.WhID)) : '') : 'กรอกเอง') + (l.ClinicBorrow ? ' · ยืม ' + esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) : '') + (l.Note ? ' · ' + esc(l.Note) : '') + '</div></td>' +
-        '<td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + ' ' + (l.Unit ? UNIT_LABEL[l.Unit] : '') + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
+        '<td class="num">' + num(l.UnitPrice) + '</td><td class="num">' + num(l.Qty, 0) + ' ' + (l.Unit ? esc(unitName(l.SKU, l.Unit)) : '') + '</td><td class="num">' + num(l.Amount) + '</td>' + (cost ? '<td class="num">' + num(l.CostTotal) + '</td>' : '') +
         '<td>' + lineDel(l) + '</td><td class="actions" data-la="' + l.LineNo + '"></td></tr>';
     }).join('');
     $('#sbTot', dw).innerHTML = '<div><span>รวมเป็นเงิน</span><span class="rt-num">' + num(h.Subtotal) + '</span></div>' + (h.Discount ? '<div><span>ส่วนลดท้ายบิล</span><span class="rt-num">-' + num(h.Discount) + '</span></div>' : '') +
@@ -229,7 +229,7 @@ Pages.Sell = {
         var pr = st.prices[l.Unit][l.SKU] || {}, pp = products[l.SKU] || {}, wh = pp.StockOwner === 'FON' && !l.ClinicBorrow ? (l.WhID || 'WH-01') : '';
         var q = tq[gkey(pp) + '|' + l.Unit] || 0, hit = SaleTier.layer([wh && pr.wh ? pr.wh[wh] : null, pr.mid, pr.std], Math.max(q, 1), tiersOf(gkey(pp)));
         l.src = hit ? ['ราคาคลัง ' + nameOf(m.warehouses, 'ID', wh), st.type === 'SO' ? 'ราคา Sale' : 'ราคา' + custType(), 'Standard'][hit.layer] : '';
-        if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + UNIT_LABEL[l.Unit] + ')' : ''; return; }
+        if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + esc(unitName(l.SKU, l.Unit)) + ')' : ''; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
       });
       return tq;
@@ -249,7 +249,7 @@ Pages.Sell = {
         else cell = '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" data-k="pick" placeholder="พิมพ์ SKU หรือชื่อยา" value="' + esc(p ? p.Name : '') + '"></div>' +
           (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(nameOf(m.groups, 'ID', p.GroupID)) + ' ' + badge('Stock owner: ' + ENTITY_LABEL[p.StockOwner], p.StockOwner === 'CO' ? 'info' : '') + '</div>' : '') +
           (p && p.StockOwner === 'FON' && !l.ClinicBorrow && whList().length > 1 ? '<select class="rt-select rt-select--sm" data-k="WhID" aria-label="ตัดจากคลัง" style="margin-top:4px">' + opts(whList(), 'ID', 'Name', l.WhID || 'WH-01') + '</select>' : '');
-        var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '><option value="box"' + (l.Unit === 'box' ? ' selected' : '') + '>กล่อง</option><option value="bottle"' + (l.Unit === 'bottle' ? ' selected' : '') + '>ขวด</option></select>';
+        var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '>' + unitOptions(p, l.Unit) + '</select>';
         var price = l.kind === 'other' ? '<div style="display:flex;flex-direction:column;gap:4px"><input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '"><input class="rt-input rt-num" data-k="UnitCost" placeholder="ทุน *" value="' + esc(l.UnitCost === undefined ? '' : l.UnitCost) + '"></div>'
           : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) + (l.src ? '<div class="cell-sub">' + esc(l.src) + '</div>' : '') : '–') + '</span>';
         var borrow = l.kind === 'other' ? '–' : '<div class="sell-borrow"><label class="row">' + switchHtml('', !!l.ClinicBorrow, false, 'ยืมยาจากคลินิก').replace('class="app-switch"', 'class="app-switch" data-k="ClinicBorrow"') + (l.ClinicBorrow ? 'ยืม' : 'ไม่ยืม') + '</label>' +
@@ -404,7 +404,7 @@ Object.assign(Pages.Sell, {
       var ship = $('[data-do="ship"]', cell), ret = $('[data-do="ret"]', cell);
       if (ship) ship.onclick = function () { call('deliverLines', h.DocNo, [l.LineNo]).then(function () { toast('success', 'ส่งแล้ว', h.DocNo + ' · แถว ' + l.LineNo); reopen('info'); }); };
       if (ret) ret.onclick = function () {
-        askReturnDate(esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) + '<br>' + esc(h.DocNo) + ' · ' + esc(l.Name) + ' · ' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || ''), h.Date).then(function (day) {
+        askReturnDate(esc(nameOf(State.master.clinics, 'ClinicID', l.ClinicID)) + '<br>' + esc(h.DocNo) + ' · ' + esc(l.Name) + ' · ' + num(l.Qty, 0) + ' ' + (esc(unitName(l.SKU, l.Unit)) || ''), h.Date).then(function (day) {
           if (day) call('markClinicReturned', h.DocNo, l.LineNo, day).then(function () { toast('success', 'บันทึกคืนคลินิกแล้ว', h.DocNo + ' · ' + fmtDate(day)); reopen('info'); });
         });
       };
@@ -445,7 +445,7 @@ Object.assign(Pages.Sell, {
         '<div class="rt-card" style="overflow:hidden;margin-top:16px"><div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>#</th><th>รายการ</th><th>วันที่ส่ง</th><th>หมายเหตุ</th></tr></thead><tbody>' +
           d.lines.map(function (l) {
             var done = l.DeliveredAt;
-            return '<tr data-ln="' + l.LineNo + '"><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + num(l.Qty, 0) + ' ' + (UNIT_LABEL[l.Unit] || '') + '</div></td>' +
+            return '<tr data-ln="' + l.LineNo + '"><td>' + l.LineNo + '</td><td class="cell-main">' + esc(l.Name) + '<div class="cell-sub">' + num(l.Qty, 0) + ' ' + (esc(unitName(l.SKU, l.Unit)) || '') + '</div></td>' +
               '<td>' + (done ? '<span class="cell-sub">ส่งแล้ว</span>' : '<input class="rt-input" type="date" data-k="DeliveryDate" value="' + esc(l.DeliveryDate || '') + '" aria-label="วันที่ส่ง แถว ' + l.LineNo + '">') + '</td>' +
               '<td><input class="rt-input" data-k="Note" value="' + esc(l.Note || '') + '" aria-label="หมายเหตุ แถว ' + l.LineNo + '"></td></tr>';
           }).join('') + '</tbody></table></div></div>',

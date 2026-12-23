@@ -83,7 +83,7 @@ function createSale(token, o) {
         l.AllocJSON = Borrow.pendingJSON(fifoCost);
       } else {
         var held = l.WhID === Warehouse.DEFAULT ? owed[l.Source + '|' + l.SKU] || 0 : 0, free = pools[k].reduce(function (a, x) { return a + (Number(x.BottlesLeft) || 0); }, 0) - held;
-        if (free < bottles) throw new Error('สต๊อกไม่พอ: ' + l.SKU + ' (สต๊อก' + stockName_(l.Source) + (l.Source === 'FON' ? ' · ' + whName_(l.WhID) : '') + (held ? ' · กันไว้คืนคลินิก ' + Units.format(held, per) : '') + ')');
+        if (free < bottles) throw new Error('สต๊อกไม่พอ: ' + l.SKU + ' (สต๊อก' + stockName_(l.Source) + (l.Source === 'FON' ? ' · ' + whName_(l.WhID) : '') + (held ? ' · กันไว้คืนคลินิก ' + unitFmt_(l.SKU, held, per) : '') + ')');
         var res = Fifo.allocate(pools[k], bottles);
         pools[k] = res.lots;
         res.lots.forEach(function (x) { touched[x.LotID] = x; });
@@ -93,7 +93,7 @@ function createSale(token, o) {
       }
       if (type === 'SO' && l.Source === 'CO') {
         var kp = kfon[l.SKU + '|' + l.Unit];
-        if (kp === undefined) throw new Error('ยังไม่ได้ตั้งราคาขาย K.Fon: ' + l.SKU + ' (' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด') + ')');
+        if (kp === undefined) throw new Error('ยังไม่ได้ตั้งราคาขาย K.Fon: ' + l.SKU + ' (' + unitTh_(l.SKU, l.Unit) + ')');
         l.CostTotal = round2_(kp * l.Qty);
         csTotal += l.CostTotal;
         csCost += fifoCost;
@@ -293,7 +293,7 @@ function markClinicReturned(token, docNo, lineNo, returnedDate) {
       // hand-back to the clinic comes out of the main warehouse (สต๊อกคลัง)
       var lots = getRows_('Lots').filter(function (x) { return x.Entity === l.Source && x.SKU === l.SKU && Warehouse.of(x) === Warehouse.DEFAULT && Number(x.BottlesLeft) > 0; });
       var have = lots.reduce(function (a, x) { return a + Number(x.BottlesLeft); }, 0);
-      if (have < bottles) throw new Error('สต๊อก' + stockName_(l.Source) + 'ยังไม่พอคืนคลินิก: ' + l.SKU + ' ต้องใช้ ' + Units.format(bottles, per) + ' มี ' + Units.format(have, per));
+      if (have < bottles) throw new Error('สต๊อก' + stockName_(l.Source) + 'ยังไม่พอคืนคลินิก: ' + l.SKU + ' ต้องใช้ ' + unitFmt_(l.SKU, bottles, per) + ' มี ' + unitFmt_(l.SKU, have, per));
       var res = Fifo.allocate(lots, bottles), real = Fifo.cost(res.allocations), delta = round2_(real - Borrow.estimate(l));
       l.AllocJSON = JSON.stringify(res.allocations.map(function (a) { return { LotID: a.LotID, Bottles: a.Bottles }; }));
       if (head.Type === 'SO' && l.Source === 'CO') {
@@ -365,7 +365,7 @@ function listPendingLinesRaw_(token, f) {
     var d = heads[l.DocNo], p = products[l.SKU] || {};
     return { DocNo: l.DocNo, LineNo: l.LineNo, Date: d.Date, Type: d.Type, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '', SKU: l.SKU,
       Name: l.Kind === 'other' ? l.Description : (p.Name || l.SKU),
-      Display: l.Kind === 'other' ? l.Qty + ' รายการ' : l.Qty + ' ' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด'),
+      Display: l.Kind === 'other' ? l.Qty + ' รายการ' : l.Qty + ' ' + unitTh_(l.SKU, l.Unit),
       Source: l.Source, DeliveryDate: l.DeliveryDate, Note: l.Note, Overdue: !!l.DeliveryDate && l.DeliveryDate < today };
   }).sort(function (a, b) { return a.DeliveryDate === b.DeliveryDate ? (a.DocNo < b.DocNo ? -1 : 1) : (a.DeliveryDate < b.DeliveryDate ? -1 : 1); });
 }

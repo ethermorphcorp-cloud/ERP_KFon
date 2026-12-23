@@ -77,7 +77,7 @@ Pages.PriceList = {
       '<button class="rt-btn rt-btn--primary" type="button" id="plSave">' + icon('check') + 'บันทึก</button></div></div>' +
       '<div class="pl-top" id="plSide"></div>' +
       '<div class="rt-card pl-tablecard"><div class="rt-filterbar"><form class="pl-search" id="plSearch" role="search"><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="plQ" placeholder="ค้นหา SKU / ชื่อสินค้า / Product group" aria-label="ค้นหาสินค้า"></div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="submit">ค้นหา</button></form>' +
-      '<div class="app-seg" role="radiogroup" aria-label="หน่วย" id="plUnit"><button type="button" data-u="box">กล่อง</button><button type="button" data-u="bottle">ขวด</button></div>' +
+      '<div class="app-seg" role="radiogroup" aria-label="หน่วย" id="plUnit"><button type="button" data-u="box">หน่วยใหญ่</button><button type="button" data-u="bottle">หน่วยย่อย</button></div>' +
       '<span id="plLegend"></span><span class="rt-filterbar__spacer"></span><button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="plCopy" hidden>' + icon('copy', 'rt-icon--sm') + 'คัดลอกจาก Sale อื่น</button></div>' +
       '<div class="rt-table-wrap" id="plTable"></div><div class="rt-table-foot" id="plFoot"></div></div>';
     $$('#plOwner [data-o]', el).forEach(function (b) { b.onclick = function () { self.st.owner = b.getAttribute('data-o'); self.st.type = 'sell'; self.drawSide(el); self.load(el); }; });
@@ -243,7 +243,7 @@ Pages.PriceList = {
       foot = '<span>ขั้นราคานับจากจำนวนรวมของ Product group เดียวกันและหน่วยเดียวกันในออเดอร์</span><span>' + (st.agent ? 'ช่องว่าง = ใช้ราคากลาง ' + esc(nameOf(m.saleGroups, 'GroupID', st.group)) : 'ช่องว่าง = ใช้ขั้นต่ำกว่าที่มีราคา') + '</span>';
     } else if (st.owner === 'FON' && st.type === 'cost') {
       html = '<table class="rt-table pl-table"><thead><tr><th>Product group</th><th>สินค้า</th><th>หน่วย</th><th class="num">จาก' + esc(ENTITY_LABEL.CO) + ' (ขาย' + esc(ENTITY_LABEL.FON) + ')</th><th class="num">จากผู้ขายอื่น</th></tr></thead><tbody>' + rows.map(function (r, i) {
-        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(pname(r)) + '<div class="cell-sub pl-sub">' + esc(r.SKU) + '</div></td><td>' + UNIT_LABEL[r.Unit] + '</td><td class="num">' + (r.KFon === null ? '–' : num(r.KFon)) + '</td><td class="num">' + self.inp(r.OtherCost, null, 'other', editable) + '</td></tr>';
+        return '<tr data-i="' + i + '">' + groupCell(r, i) + '<td class="cell-main">' + esc(pname(r)) + '<div class="cell-sub pl-sub">' + esc(r.SKU) + '</div></td><td>' + esc(unitName(r.SKU, r.Unit)) + '</td><td class="num">' + (r.KFon === null ? '–' : num(r.KFon)) + '</td><td class="num">' + self.inp(r.OtherCost, null, 'other', editable) + '</td></tr>';
       }).join('') + '</tbody></table>';
       foot = '<span>"จาก' + esc(ENTITY_LABEL.CO) + '" แก้ที่ ' + esc(ENTITY_LABEL.CO) + ' › ราคาขาย (คอลัมน์ ขาย' + esc(ENTITY_LABEL.FON) + ')</span><span>ราคาต่อหน่วย</span>';
     } else if (st.owner === 'FON' && st.type === 'comm') {

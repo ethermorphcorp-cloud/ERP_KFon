@@ -58,7 +58,7 @@ function getReservedRaw_(token) {
   }).map(function (l) {
     var d = heads[l.DocNo], p = products[l.SKU] || {};
     return { DocNo: l.DocNo, Date: d.Date, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '', SKU: l.SKU, Name: p.Name || l.SKU, Entity: l.Source,
-      Display: l.Qty + ' ' + (l.Unit === 'box' ? 'กล่อง' : 'ขวด'), DeliveryDate: l.DeliveryDate, ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID, Owed: Borrow.isPending(l) && !l.ReturnedAt, Delivered: !!l.DeliveredAt };
+      Display: l.Qty + ' ' + unitTh_(l.SKU, l.Unit), DeliveryDate: l.DeliveryDate, ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID, Owed: Borrow.isPending(l) && !l.ReturnedAt, Delivered: !!l.DeliveredAt };
   }).sort(function (a, b) { return a.DeliveryDate < b.DeliveryDate ? -1 : a.DeliveryDate > b.DeliveryDate ? 1 : 0; });
 }
 
@@ -125,7 +125,7 @@ function transferStock(token, o) {
     var lots = getRows_('Lots').filter(function (l) { return l.Entity === 'FON' && l.SKU === o.SKU && Warehouse.of(l) === from && Number(l.BottlesLeft) > 0; });
     var have = lots.reduce(function (a, l) { return a + Number(l.BottlesLeft); }, 0);
     var held = from === Warehouse.DEFAULT ? clinicOwed_(byKeyOf_(getRows_('Products'), 'SKU'))['FON|' + o.SKU] || 0 : 0;
-    if (have - held < bottles) throw new Error('สต๊อกใน ' + whName_(from) + ' ไม่พอ: มี ' + Units.format(have, per) + (held ? ' (กันไว้คืนคลินิก ' + Units.format(held, per) + ')' : ''));
+    if (have - held < bottles) throw new Error('สต๊อกใน ' + whName_(from) + ' ไม่พอ: มี ' + Units.format(have, per, p) + (held ? ' (กันไว้คืนคลินิก ' + Units.format(held, per, p) + ')' : ''));
     var ym = ymNow_(), docNo = DocNo.format(prefix_('TRF'), ym, nextSeq_('TRF' + ym));
     var pieces = Fifo.allocate(lots, bottles).allocations.length, first = nextSeqN_('LOT' + ym, pieces), ids = [];
     for (var i = 0; i < pieces; i++) ids.push(DocNo.lot(ym.slice(2), first + i));
@@ -152,7 +152,7 @@ function getTransfers(token) {
   return getRows_('Transfers').slice(-200).reverse().map(function (t) {
     var p = prods[t.SKU] || {};
     return { DocNo: t.DocNo, Date: t.Date, SKU: t.SKU, Name: p.Name || t.SKU, From: (whs[t.FromWh] || {}).Name || t.FromWh, To: (whs[t.ToWh] || {}).Name || t.ToWh,
-      Qty: Units.format(Number(t.Bottles) || 0, Number(p.BottlesPerBox) || 1), Note: t.Note, By: t.By };
+      Qty: Units.format(Number(t.Bottles) || 0, Number(p.BottlesPerBox) || 1, p), Note: t.Note, By: t.By };
   });
 }
 

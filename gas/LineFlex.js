@@ -39,7 +39,7 @@ var LineFlex = (function () {
       pay: order.map(function (k) { return { method: k, label: PAY[k] || k, amount: pay[k] }; }).sort(function (a, b) { return b.amount - a.amount; }),
       top: tOrder.map(function (k) { return top[k]; }).sort(function (a, b) { return b.amount - a.amount; }).slice(0, TOP_N).map(function (t) {
         var p = (o.products || {})[t.SKU] || {};
-        return { name: p.Name || t.SKU, qty: U_().format(t.bottles, Number(p.BottlesPerBox) || 1), amount: t.amount };
+        return { name: p.Name || t.SKU, qty: U_().format(t.bottles, Number(p.BottlesPerBox) || 1, p), amount: t.amount };
       })
     };
   }

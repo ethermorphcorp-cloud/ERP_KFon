@@ -362,6 +362,13 @@ a{color:#0d7068}a:hover{color:#0a5a54}
 .app-tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin-bottom:16px;flex-wrap:wrap}
 .app-tab{border:0;background:transparent;font:inherit;font-size:14px;color:var(--ink-muted);padding:8px 16px;border-bottom:2px solid transparent;margin-bottom:-1px;cursor:pointer;display:flex;gap:8px;align-items:center}
 .app-tab.is-active{font-weight:600;color:var(--primary);border-bottom-color:var(--primary)}
+.pf-zone{border:1px solid var(--line);border-radius:var(--radius-md);padding:var(--space-4);margin-bottom:var(--space-4)}
+.pf-zone__h{display:flex;align-items:center;gap:8px;margin-bottom:var(--space-4);font-size:14px}
+.pf-zone__n{width:22px;height:22px;border-radius:50%;background:var(--primary);color:var(--on-primary);font-size:12px;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex:none}
+.pf-sub{font-size:13px;color:var(--ink-muted);margin:var(--space-4) 0 var(--space-2)}
+.pf-tiers{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:var(--space-3) var(--space-4)}
+.pf-sku{min-height:38px;display:flex;align-items:center;gap:8px}
+@media (max-width:575px){.pf-tiers{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .app-seg{display:inline-flex;border:1px solid var(--control-border);border-radius:var(--radius-md);overflow:hidden}
 .app-seg button{border:0;background:var(--surface);font:inherit;font-size:14px;padding:6px 14px;cursor:pointer;color:var(--ink)}
 .app-seg button + button{border-left:1px solid var(--line)}
