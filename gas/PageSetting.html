@@ -108,6 +108,7 @@ Pages.Setting = {
       ['ref', 'price', 'Cate / Brand / Product group', '', function (p) { S.openRefLists(tabsOnly, p); }],
       ['products', 'stock', 'สินค้า', (m.products || []).length, function (p) { openMasterList('Products', tabsOnly, p); }],
       ['prefix', 'hash', 'เลขที่เอกสาร', '', function (p) { S.openPrefixes(p); }],
+      ['line', 'chat', 'เชื่อมต่อ LINE', '', function (p) { S.drawLine(p); }],
       ['backup', 'cloud', 'สำรองข้อมูล', '', function (p) { S.drawBackup(p); }]
     ];
   },
@@ -151,13 +152,14 @@ Pages.Setting = {
     var users = State.master.users || [];
     var role = { super: badge('Super admin', 'brand rt-badge--plain'), company: badge('Company admin', 'info rt-badge--plain'), staff: badge('Staff', 'plain') };
     $('#stUsers', el).innerHTML = '<div class="rt-card" style="overflow:hidden"><div class="rt-card__head"><div><h3 class="rt-card__title">พนักงานและสิทธิ์</h3><div style="font-size:13px;color:var(--ink-muted)">สิทธิ์มี 3 ระดับ: Super admin · Company admin · Staff</div></div><button class="rt-btn rt-btn--primary rt-btn--sm" type="button" id="stAddUser">' + icon('plus', 'rt-icon--sm') + 'เพิ่มพนักงาน</button></div>' +
-      '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>สิทธิ์</th><th>เห็นต้นทุน</th><th>ตั้งราคาได้</th><th>เห็น / คีย์ฝั่ง' + esc(ENTITY_LABEL.CO) + '</th><th>คิดค่าคอม</th><th>สถานะ</th></tr></thead><tbody>' +
+      '<div class="rt-table-wrap"><table class="rt-table"><thead><tr><th>ชื่อ</th><th>ชื่อผู้ใช้</th><th>สิทธิ์</th><th>เห็นต้นทุน</th><th>ตั้งราคาได้</th><th>เห็น / คีย์ฝั่ง' + esc(ENTITY_LABEL.CO) + '</th><th>คิดค่าคอม</th><th>รับข้อมูลผ่าน LINE</th><th>สถานะ</th></tr></thead><tbody>' +
       users.map(function (u, i) {
         var cost = u.Role === 'super' ? 'ใช่' : u.Role === 'company' ? 'เฉพาะ' + esc(ENTITY_LABEL.CO) : 'ไม่';
         var co = u.Role === 'super' ? 'ทั้ง 2 ฝั่ง' : u.Role === 'company' ? 'เฉพาะ' + esc(ENTITY_LABEL.CO) : '<div style="display:flex;gap:8px;align-items:center">' + switchHtml('', u.CompanyAccess, false, 'ให้ ' + u.Name + ' เห็นและคีย์ฝั่ง' + ENTITY_LABEL.CO).replace('<button', '<button data-ca="' + i + '"') + (u.CompanyAccess ? 'เปิด' : 'ปิด') + '</div>';
         var cm = '<div style="display:flex;gap:8px;align-items:center">' + switchHtml('', u.Commission !== false, false, 'คิดค่าคอมให้ ' + u.Name).replace('<button', '<button data-cm="' + i + '"') + (u.Commission !== false ? 'คิด' : 'ไม่คิด') + '</div>';
+        var ln = '<div style="display:flex;gap:8px;align-items:center"' + (u.LineID ? '' : ' title="ใส่ LINE ID ก่อน (คลิกที่แถวเพื่อแก้ไข)"') + '>' + switchHtml('', u.LineID && u.LineNotify, !u.LineID, 'ส่งสรุปยอดทาง LINE ให้ ' + u.Name).replace('<button', '<button data-ln="' + i + '"') + (!u.LineID ? '<span style="color:var(--ink-muted)">ไม่มี LINE ID</span>' : u.LineNotify ? 'รับ' : 'ไม่รับ') + '</div>';
         var st = !u.Active ? badge('ระงับ', 'danger') : u.Locked ? badge('ล็อก 15 นาที', 'warning') : u.MustChangePwd ? badge('รอเปลี่ยนรหัส', 'warning') : badge('ใช้งาน', 'success');
-        return '<tr class="is-click" data-u="' + i + '"><td class="cell-main">' + esc(u.Name) + '</td><td>' + esc(u.Username) + '</td><td>' + (role[u.Role] || esc(u.Role)) + '</td><td>' + cost + '</td><td>' + cost + '</td><td>' + co + '</td><td>' + cm + '</td><td>' + st + '</td></tr>';
+        return '<tr class="is-click" data-u="' + i + '"><td class="cell-main">' + esc(u.Name) + '</td><td>' + esc(u.Username) + '</td><td>' + (role[u.Role] || esc(u.Role)) + '</td><td>' + cost + '</td><td>' + cost + '</td><td>' + co + '</td><td>' + cm + '</td><td>' + ln + '</td><td>' + st + '</td></tr>';
       }).join('') + '</tbody></table></div><div class="rt-table-foot"><span>Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้ทั้ง 2 ฝั่ง</span><span>เปิดสวิตช์เพื่อให้ Staff คนนั้นเห็นและคีย์รายการฝั่ง' + esc(ENTITY_LABEL.CO) + 'ได้</span></div></div>';
     paginate($('#stUsers .rt-table-wrap', el), $('#stUsers .rt-table-foot', el));
     var redraw = function () { Pages.Setting.draw(el); };
@@ -169,6 +171,12 @@ Pages.Setting = {
       sw.addEventListener('change', function () {
         var u = Object.assign({}, users[Number(sw.getAttribute('data-ca'))], { CompanyAccess: isOn(sw) });
         call('saveUser', u).then(function () { toast('success', 'บันทึกสิทธิ์แล้ว', u.Name); return getMaster(true); }).then(redraw, redraw);
+      });
+    });
+    $$('[data-ln]', el).forEach(function (sw) {
+      sw.addEventListener('change', function () {
+        var u = Object.assign({}, users[Number(sw.getAttribute('data-ln'))], { LineNotify: isOn(sw) });
+        call('saveUser', u).then(function () { toast('success', u.LineNotify ? 'จะส่งสรุปยอดทาง LINE ให้' : 'ไม่ส่งสรุปยอดทาง LINE ให้', u.Name); return getMaster(true); }).then(redraw, redraw);
       });
     });
     $$('[data-cm]', el).forEach(function (sw) {
@@ -186,7 +194,9 @@ Pages.Setting = {
       { key: 'Role', label: 'สิทธิ์', type: 'select', req: true, dflt: 'staff', options: [{ v: 'staff', l: 'Staff' }, { v: 'company', l: 'Company admin' }, { v: 'super', l: 'Super admin' }], help: 'Staff ไม่เห็นต้นทุนและตั้งราคาไม่ได้' },
       { key: 'Active', label: 'ใช้งาน', type: 'bool', help: 'ปิดเพื่อระงับ — เซสชันที่เปิดอยู่จะหลุดทันที' },
       { key: 'CompanyAccess', label: 'เห็น / คีย์ฝั่ง' + ENTITY_LABEL.CO, type: 'bool', span: true, dflt: false, help: 'สำหรับ Staff: คีย์บิลขายปลีก' + ENTITY_LABEL.CO + 'และดูสต๊อก' + ENTITY_LABEL.CO + 'ได้ (ยังไม่เห็นต้นทุน)' },
-      { key: 'Commission', label: 'คิดค่าคอม', type: 'bool', span: true, dflt: true, help: 'ปิดเมื่อพนักงานคนนี้ไม่ได้รับค่าคอมจากบิลขาย' + ENTITY_LABEL.FON + 'ที่คีย์ — มีผลกับบิลที่บันทึกต่อจากนี้ บิลเดิมไม่เปลี่ยน' }];
+      { key: 'Commission', label: 'คิดค่าคอม', type: 'bool', span: true, dflt: true, help: 'ปิดเมื่อพนักงานคนนี้ไม่ได้รับค่าคอมจากบิลขาย' + ENTITY_LABEL.FON + 'ที่คีย์ — มีผลกับบิลที่บันทึกต่อจากนี้ บิลเดิมไม่เปลี่ยน' },
+      { key: 'LineID', label: 'LINE ID', help: 'ขึ้นต้นด้วย U ยาว 33 ตัว · ให้พนักงานพิมพ์ id ในแชทกับบัญชี LINE ของร้าน ระบบจะตอบ LINE ID กลับมา' },
+      { key: 'LineNotify', label: 'รับข้อมูลผ่าน LINE', type: 'bool', dflt: false, help: 'ส่งสรุปยอดขายรายวันให้คนนี้ · เฉพาะ Super admin เห็นต้นทุนและกำไรในข้อความ' }];
     var pw = isNew ? '<div class="rt-field" style="margin-top:16px"><label class="rt-label" for="uPw">รหัสผ่านเริ่มต้น (อย่างน้อย 8 ตัว)<span class="req">*</span></label><input class="rt-input" id="uPw"><span class="rt-help">ผู้ใช้ต้องเปลี่ยนรหัสผ่านเมื่อเข้าครั้งแรก</span></div>'
       : '<div class="rt-field" style="margin-top:16px"><span class="rt-label">รหัสผ่าน</span><div><button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="uReset">รีเซ็ตรหัสผ่าน</button></div></div>';
     var m = modal({ title: isNew ? 'เพิ่มพนักงาน' : 'แก้ไขพนักงาน', sub: isNew ? '' : esc(u.Name + ' · ' + (ROLE_LABEL[u.Role] || u.Role)), width: 640,
@@ -367,6 +377,60 @@ Pages.Setting = {
 };
 </script>
 <script>
+/* เชื่อมต่อ LINE (super only): token, manual / daily time, recipients, webhook for finding LINE IDs, check + test send */
+Pages.Setting.drawLine = function (box) {
+  if (!box || State.user.role !== 'super') { if (box) box.innerHTML = ''; return; }
+  box.innerHTML = '<section class="rt-card"><div class="rt-card__head"><div><h3 class="rt-card__title">เชื่อมต่อ LINE</h3><span class="rt-help">ส่งสรุปยอดขายรายวันเป็นการ์ด (Flex message) ผ่าน LINE Official Account ของร้าน</span></div></div><div class="rt-card__body" id="lnBody"><div class="app-empty"><span class="rt-spinner"></span></div></div></section>';
+  var mode;
+  var draw = function (st) {
+    mode = st.mode;
+    var ok = /^OK/.test(st.lastStatus || '');
+    var who = st.targets.length ? st.targets.map(function (t) { return badge(t.name + (t.cost ? ' · เห็นกำไร' : ''), t.cost ? 'brand rt-badge--plain' : 'plain'); }).join(' ')
+      : '<span style="color:var(--danger)">ยังไม่มี</span> — ใส่ LINE ID และเปิด "รับข้อมูลผ่าน LINE" ที่ <a href="#" id="lnUsers">พนักงานและสิทธิ์</a>';
+    $('#lnBody', box).innerHTML = '<div class="rt-form-grid">' +
+      '<div class="rt-field span-2"><label class="rt-label" for="lnTok">Channel access token</label><input class="rt-input rt-mono" id="lnTok" type="password" autocomplete="off" placeholder="' + (st.hasToken ? 'ใส่แล้ว (ลงท้าย ' + esc(st.tokenTail) + ') — วางค่าใหม่เพื่อเปลี่ยน' : 'วาง Channel access token (long-lived)') + '">' +
+        '<span class="rt-help">LINE Developers › เลือก Channel › Messaging API › Channel access token · เก็บไว้ใน Script Properties ไม่แสดงในชีตหรือหน้าเว็บ</span></div>' +
+      '<div class="rt-field span-2"><span class="rt-label">วิธีส่ง</span><div class="app-seg" id="lnMode"><button type="button" data-m="MANUAL">ส่งเอง (Manual)</button><button type="button" data-m="AUTO">ตั้งเวลาส่งทุกวัน</button></div>' +
+        '<span class="rt-help" id="lnModeHelp"></span></div>' +
+      '<div class="rt-field"><label class="rt-label" for="lnTime">เวลาส่ง</label><input class="rt-input" id="lnTime" type="time" value="' + esc(st.time) + '"><span class="rt-help">Google ส่งคลาดได้ราว 15 นาที</span></div>' +
+      '<div class="rt-field"><label class="rt-label" for="lnDay">ส่งยอดของ</label><select class="rt-select" id="lnDay"><option value="today"' + (st.day === 'today' ? ' selected' : '') + '>วันนี้</option><option value="yesterday"' + (st.day === 'yesterday' ? ' selected' : '') + '>เมื่อวาน (เหมาะกับส่งตอนเช้า)</option></select></div>' +
+      '<div class="rt-field span-2"><span class="rt-label">ผู้รับ</span><div style="display:flex;flex-wrap:wrap;gap:6px;align-items:center">' + who + '</div></div>' +
+      '<div class="rt-field span-2"><label class="rt-label" for="lnHook">Webhook URL (สำหรับดู LINE ID)</label><div style="display:flex;gap:8px"><input class="rt-input rt-mono" id="lnHook" readonly value="' + esc(st.webhookUrl) + '" style="flex:1"><button class="rt-btn rt-btn--secondary" type="button" id="lnCopy">' + icon('copy', 'rt-icon--sm') + 'คัดลอก</button></div>' +
+        '<span class="rt-help">วางเป็น Webhook URL ใน LINE Developers แล้วเปิด Use webhook · พนักงานเพิ่มเพื่อนบัญชี LINE ของร้านแล้วพิมพ์ <b>id</b> ระบบจะตอบ LINE ID กลับมา</span></div>' +
+      '<div class="rt-field span-2"><span class="rt-label">ส่งล่าสุด</span><div>' + (st.lastAt ? fmtDate(st.lastAt.slice(0, 10)) + ' ' + esc(st.lastAt.slice(11, 16)) + ' · ' + (ok ? badge('สำเร็จ', 'success') + ' <span style="color:var(--ink-muted)">' + esc(st.lastStatus.replace(/^OK · /, '')) + '</span>' : '<span style="color:var(--danger)">' + esc(st.lastStatus) + '</span>') : '<span style="color:var(--ink-muted)">ยังไม่เคยส่ง</span>') + '</div></div>' +
+      '</div><div style="display:flex;gap:8px;flex-wrap:wrap;margin-top:16px">' +
+        '<button class="rt-btn rt-btn--primary" type="button" id="lnSave">' + icon('check') + 'บันทึกการตั้งค่า</button>' +
+        '<button class="rt-btn rt-btn--secondary" type="button" id="lnCheck">' + icon('info') + 'ตรวจสอบการตั้งค่า</button>' +
+        '<button class="rt-btn rt-btn--secondary" type="button" id="lnTest">' + icon('send') + 'ส่งข้อความทดสอบ (ยอดวันนี้)</button></div>';
+    var setMode = function (m) {
+      mode = m;
+      $$('#lnMode [data-m]', box).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-m') === m); });
+      $('#lnTime', box).disabled = $('#lnDay', box).disabled = m !== 'AUTO';
+      $('#lnModeHelp', box).textContent = m === 'AUTO' ? 'ระบบส่งให้ผู้รับทุกวันตามเวลาที่ตั้ง · ยังกดส่งเองจากหน้า Dashboard ได้' : 'กด "ส่งสรุปไป LINE" ที่หน้า Dashboard เมื่อต้องการส่ง';
+    };
+    $$('#lnMode [data-m]', box).forEach(function (b) { b.onclick = function () { setMode(b.getAttribute('data-m')); }; });
+    setMode(mode);
+    if ($('#lnUsers', box)) $('#lnUsers', box).onclick = function (e) { e.preventDefault(); Pages.Setting.tab = 'users'; Pages.Setting.draw(); };
+    $('#lnCopy', box).onclick = function () { var i = $('#lnHook', box); i.select(); try { navigator.clipboard.writeText(i.value); } catch (e) { document.execCommand('copy'); } toast('success', 'คัดลอก Webhook URL แล้ว'); };
+    $('#lnSave', box).onclick = function () {
+      call('saveLineSettings', { token: $('#lnTok', box).value, mode: mode, time: $('#lnTime', box).value, day: $('#lnDay', box).value }).then(function (s) {
+        toast('success', 'บันทึกการตั้งค่า LINE แล้ว', s.mode === 'AUTO' ? 'ส่งทุกวัน ' + s.time + ' น.' : 'ส่งเอง (Manual)'); draw(s);
+      });
+    };
+    $('#lnCheck', box).onclick = function () {
+      call('checkLineSetup').then(function (r) {
+        var ic = { ok: ['check', 'var(--success)'], warn: ['alert', 'var(--warning)'], error: ['close', 'var(--danger)'] };
+        var m = modal({ title: r.ok ? 'ตั้งค่า LINE พร้อมใช้งาน' : 'พบจุดที่ต้องแก้', width: 560,
+          body: r.checks.map(function (c) { var k = ic[c.status] || ic.warn; return '<div style="display:flex;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)"><span style="color:' + k[1] + '">' + icon(k[0]) + '</span><div><div style="font-weight:600">' + esc(c.label) + '</div><div style="font-size:13px;color:var(--ink-muted)">' + esc(c.detail) + '</div></div></div>'; }).join(''),
+          foot: '<button class="rt-btn rt-btn--primary" type="button" data-close>ปิด</button>' });
+        $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+      });
+    };
+    $('#lnTest', box).onclick = function () { call('sendLineDailySummary', today()).then(function (r) { toast('success', 'ส่งไป LINE แล้ว', r.to.join(', ')); load(); }, function () { load(); }); };
+  };
+  var load = function () { api('getLineSettings').then(draw, function (e) { $('#lnBody', box).innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(cleanErr(e)) + '</div>'; }); };
+  load();
+};
 /* Task 15: backup card (super only) */
 Pages.Setting.drawBackup = function (box) {
   if (!box || State.user.role !== 'super') { if (box) box.innerHTML = ''; return; }

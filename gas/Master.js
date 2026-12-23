@@ -48,7 +48,7 @@ function getMaster(token) {
   if (s.role === 'super') {
     m.users = getRows_('Users').map(function (u) {
       return { UserID: u.UserID, Name: u.Name, Username: u.Username, Role: u.Role, CompanyAccess: u.CompanyAccess,
-        MustChangePwd: u.MustChangePwd, Active: u.Active, Commission: !u.NoCommission, Locked: (u.LockedUntil || 0) > Date.now() };
+        MustChangePwd: u.MustChangePwd, Active: u.Active, Commission: !u.NoCommission, LineID: u.LineID || '', LineNotify: u.LineNotify === true || String(u.LineNotify).toUpperCase() === 'TRUE', Locked: (u.LockedUntil || 0) > Date.now() };
     });
   }
   m.stockNames = stockNames_();
@@ -194,6 +194,8 @@ function saveUser(token, record, newPassword) {
   if (!name || !username) throw new Error('กรุณากรอกชื่อและชื่อผู้ใช้');
   if (CONFIG.ROLES.indexOf(record.Role) < 0) throw new Error('สิทธิ์ไม่ถูกต้อง');
   if (newPassword && String(newPassword).length < 8) throw new Error('รหัสผ่านต้องมีอย่างน้อย 8 ตัวอักษร');
+  var lineId = record.LineID === undefined ? undefined : String(record.LineID || '').trim();
+  if (lineId && !LINE_ID_RE_.test(lineId)) throw new Error('LINE ID ต้องขึ้นต้นด้วย U (หรือ C สำหรับกลุ่ม) ตามด้วย 32 ตัว — ไม่ใช่ชื่อหรือ @ไอดี LINE · ให้พนักงานพิมพ์ id ในแชทกับบัญชี LINE ของร้านเพื่อดู');
 
   return withLock_(function () {
     var users = getRows_('Users');
@@ -205,12 +207,15 @@ function saveUser(token, record, newPassword) {
       if (u.Active && record.Active === false) endSessions = true;
       Object.assign(u, { Name: name, Username: username, Role: record.Role, CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false,
         NoCommission: record.Commission === undefined ? !!u.NoCommission : record.Commission === false });   // older clients send no Commission: keep it
+      if (lineId !== undefined) u.LineID = lineId;
+      if (record.LineNotify !== undefined) u.LineNotify = !!record.LineNotify;
     } else {
       if (!newPassword) throw new Error('กรุณาตั้งรหัสผ่านเริ่มต้น');
       var max = 0;
       users.forEach(function (x) { max = Math.max(max, Number(String(x.UserID).replace(/\D/g, '')) || 0); });
       u = { UserID: 'U-' + DocNo.pad(max + 1, 3), Name: name, Username: username, Role: record.Role,
-        CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false, NoCommission: record.Commission === false, FailCount: 0, LockedUntil: 0 };
+        CompanyAccess: !!record.CompanyAccess, Active: record.Active !== false, NoCommission: record.Commission === false, FailCount: 0, LockedUntil: 0,
+        LineID: lineId || '', LineNotify: !!record.LineNotify };
     }
     if (newPassword) {
       u.PasswordSalt = Utilities.getUuid();

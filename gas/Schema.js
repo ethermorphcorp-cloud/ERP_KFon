@@ -1,6 +1,6 @@
 // Pure: one entry per sheet, header order = column order. Columns are only ever appended.
 var SCHEMA = {
-  Users: ['UserID','Name','Username','PasswordHash','PasswordSalt','Role','CompanyAccess','MustChangePwd','FailCount','LockedUntil','Active','NoCommission'],
+  Users: ['UserID','Name','Username','PasswordHash','PasswordSalt','Role','CompanyAccess','MustChangePwd','FailCount','LockedUntil','Active','NoCommission','LineID','LineNotify'],
   Settings: ['Key','Value'],
   Counters: ['Key','LastSeq'],
   Categories: ['ID','Name','Active'],

@@ -118,9 +118,21 @@ Pages.Dashboard = {
     this.q = '';
     el.innerHTML = '<div class="rt-page-head"><div><h1>ภาพรวม</h1><div style="font-size:13px;color:var(--ink-muted)" id="dbSub"></div></div><div style="display:flex;gap:8px;align-items:center">' +
       (views.length > 1 ? '<div class="app-seg" id="dbView">' + views.map(function (v) { return '<button type="button" data-v="' + v[0] + '"' + (v[0] === self.f.view ? ' class="is-active"' : '') + '>' + esc(v[1]) + '</button>'; }).join('') + '</div>' : '') +
-      '<select class="rt-select" id="dbYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select></div></div><div id="dbBody">' + dbSkeleton() + '</div>';
+      '<select class="rt-select" id="dbYm" aria-label="เดือน">' + ymOptions(12, this.f.ym) + '</select>' +
+      '<button class="rt-btn rt-btn--secondary" type="button" id="dbLine">' + icon('send', 'rt-icon--sm') + 'ส่งสรุปไป LINE</button></div></div><div id="dbBody">' + dbSkeleton() + '</div>';
     $$('#dbView [data-v]', el).forEach(function (b) { b.onclick = function () { $$('#dbView [data-v]', el).forEach(function (x) { x.classList.toggle('is-active', x === b); }); self.f.view = b.getAttribute('data-v'); self.load(el); }; });
     $('#dbYm', el).onchange = function () { self.f.ym = this.value; self.load(el); };
+    $('#dbLine', el).onclick = function () {
+      var m = modal({ title: 'ส่งสรุปยอดขายไป LINE', width: 440,
+        body: '<div class="rt-field"><label class="rt-label" for="dlDate">ยอดขายของวันที่</label><input class="rt-input" id="dlDate" type="date" value="' + today() + '" max="' + today() + '"><span class="rt-help">ส่งให้ทุกคนที่เปิด "รับข้อมูลผ่าน LINE" ไว้ (ตั้งค่า › พนักงานและสิทธิ์)</span></div>',
+        foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="dlSend">' + icon('send', 'rt-icon--sm') + 'ส่ง</button>' });
+      $$('[data-close]', m).forEach(function (b) { b.onclick = m.close; });
+      $('#dlSend', m).onclick = function () {
+        var d = $('#dlDate', m).value;
+        if (!d) return toast('error', 'กรุณาเลือกวันที่');
+        call('sendLineDailySummary', d).then(function (r) { m.close(); toast('success', 'ส่งสรุปยอด ' + fmtDate(r.date) + ' ไป LINE แล้ว', money(r.total) + ' · ' + r.bills + ' บิล → ' + r.to.join(', ')); });
+      };
+    };
     this.load(el);
   },
   load: function (el) {
