@@ -40,10 +40,15 @@ function createSale(token, o) {
 
     var agent = null, groupId = '';
     if (type === 'SO') {
-      if (!o.AgentID) throw new Error('กรุณาเลือก Sale');
-      agent = getRows_('SaleAgents').filter(function (a) { return a.AgentID === o.AgentID; })[0];
-      if (!agent) throw new Error('ไม่พบ Sale ' + o.AgentID);
-      groupId = agent.GroupID;
+      if (o.AgentID) {
+        agent = getRows_('SaleAgents').filter(function (a) { return a.AgentID === o.AgentID; })[0];
+        if (!agent) throw new Error('ไม่พบ Sale ' + o.AgentID);
+        groupId = agent.GroupID;
+      } else {   // no Sale name: the bill is priced from a Sale group
+        if (!o.SaleGroupID) throw new Error('กรุณาเลือก Sale หรือ Sale group');
+        if (!getRows_('SaleGroups').some(function (g) { return g.GroupID === o.SaleGroupID; })) throw new Error('ไม่พบ Sale group ' + o.SaleGroupID);
+        groupId = o.SaleGroupID;
+      }
     }
 
     // 1. prices (server-side; client prices for product lines are ignored)
@@ -108,7 +113,7 @@ function createSale(token, o) {
       customerId = nextMasterId_('Customers');
       appendRows_('Customers', [{ CustomerID: customerId, Type: nc.Type, Name: String(nc.Name).trim(), DocName: String(nc.DocName || '').trim(),
         Address: String(nc.Address || '').trim(), TaxID: String(nc.TaxID || '').trim(), Phone: String(nc.Phone).trim(),
-        SaleGroupID: agent ? agent.GroupID : '', AgentID: agent ? agent.AgentID : '', Active: true }]);
+        SaleGroupID: groupId, AgentID: agent ? agent.AgentID : '', Active: true }]);
       invalidateMaster_();
     }
     var ym = ymNow_(), seq = nextSeq_(type + ym);
@@ -196,6 +201,7 @@ function getSale(token, docNo) {
   h.CustomerName = cust ? cust.Name : '';
   h.Customer = cust ? clean_(cust) : null;
   h.AgentName = agent ? agent.Name : '';
+  h.GroupName = head.GroupID ? ((getRows_('SaleGroups').filter(function (g) { return g.GroupID === head.GroupID; })[0] || {}).Name || '') : '';
   h.Paid = round2_(payments.reduce(function (a, p) { return a + p.Amount; }, 0));
   h.Outstanding = round2_((head.Total || 0) - h.Paid);
   h.PayStatus = Order.payStatus(head.Total, h.Paid);
@@ -211,7 +217,7 @@ function listSales(token, f) {
 function listSalesRaw_(token, f) {
   var s = requireAuth_(token);
   f = f || {};
-  var paid = paidByDoc_(), cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), agents = byKeyOf_(getRows_('SaleAgents'), 'AgentID');
+  var paid = paidByDoc_(), cust = byKeyOf_(getRows_('Customers'), 'CustomerID'), agents = byKeyOf_(getRows_('SaleAgents'), 'AgentID'), sgroups = byKeyOf_(getRows_('SaleGroups'), 'GroupID');
   var pending = {}, lineCount = {};
   getRows_('SaleLines').forEach(function (l) {
     lineCount[l.DocNo] = (lineCount[l.DocNo] || 0) + 1;
@@ -226,7 +232,7 @@ function listSalesRaw_(token, f) {
   }).map(function (d) {
     var r = clean_(d), pd = paid[d.DocNo] || 0;
     r.CustomerName = cust[d.CustomerID] ? cust[d.CustomerID].Name : (d.Type === 'CS' ? stockName_('FON') : '');
-    r.AgentName = agents[d.AgentID] ? agents[d.AgentID].Name : '';
+    r.AgentName = agents[d.AgentID] ? agents[d.AgentID].Name : d.Type === 'SO' && sgroups[d.GroupID] ? sgroups[d.GroupID].Name + ' (ไม่ระบุชื่อ Sale)' : '';
     r.Paid = pd;
     r.Outstanding = d.Status === 'CANCELLED' ? 0 : round2_((d.Total || 0) - pd);
     r.PayStatus = Order.payStatus(d.Total, pd);

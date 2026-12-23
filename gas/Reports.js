@@ -215,8 +215,8 @@ var REPORT_BUILDERS_ = {
     var docs = ReportCalc.activeDocs(saleDocsFor_(s, ent, from, to)).filter(function (d) { return d.Type === 'SO'; });
     var cust = byKeyOf_(getRows_('Customers'), 'CustomerID');
     var rows = docs.map(function (d) {
-      var a = ag[d.AgentID] || {};
-      return { Group: grp[a.GroupID] ? grp[a.GroupID].Name : '', Agent: a.Name || d.AgentID || '–', Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '',
+      var a = ag[d.AgentID] || {}, g = a.GroupID || d.GroupID;
+      return { Group: grp[g] ? grp[g].Name : '', Agent: a.Name || d.AgentID || '(ไม่ระบุชื่อ Sale)', Date: String(d.Date).slice(0, 10), DocNo: d.DocNo, Customer: cust[d.CustomerID] ? cust[d.CustomerID].Name : '',
         Bills: 1, Total: round2_(Number(d.Total) || 0), AgentID: d.AgentID || '' };
     });
     rows.sort(function (a, b) {

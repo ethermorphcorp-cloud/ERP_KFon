@@ -90,7 +90,7 @@ Pages.Sell = {
         '<div data-pane="doc"><div id="sbDoc"></div></div>' +
         '<div data-pane="info"><div class="dw-kv" style="margin-bottom:4px">' +
           '<div><div class="rt-label">ลูกค้า</div><div>' + esc(h.CustomerName || (h.Type === 'CS' ? ENTITY_LABEL.FON : '–')) + '</div></div>' +
-          (h.AgentName ? '<div><div class="rt-label">Sale</div><div>' + esc(h.AgentName) + '</div></div>' : '') +
+          (h.AgentName || (h.Type === 'SO' && h.GroupName) ? '<div><div class="rt-label">Sale</div><div>' + esc(h.AgentName || h.GroupName + ' (ไม่ระบุชื่อ Sale)') + '</div></div>' : '') +
           '<div><div class="rt-label">วันที่</div><div>' + fmtDate(h.Date) + '</div></div><div><div class="rt-label">วิธีชำระ</div><div>' + esc(PAY_LABEL[h.PayMethod] || '') + (h.PayNote ? ' · ' + esc(h.PayNote) : '') + '</div></div>' +
           '<div><div class="rt-label">ผู้ขาย (แอดมิน)</div><div>' + esc(h.CreatedBy) + '</div></div>' +
           (d.linked ? '<div><div class="rt-label">เอกสารที่เกี่ยวข้อง</div><div class="rt-mono"><a href="#" data-link="' + esc(d.linked.DocNo) + '">' + esc(d.linked.DocNo) + '</a></div></div>' : '') +
@@ -145,7 +145,7 @@ Pages.Sell = {
           '<div class="sell-hd" id="sHd">' +
             '<div class="rt-field c4"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button>' : '') + (canCo ? '<button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button>' : '') + '</div></div>' +
             '<div class="rt-field c5 c-cust"><label class="rt-label" for="sCust">ลูกค้า<span class="req">*</span></label><div class="sell-inline"><div style="flex:1;min-width:0" id="sCustBox"></div><label class="sell-new">' + switchHtml('sNew', false, false, 'ลูกค้าใหม่') + 'ลูกค้าใหม่</label></div></div>' +
-            '<div class="rt-field c3" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent">' + opts(agents, 'AgentID', 'Name', '', 'เลือก Sale') + '</select></div>' +
+            '<div class="rt-field c3" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent"><option value="">เลือก Sale</option><optgroup label="Sale">' + agents.map(function (a) { return '<option value="' + esc(a.AgentID) + '">' + esc(a.Name) + '</option>'; }).join('') + '</optgroup>' + ((m.saleGroups || []).length ? '<optgroup label="ไม่มีชื่อ Sale · ใช้ราคา Sale group">' + m.saleGroups.map(function (g) { return '<option value="G:' + esc(g.GroupID) + '">' + esc(g.Name) + ' (ไม่ระบุชื่อ Sale)</option>'; }).join('') + '</optgroup>' : '') + '</select></div>' +
             '<div class="rt-field c2"><label class="rt-label" for="sDate">วันที่ออกเอกสาร<span class="req">*</span></label><input class="rt-input" type="date" id="sDate" value="' + today() + '" title="วันที่จัดส่งของทุกรายการตั้งต้นจากวันนี้"></div>' +
             '<div class="rt-field c3"><label class="rt-label" for="sMethod">วิธีชำระ<span class="req">*</span></label><select class="rt-select" id="sMethod">' + ['TRANSFER', 'CASH', 'CREDIT', 'OTHER'].map(function (k) { return '<option value="' + k + '">' + PAY_LABEL[k] + (k === 'OTHER' ? ' (ระบุ)' : '') + '</option>'; }).join('') + '</select><input class="rt-input" id="sPayNote" placeholder="ระบุวิธีชำระ" style="margin-top:6px;display:none"></div>' +
             '<div class="rt-field c2"><span class="rt-label">สถานะชำระ</span><label class="sell-inline">' + switchHtml('sPaid', true, false, 'ชำระแล้ว') + '<span id="sPaidLbl">ชำระแล้ว</span></label></div>' +
@@ -177,7 +177,7 @@ Pages.Sell = {
       productPicker(c, function () { return (m.customers || []).filter(function (x) { return x.Active !== false; }); }, function (cu) {
         st.customerId = cu.CustomerID; c.value = cu.Name; c.classList.remove('is-invalid');
         if (st.type === 'CO') loadPrices();
-        if (cu.AgentID && st.type === 'SO') { $('#sAgent', md).value = cu.AgentID; onAgent(); }
+        if (st.type === 'SO' && (cu.AgentID || cu.SaleGroupID)) { $('#sAgent', md).value = cu.AgentID || 'G:' + cu.SaleGroupID; if (!$('#sAgent', md).value) $('#sAgent', md).value = 'G:' + cu.SaleGroupID; onAgent(); }
       }, { label: function (t) { return '+ เพิ่ม "' + t + '" เป็นลูกค้าใหม่'; }, pick: function (t) { st.newCust = true; var sw = $('#sNew', md); if (sw) sw.setAttribute('aria-checked', 'true'); drawCust(t); drawSum(); } },
       { text: function (x) { return [x.Name, x.Phone, x.CustomerID, x.DocName].join(' '); }, empty: 'ไม่พบลูกค้า',
         row: function (x) { return '<div><div>' + esc(x.Name) + '</div><div style="font-size:12px;color:var(--ink-muted)"><span class="rt-mono">' + esc(x.CustomerID) + '</span>' + (x.Phone ? ' · ' + esc(x.Phone) : '') + (x.AgentID ? ' · ' + esc(nameOf(m.saleAgents, 'AgentID', x.AgentID)) : '') + '</div></div>'; } });
@@ -199,17 +199,18 @@ Pages.Sell = {
       var c = (m.customers || []).filter(function (x) { return x.CustomerID === st.customerId; })[0];
       return c ? c.Type || '' : '';
     };
-    var agentOf = function () { var id = $('#sAgent', md).value; return agents.filter(function (a) { return a.AgentID === id; })[0] || null; };
+    /* the chosen Sale, or {AgentID:'', GroupID} when a Sale group is picked because the Sale has no name */
+    var agentOf = function () { var id = $('#sAgent', md).value; if (/^G:/.test(id)) return { AgentID: '', GroupID: id.slice(2), Name: '' }; return agents.filter(function (a) { return a.AgentID === id; })[0] || null; };
     var onAgent = function () { var a = agentOf(); $('#sAgentHelp', md).textContent = a ? 'ราคาขั้นบันได · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) : ''; loadPrices(); };
 
     /* price preview data: SO → getFonPriceMatrix (box + bottle) for the chosen Sale; CO → getRetailPrices */
     var loadPrices = function () {
-      var a = agentOf(), key = st.type === 'SO' ? (a ? 'SO|' + a.AgentID : '') : 'CO|' + custType();
+      var a = agentOf(), key = st.type === 'SO' ? (a ? 'SO|' + (a.AgentID || 'G:' + a.GroupID) : '') : 'CO|' + custType();
       if (key === st.priceKey) return draw();
       st.priceKey = key; st.prices = { box: {}, bottle: {} };
       if (!key) { $('#sPriceSrc', md).textContent = 'เลือก Sale เพื่อดูราคา'; return draw(); }
       $('#sPriceSrc', md).textContent = 'กำลังโหลดราคา…';
-      var done = function () { if (st.priceKey === key) { $('#sPriceSrc', md).textContent = st.type === 'SO' ? 'ราคาตามลำดับ: คลัง → ' + a.Name + ' / ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) + ' → Standard' : 'ราคาตามลำดับ: คลัง → ประเภทลูกค้า' + (custType() ? ' (' + custType() + ')' : '') + ' → Standard'; draw(); } };
+      var done = function () { if (st.priceKey === key) { $('#sPriceSrc', md).textContent = st.type === 'SO' ? 'ราคาตามลำดับ: คลัง → ' + (a.AgentID ? a.Name + ' / ' : '') + nameOf(m.saleGroups, 'GroupID', a.GroupID) + ' → Standard' : 'ราคาตามลำดับ: คลัง → ประเภทลูกค้า' + (custType() ? ' (' + custType() + ')' : '') + ' → Standard'; draw(); } };
       api('getSalePriceLayers', st.type === 'SO' ? { type: 'SO', groupId: a.GroupID, agentId: a.AgentID } : { type: 'CO', custType: custType() })
         .then(function (r) { st.prices = r; done(); }, function (e) { toast('error', cleanErr(e)); });
       if (st.type === 'SO' && State.user.role === 'super' && !st.rates) {
@@ -343,7 +344,8 @@ Pages.Sell = {
       var method = $('#sMethod', md).value;
       var payload = { Type: st.type, Date: $('#sDate', md).value, Discount: Number(($('#sDisc', md).value || '0').replace(/,/g, '')) || 0, ShippingFee: $('#sShip', md) ? $('#sShip', md).value.trim() : '',
         PayMethod: method, PayNote: $('#sPayNote', md).value.trim(), Paid: method !== 'CREDIT' && isOn($('#sPaid', md)), Note: $('#sNote', md).value.trim(),
-        AgentID: st.type === 'SO' ? $('#sAgent', md).value : '',
+        AgentID: st.type === 'SO' && !/^G:/.test($('#sAgent', md).value) ? $('#sAgent', md).value : '',
+        SaleGroupID: st.type === 'SO' && /^G:/.test($('#sAgent', md).value) ? $('#sAgent', md).value.slice(2) : '',
         lines: lines.map(function (l) {
           return { kind: l.kind, ship: !!l.ship, SKU: l.SKU || '', Unit: l.Unit, Qty: Number(l.Qty), Description: l.Description || '', UnitPrice: l.kind === 'other' ? Number(String(l.UnitPrice || '').replace(/,/g, '')) : undefined,
             UnitCost: l.kind === 'other' ? (l.UnitCost === '' || l.UnitCost === undefined ? null : Number(String(l.UnitCost).replace(/,/g, ''))) : undefined,
@@ -352,7 +354,7 @@ Pages.Sell = {
       if (st.newCust) payload.NewCustomer = { Name: $('#sCust', md).value.trim(), Type: $('#ncType', md).value, Phone: $('#ncPhone', md).value.trim(), DocName: $('#ncDoc', md).value.trim(), TaxID: $('#ncTax', md).value.trim(), Address: $('#ncAddr', md).value.trim() };
       else payload.CustomerID = st.customerId || '';
       if (!payload.CustomerID && !payload.NewCustomer) return toast('error', 'กรุณาเลือกลูกค้า');
-      if (st.type === 'SO' && !payload.AgentID) return toast('error', 'กรุณาเลือก Sale');
+      if (st.type === 'SO' && !payload.AgentID && !payload.SaleGroupID) return toast('error', 'กรุณาเลือก Sale หรือ Sale group');
       call('createSale', payload).then(function (r) {
         md.remove();
         toast('success', 'บันทึกบิลแล้ว', r.DocNo + (r.LinkedDoc ? ' · ออก ' + r.LinkedDoc + ' อัตโนมัติ' : ''));
