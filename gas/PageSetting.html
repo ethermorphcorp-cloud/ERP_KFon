@@ -83,7 +83,7 @@ function openProductForm(rec, onSaved) {
     var minV = !hasMin ? '' : unit === 'box' ? (two ? Math.floor(min0 / per0) || '' : min0) : (min0 % per0) || '';
     return zone(n, unit === 'box' ? 'หน่วยใหญ่' : 'หน่วยย่อย', unit === 'box' ? '<span data-pf-one>' + (two ? '' : 'หน่วยเดียว') + '</span>' : '',
       '<div class="rt-form-grid">' +
-        '<div class="rt-field"><label class="rt-label" for="pfName_' + unit + '">ชื่อหน่วย (เช่น ' + eg + ')<span class="req">*</span></label><input class="rt-input" id="pfName_' + unit + '" maxlength="20" value="' + esc(nm || (isNew ? (unit === 'box' ? 'กล่อง' : 'ขวด') : '')) + '"></div>' +
+        '<div class="rt-field"><label class="rt-label" for="pfName_' + unit + '">ชื่อหน่วย (เช่น ' + eg + ')<span class="req">*</span></label><input class="rt-input" id="pfName_' + unit + '" maxlength="20" value="' + esc(nm || (unit === 'box' ? 'กล่อง' : 'ขวด')) + '"></div>' +
         '<div class="rt-field"><label class="rt-label" for="pfMin_' + unit + '">สต๊อกขั้นต่ำ (<span data-un="' + unit + '"></span>)</label>' + num('pfMin_' + unit, minV, 'ไม่ตั้ง') + '</div>' +
         '<div class="rt-field" data-pf-price><label class="rt-label" for="pfCost_' + unit + '">ราคาทุน / <span data-un="' + unit + '"></span></label>' + num('pfCost_' + unit, '') + '</div>' +
         '<div class="rt-field" data-pf-price data-pf-co><label class="rt-label" for="pfKfon_' + unit + '">ขายให้' + esc(ENTITY_LABEL.FON) + ' / <span data-un="' + unit + '"></span></label>' + num('pfKfon_' + unit, '') + '</div>' +
@@ -94,8 +94,9 @@ function openProductForm(rec, onSaved) {
   var body =
     zone(1, 'รายละเอียดสินค้า', '',
       '<div class="pf-head"><div class="rt-field"><span class="rt-label">SKU</span><div class="pf-sku" title="' + (isNew ? 'ระบบรันเลขให้อัตโนมัติ' : '') + '"><b class="rt-mono">' + esc(isNew ? nextSkuPreview() : rec.SKU) + '</b>' + (isNew ? '<span class="rt-help">รันอัตโนมัติ</span>' : '') + '</div></div>' +
-        '<div class="rt-field"><label class="rt-label" for="f_Name">ชื่อสินค้า<span class="req">*</span></label><input class="rt-input" id="f_Name" value="' + esc(rec.Name || '') + '" autocomplete="off"></div></div>' +
-      formHtml(detail.filter(function (f) { return f.key !== 'Name'; }), rec) +
+        '<div class="rt-field"><label class="rt-label" for="f_Name">ชื่อสินค้า<span class="req">*</span></label><input class="rt-input" id="f_Name" value="' + esc(rec.Name || '') + '" autocomplete="off"></div>' +
+        '<div class="rt-field"><span class="rt-label">สถานะ</span><div class="pf-active"><span>ใช้งาน</span>' + switchHtml('f_Active', rec.Active !== false && rec.Active !== 'FALSE') + '</div></div></div>' +
+      formHtml(detail.filter(function (f) { return f.key !== 'Name' && f.key !== 'Active'; }), rec) +
       '<div class="rt-form-grid" style="margin-top:var(--space-4)"><div class="rt-field"><span class="rt-label">รูปแบบหน่วย</span>' + seg + '</div>' +
         '<div class="rt-field" id="pfPackF"><label class="rt-label" for="pfPack">จำนวน<span data-un="bottle"></span>ต่อ 1 <span data-un="box"></span><span class="req">*</span></label>' + num('pfPack', two && !isNew ? per0 : '', 'เช่น 10') + '</div></div>') +
     unitZone(2, 'box', 'กล่อง, แพ็ค, หลอด') + '<div id="pfSmall">' + unitZone(3, 'bottle', 'ขวด, ซอง') + '</div>' +
