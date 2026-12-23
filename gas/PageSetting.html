@@ -95,7 +95,7 @@ function openProductForm(rec, onSaved) {
     zone(1, 'รายละเอียดสินค้า', '',
       '<div class="pf-head"><div class="rt-field"><span class="rt-label">SKU</span><div class="pf-sku" title="' + (isNew ? 'ระบบรันเลขให้อัตโนมัติ' : '') + '"><b class="rt-mono">' + esc(isNew ? nextSkuPreview() : rec.SKU) + '</b>' + (isNew ? '<span class="rt-help">รันอัตโนมัติ</span>' : '') + '</div></div>' +
         '<div class="rt-field"><label class="rt-label" for="f_Name">ชื่อสินค้า<span class="req">*</span></label><input class="rt-input" id="f_Name" value="' + esc(rec.Name || '') + '" autocomplete="off"></div>' +
-        '<div class="rt-field"><span class="rt-label">สถานะ</span><div class="pf-active"><span>ใช้งาน</span>' + switchHtml('f_Active', rec.Active !== false && rec.Active !== 'FALSE') + '</div></div></div>' +
+        '<div class="rt-field"><span class="rt-label">สถานะ (<span id="pfActL"></span>)</span><div class="pf-active">' + switchHtml('f_Active', rec.Active !== false && rec.Active !== 'FALSE', false, 'สถานะ') + '</div></div></div>' +
       formHtml(detail.filter(function (f) { return f.key !== 'Name' && f.key !== 'Active'; }), rec) +
       '<div class="rt-form-grid" style="margin-top:var(--space-4)"><div class="rt-field"><span class="rt-label">รูปแบบหน่วย</span>' + seg + '</div>' +
         '<div class="rt-field" id="pfPackF"><label class="rt-label" for="pfPack">จำนวน<span data-un="bottle"></span>ต่อ 1 <span data-un="box"></span><span class="req">*</span></label>' + num('pfPack', two && !isNew ? per0 : '', 'เช่น 10') + '</div></div>') +
@@ -109,7 +109,10 @@ function openProductForm(rec, onSaved) {
     ['box', 'bottle'].forEach(function (k) { var v = ($('#pfName_' + k, m).value || '').trim() || (k === 'box' ? 'หน่วยใหญ่' : 'หน่วยย่อย'); $$('[data-un="' + k + '"]', m).forEach(function (s) { s.textContent = v; }); });
   };
   var refresh = function () {
-    $$('#pfUnits [data-v]', m).forEach(function (b) { b.classList.toggle('is-active', (b.getAttribute('data-v') === 'two') === two); });
+    var actLabel = function () { $('#pfActL', m).textContent = isOn($('#f_Active', m)) ? 'ใช้งาน' : 'ยกเลิก'; };
+  $('#f_Active', m).addEventListener('click', function () { setTimeout(actLabel, 0); });
+  actLabel();
+  $$('#pfUnits [data-v]', m).forEach(function (b) { b.classList.toggle('is-active', (b.getAttribute('data-v') === 'two') === two); });
     $('#pfPackF', m).hidden = !two; $('#pfSmall', m).hidden = !two;
     $('[data-pf-one]', m).textContent = two ? '' : 'หน่วยเดียว';
     var cp = canPrice(owner());
