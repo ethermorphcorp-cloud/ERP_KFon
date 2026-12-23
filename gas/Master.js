@@ -37,6 +37,7 @@ function getMaster(token) {
       saleAgents: getRows_('SaleAgents').map(clean_),
       shippingRates: shippingRates_(),
       warehouses: warehouses_(),
+      customerTypes: customerTypes_(),
       tiers: loadTiers_()
     };
     var json = JSON.stringify(m);
@@ -286,6 +287,36 @@ function unitFmt_(sku, bottles, per) { return Units.format(bottles, per, prodOf_
 function groupUnitTh_(key, unit) {
   if (/^SKU:/.test(key)) return unitTh_(key.slice(4), unit);
   return Units.name(getRows_('Products').filter(function (p) { return p.GroupID === key; })[0], unit);
+}
+
+/* ---------- customer types (Settings CUSTOMER_TYPES) ---------- */
+function customerTypes_() { return CustTypes.parse(settingsMap_().CUSTOMER_TYPES); }
+/** Save the customer-type list in its new order. renames {old: new} carry customers and C:<type> prices over;
+ *  a removed type must have no customers and no prices. Super admin and company admin. */
+function saveCustomerTypes(token, o) {
+  var s = requireAuth_(token);
+  Perm.assert(s.role === 'super' || s.role === 'company', 'ไม่มีสิทธิ์แก้ประเภทลูกค้า');
+  o = o || {};
+  var list = CustTypes.clean(o.list);
+  return withLock_(function () {
+    var old = customerTypes_(), p = CustTypes.plan(old, list, o.renames);
+    var custs = getRows_('Customers'), prices = getRows_('FonPrices');
+    p.removed.forEach(function (t) {
+      var nc = custs.filter(function (c) { return c.Type === t; }).length, np = prices.filter(function (r) { return r.Scope === 'C:' + t; }).length;
+      if (nc || np) throw new Error('ลบ "' + t + '" ไม่ได้: ยังมี' + (nc ? 'ลูกค้า ' + nc + ' ราย' : '') + (nc && np ? ' และ' : '') + (np ? 'ราคา ' + np + ' รายการ' : '') + ' · เปลี่ยนชื่อแทน หรือย้ายลูกค้าออกก่อน');
+    });
+    var cUpd = [], pUpd = [];
+    Object.keys(p.renames).forEach(function (from) {
+      var to = p.renames[from];
+      custs.forEach(function (c) { if (c.Type === from) { c.Type = to; cUpd.push(c); } });
+      prices.forEach(function (r) { if (r.Scope === 'C:' + from) { r.Scope = 'C:' + to; pUpd.push(r); } });
+    });
+    writeRows_('Customers', cUpd);
+    writeRows_('FonPrices', pUpd);
+    setSettings_({ CUSTOMER_TYPES: JSON.stringify(list) });
+    invalidateMaster_();
+    return { list: list, renamed: Object.keys(p.renames).length, customers: cUpd.length, prices: pUpd.length };
+  });
 }
 
 /* ---------- Settings ---------- */

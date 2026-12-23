@@ -120,7 +120,7 @@ Pages.PriceList = {
       var opts_ = this.scopeOpts();
       if (!opts_.some(function (x) { return x.id === st.scopeId; })) st.scopeId = opts_[0] ? opts_[0].id : '';
       var pre = st.type === 'wh' ? 'W:' : 'C:';
-      html += '<section class="rt-card pl-box" aria-label="' + (st.type === 'wh' ? 'คลัง' : 'ประเภทลูกค้า') + '"><div class="hd"><h3>' + (st.type === 'wh' ? 'คลัง' : 'ประเภทลูกค้า') + '</h3></div><div class="pl-list">' +
+      html += '<section class="rt-card pl-box" aria-label="' + (st.type === 'wh' ? 'คลัง' : 'ประเภทลูกค้า') + '"><div class="hd"><h3>' + (st.type === 'wh' ? 'คลัง' : 'ประเภทลูกค้า') + '</h3>' + (this.canEditScopes() ? '<button class="rt-btn rt-btn--ghost rt-btn--sm" type="button" id="plEditSc">' + icon('edit', 'rt-icon--sm') + 'แก้ไข</button>' : '') + '</div><div class="pl-list">' +
         (opts_.length ? opts_.map(function (x) { return '<button class="pl-item" type="button" data-sc="' + esc(x.id) + '" aria-pressed="' + (st.scopeId === x.id) + '"><span class="ic">' + icon(st.type === 'wh' ? 'box' : 'customer', 'rt-icon--sm') + '</span><span class="tx">' + esc(x.name) + '</span><span class="cnt">' + (st.counts[pre + x.id] || 0) + ' สินค้า</span></button>'; }).join('')
           : '<div class="app-empty" style="padding:12px">ยังไม่มีคลังย่อย · เพิ่มที่ Setting › คลังย่อย</div>') + '</div></section>';
       html += '<div class="rt-card pl-info"><span class="ic">' + icon('layers') + '</span><div><h3>ลำดับการดึงราคาในบิล</h3><p>' +
@@ -160,14 +160,22 @@ Pages.PriceList = {
     $$('[data-all]', el).forEach(function (b) { b.onclick = function () { if (!st.agent) return; st.agent = ''; self.drawSide(el); self.load(el); }; });
     var addG = $('#plAddG', el), addA = $('#plAddA', el);
     if (addG) addG.onclick = function () { openRecordForm('SaleGroups', null, function (g) { st.group = g.GroupID; st.agent = ''; self.drawSide(el); self.load(el); }); };
+    var editSc = $('#plEditSc', el);
+    if (editSc) editSc.onclick = function () {
+      var after = function () { return Promise.all([getMaster(true), api('getFonPriceCounts')]).then(function (r) { st.counts = r[1] || st.counts; self.drawSide(el); self.load(el); }); };
+      if (st.type === 'wh') openMasterList('Warehouses', after);
+      else openCustomerTypes(function (r) { if (r && r.renames && r.renames[st.scopeId]) st.scopeId = r.renames[st.scopeId]; after(); });
+    };
     if (addA) addA.onclick = function () { openRecordForm('SaleAgents', { GroupID: st.group, Active: true }, function (a) { st.agent = a.AgentID; self.drawSide(el); self.load(el); }); };
   },
+  /* warehouses: Super admin (Setting › คลังย่อย rules); customer types: Super admin and company admin */
+  canEditScopes: function () { var r = State.user.role; return this.st.type === 'wh' ? r === 'super' : r === 'super' || r === 'company'; },
   scoped: function () { return this.st.type === 'wh' || this.st.type === 'ctype'; },
   /* tables of own cells over a reference row: warehouse / customer-type prices, and คุณฝน's Standard */
   scopeTable: function () { return this.scoped() || (this.st.owner === 'FON' && this.st.type === 'std'); },
   scopeOpts: function () {
     return this.st.type === 'wh' ? whList().map(function (w) { return { id: w.ID, name: w.Name }; })
-      : ['ปลีก', 'ตัวแทน', 'Sale', 'คลินิก'].map(function (t) { return { id: t, name: t }; });
+      : custTypes().map(function (t) { return { id: t, name: t }; });
   },
   scope: function () { return this.st.type === 'std' ? 'S:FON' : (this.st.type === 'wh' ? 'W:' : 'C:') + this.st.scopeId; },
   crumb: function () {

@@ -202,7 +202,7 @@ function checkScope_(scope) {
   var m = String(scope || '').match(/^([GAWC]):(.+)$/);
   if (!m) throw new Error('scope ไม่ถูกต้อง');
   if (m[1] === 'W') { if (!getRows_('Warehouses').some(function (w) { return w.ID === m[2]; })) throw new Error('ไม่พบคลัง ' + m[2]); return; }
-  if (m[1] === 'C') { if (SALE_CUSTOMER_TYPES_.indexOf(m[2]) < 0) throw new Error('ไม่พบประเภทลูกค้า ' + m[2]); return; }
+  if (m[1] === 'C') { if (customerTypes_().indexOf(m[2]) < 0) throw new Error('ไม่พบประเภทลูกค้า ' + m[2]); return; }
   var ok = m[1] === 'G' ? getRows_('SaleGroups').some(function (g) { return g.GroupID === m[2]; })
     : getRows_('SaleAgents').some(function (a) { return a.AgentID === m[2]; });
   if (!ok) throw new Error('ไม่พบ ' + (m[1] === 'G' ? 'Sale group' : 'Sale') + ' ' + m[2]);

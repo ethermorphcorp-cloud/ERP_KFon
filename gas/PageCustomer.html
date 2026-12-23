@@ -1,5 +1,6 @@
 <script>
-var CUSTOMER_TYPES = ['Sale', 'ตัวแทน', 'ปลีก', 'คลินิก'];
+/** Customer types in their set order (Settings, edited from Price list › ตามประเภทลูกค้า). */
+function custTypes() { return (State.master && State.master.customerTypes) || ['ปลีก', 'ตัวแทน', 'Sale', 'คลินิก']; }
 var PAYSTATUS_BADGE = { PAID: ['ชำระแล้ว', 'success'], PARTIAL: ['ชำระบางส่วน', 'warning'], UNPAID: ['ค้างชำระ', 'danger'] };
 
 /** Customer form fields; picking a Sale sets the Sale group (server does the same). */
@@ -7,7 +8,7 @@ function customerFields() {
   var m = State.master;
   return [
     { key: 'Name', label: 'ชื่อลูกค้า', req: true },
-    { key: 'Type', label: 'ประเภท', type: 'select', dflt: 'ปลีก', options: CUSTOMER_TYPES.map(function (t) { return { v: t, l: t }; }) },
+    { key: 'Type', label: 'ประเภท', type: 'select', dflt: 'ปลีก', options: custTypes().map(function (t) { return { v: t, l: t }; }) },
     { key: 'AgentID', label: 'Sale ประจำ (' + ENTITY_LABEL.FON + ')', type: 'select', blank: '– ไม่มี –', options: function () { return activeOpts(m.saleAgents, 'AgentID').map(function (o) { var a = m.saleAgents.filter(function (x) { return x.AgentID === o.v; })[0]; return { v: o.v, l: o.l + ' · ' + nameOf(m.saleGroups, 'GroupID', a.GroupID) }; }); }, help: 'ใช้เป็นค่าเริ่มต้นของบิลใหม่ เปลี่ยนรายบิลได้' },
     { key: 'SaleGroupID', label: 'Sale group', type: 'select', blank: '–', readonly: true, options: function () { return (m.saleGroups || []).map(function (g) { return { v: g.GroupID, l: g.Name }; }); }, help: 'ตาม Sale ที่เลือก' },
     { key: 'Phone', label: 'เบอร์โทรศัพท์' },
@@ -28,7 +29,7 @@ Pages.Customer = {
     el.innerHTML = '<div class="rt-page-head"><h1>ข้อมูลลูกค้า</h1><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="rt-btn rt-btn--ghost" type="button" id="cuCsv">' + icon('download') + 'ส่งออก Excel</button><button class="rt-btn rt-btn--primary" type="button" id="cuAdd">' + icon('plus') + 'เพิ่มลูกค้า</button></div></div>' +
       '<div class="rt-card" style="overflow:hidden"><div class="rt-filterbar">' +
       '<div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" id="cuQ" placeholder="ค้นหาชื่อ / เบอร์ / รหัส" aria-label="ค้นหาลูกค้า"></div>' +
-      '<select class="rt-select" id="cuType" aria-label="ประเภทลูกค้า"><option value="">ทุกประเภท</option>' + CUSTOMER_TYPES.map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>' +
+      '<select class="rt-select" id="cuType" aria-label="ประเภทลูกค้า"><option value="">ทุกประเภท</option>' + custTypes().map(function (t) { return '<option>' + t + '</option>'; }).join('') + '</select>' +
       '<select class="rt-select" id="cuGroup" aria-label="Sale group"></select><select class="rt-select" id="cuAgent" aria-label="Sale"></select></div>' +
       '<div class="rt-table-wrap" id="cuTable"></div><div class="rt-table-foot"><span id="cuCount"></span><span>คลิกแถวเพื่อเปิดข้อมูลลูกค้า</span></div></div>';
     var self = this;

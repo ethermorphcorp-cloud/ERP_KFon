@@ -152,7 +152,7 @@ Pages.Sell = {
             '<div class="rt-field c5 c-note"><label class="rt-label" for="sNote">หมายเหตุบิล</label><input class="rt-input" id="sNote" placeholder="ไม่บังคับ"></div>' +
           '</div>' +
           '<div class="sell-nc" id="sNc" style="display:none"><div style="font-weight:500;margin-bottom:4px">ข้อมูลลูกค้าใหม่</div><div style="font-size:13px;color:var(--ink-muted);margin-bottom:12px">จะบันทึกเข้าหน้าลูกค้าอัตโนมัติเมื่อบันทึกบิล</div><div class="rt-form-grid" style="grid-template-columns:repeat(3,minmax(0,1fr))">' +
-            '<div class="rt-field"><label class="rt-label" for="ncType">ประเภทลูกค้า<span class="req">*</span></label><select class="rt-select" id="ncType">' + CUSTOMER_TYPES.map(function (t) { return '<option' + (t === 'ปลีก' ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
+            '<div class="rt-field"><label class="rt-label" for="ncType">ประเภทลูกค้า<span class="req">*</span></label><select class="rt-select" id="ncType">' + custTypes().map(function (t) { return '<option' + (t === 'ปลีก' ? ' selected' : '') + '>' + t + '</option>'; }).join('') + '</select></div>' +
             '<div class="rt-field"><label class="rt-label" for="ncPhone">เบอร์โทรศัพท์<span class="req">*</span></label><input class="rt-input" id="ncPhone" inputmode="tel"></div>' +
             '<div class="rt-field"><label class="rt-label" for="ncDoc">ชื่อสำหรับออกเอกสาร</label><input class="rt-input" id="ncDoc"></div>' +
             '<div class="rt-field"><label class="rt-label" for="ncTax">เลขประจำตัวผู้เสียภาษี</label><input class="rt-input rt-mono" id="ncTax" inputmode="numeric"></div>' +

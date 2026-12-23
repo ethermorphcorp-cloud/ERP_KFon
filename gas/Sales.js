@@ -1,5 +1,4 @@
 // Sales: SO (คุณฝน, flow ก, auto CS for company-stock lines) and CO (company retail).
-var SALE_CUSTOMER_TYPES_ = ['Sale', 'ตัวแทน', 'ปลีก', 'คลินิก'];
 
 function saleHead_(docNo) { return getRows_('Sales').filter(function (d) { return d.DocNo === docNo; })[0]; }
 
@@ -25,7 +24,7 @@ function createSale(token, o) {
   if (!!o.CustomerID === !!o.NewCustomer) throw new Error('กรุณาเลือกลูกค้า หรือกรอกลูกค้าใหม่');
   var nc = o.NewCustomer;
   if (nc && (!String(nc.Name || '').trim() || !String(nc.Phone || '').trim())) throw new Error('ลูกค้าใหม่ต้องมีชื่อและเบอร์โทร');
-  if (nc && SALE_CUSTOMER_TYPES_.indexOf(nc.Type) < 0) throw new Error('กรุณาเลือกประเภทลูกค้า');
+  if (nc && customerTypes_().indexOf(nc.Type) < 0) throw new Error('กรุณาเลือกประเภทลูกค้า');
 
   return withLock_(function () {
     var products = byKeyOf_(getRows_('Products'), 'SKU');

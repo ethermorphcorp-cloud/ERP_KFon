@@ -164,6 +164,32 @@ function openProductForm(rec, onSaved) {
   return m;
 }
 
+/** Edit the customer-type list: rename (customers and prices follow), add, remove an unused type. onSaved({list, renames}). */
+function openCustomerTypes(onSaved) {
+  var row = function (t) { return '<div class="ct-row" data-old="' + esc(t) + '"><input class="rt-input" maxlength="30" value="' + esc(t) + '" aria-label="ชื่อประเภทลูกค้า" placeholder="ชื่อประเภท"><button class="rt-btn rt-btn--ghost rt-btn--sm rt-btn--icon" type="button" data-del aria-label="ลบ">' + icon('trash', 'rt-icon--sm') + '</button></div>'; };
+  var md = modal({ title: 'ประเภทลูกค้า', width: 480, sub: 'ใช้กับลูกค้าและราคาตามประเภทลูกค้าของบิล' + esc(ENTITY_LABEL.CO),
+    body: '<div id="ctList" class="ct-list">' + custTypes().map(row).join('') + '</div>' +
+      '<button class="rt-btn rt-btn--secondary rt-btn--sm" type="button" id="ctAdd" style="margin-top:12px">' + icon('plus', 'rt-icon--sm') + 'เพิ่มประเภท</button>' +
+      '<p class="rt-help" style="margin-top:12px">เปลี่ยนชื่อ: ลูกค้าและราคาของประเภทนั้นย้ายตามชื่อใหม่ · ลบได้เมื่อไม่มีลูกค้าและราคาในประเภทนั้น</p>' +
+      '<div class="lg-err" id="ctErr" hidden style="margin-top:12px"></div>',
+    foot: '<button class="rt-btn rt-btn--secondary" type="button" data-close>ยกเลิก</button><button class="rt-btn rt-btn--primary" type="button" id="ctSave">' + icon('check') + 'บันทึก</button>' });
+  $$('[data-close]', md).forEach(function (b) { b.onclick = md.close; });
+  var list = $('#ctList', md);
+  list.addEventListener('click', function (e) { var b = e.target.closest('[data-del]'); if (b) b.closest('.ct-row').remove(); });
+  $('#ctAdd', md).onclick = function () { list.insertAdjacentHTML('beforeend', row('')); list.lastElementChild.setAttribute('data-old', ''); list.lastElementChild.querySelector('input').focus(); };
+  $('#ctSave', md).onclick = function () {
+    var rows = $$('.ct-row', md), names = rows.map(function (r) { return r.querySelector('input').value.replace(/\s+/g, ' ').trim(); }), renames = {};
+    rows.forEach(function (r, i) { var o = r.getAttribute('data-old'); if (o && names[i] && o !== names[i]) renames[o] = names[i]; });
+    $('#ctErr', md).hidden = true;
+    api('saveCustomerTypes', { list: names, renames: renames }).then(function (r) {
+      md.remove();
+      toast('success', 'บันทึกประเภทลูกค้าแล้ว', r.renamed ? 'เปลี่ยนชื่อ ' + r.renamed + ' ประเภท · ย้ายลูกค้า ' + r.customers + ' ราย · ราคา ' + r.prices + ' รายการ' : r.list.join(' · '));
+      if (onSaved) onSaved({ list: r.list, renames: renames });
+    }, function (e) { $('#ctErr', md).hidden = false; $('#ctErr', md).textContent = cleanErr(e); });
+  };
+  return md;
+}
+
 /** A list of one master table in a modal, with add and edit. */
 function openMasterList(table, onChange, target) {
   var ui = MASTER_UI[table];
