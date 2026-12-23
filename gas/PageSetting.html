@@ -66,7 +66,7 @@ function nextSkuPreview() {
   return last[1] + n;
 }
 /* Product form in three zones (like ARICH's ยา form): 1 รายละเอียดสินค้า (SKU runs by itself, names, owner, หน่วยเดียว | สองหน่วย, หน่วยย่อยต่อหน่วยใหญ่);
-   2 หน่วยใหญ่ and 3 หน่วยย่อย — each: ชื่อหน่วย, สต๊อกขั้นต่ำ, ราคาทุน (+ ขายให้คุณฝน for company stock), ราคา Standard per tier. */
+   2 หน่วยใหญ่ and 3 หน่วยย่อย — each: ชื่อหน่วย, สต๊อกขั้นต่ำ, ราคาทุน (+ ขายให้คุณฝน for company stock). Tier prices are set on Price list. */
 function openProductForm(rec, onSaved) {
   rec = Object.assign({ StockOwner: 'CO', Active: true }, rec || {});
   var isNew = !rec.SKU, u = State.user, mst = State.master;
@@ -82,7 +82,6 @@ function openProductForm(rec, onSaved) {
   var unitZone = function (n, unit, eg) {
     var nm = unit === 'box' ? rec.BigUnit : rec.SmallUnit;
     var minV = !hasMin ? '' : unit === 'box' ? (two ? Math.floor(min0 / per0) || '' : min0) : (min0 % per0) || '';
-    var mins = tiersOf(rec.GroupID || ('SKU:' + rec.SKU));
     return zone(n, unit === 'box' ? 'หน่วยใหญ่' : 'หน่วยย่อย', unit === 'box' ? '<span data-pf-one>' + (two ? '' : 'หน่วยเดียว') + '</span>' : '',
       '<div class="rt-form-grid">' +
         '<div class="rt-field"><label class="rt-label" for="pfName_' + unit + '">ชื่อหน่วย (เช่น ' + eg + ')<span class="req">*</span></label><input class="rt-input" id="pfName_' + unit + '" maxlength="20" value="' + esc(nm || (isNew ? (unit === 'box' ? 'กล่อง' : 'ขวด') : '')) + '"></div>' +
@@ -90,8 +89,7 @@ function openProductForm(rec, onSaved) {
         '<div class="rt-field" data-pf-price><label class="rt-label" for="pfCost_' + unit + '">ราคาทุน / <span data-un="' + unit + '"></span></label>' + num('pfCost_' + unit, '') + '</div>' +
         '<div class="rt-field" data-pf-price data-pf-co><label class="rt-label" for="pfKfon_' + unit + '">ขายให้' + esc(ENTITY_LABEL.FON) + ' / <span data-un="' + unit + '"></span></label>' + num('pfKfon_' + unit, '') + '</div>' +
       '</div>' +
-      '<div data-pf-price><div class="pf-sub">ราคา Standard ต่อ<span data-un="' + unit + '"></span> <span class="rt-help">ขั้นราคาตาม Product group · ว่าง = ไม่มีราคาขั้นนั้น</span></div>' +
-        '<div class="pf-tiers">' + mins.map(function (m, i) { return '<div class="rt-field"><label class="rt-label" for="pfStd_' + unit + '_' + i + '">จำนวน <span data-tl="' + i + '">' + tierLabel(mins, i) + '</span></label>' + num('pfStd_' + unit + '_' + i, '') + '</div>'; }).join('') + '</div></div>');
+      '');
   };
   var seg = '<div class="app-seg" id="pfUnits" role="radiogroup" aria-label="รูปแบบหน่วย"><button type="button" data-v="one">หน่วยเดียว</button><button type="button" data-v="two">สองหน่วย</button></div>';
   var body =
@@ -121,15 +119,12 @@ function openProductForm(rec, onSaved) {
   $$('#pfUnits [data-v]', m).forEach(function (b) { b.onclick = function () { two = b.getAttribute('data-v') === 'two'; refresh(); }; });
   ['box', 'bottle'].forEach(function (k) { $('#pfName_' + k, m).addEventListener('input', relabel); });
   if ($('#f_StockOwner', m)) $('#f_StockOwner', m).addEventListener('change', refresh);
-  var g = $('#f_GroupID', m);
-  if (g) g.addEventListener('change', function () { var mins = tiersOf(g.value || 'SKU:'); $$('[data-tl]', m).forEach(function (s) { var i = Number(s.getAttribute('data-tl')); s.textContent = i < mins.length ? tierLabel(mins, i) : ''; }); });
   refresh();
   var loaded = isNew;
   if (!isNew) api('getProductPrices', rec.SKU).then(function (pr) {
     ['box', 'bottle'].forEach(function (k) {
       var x = pr[k] || {}, set = function (id, v) { var e = $(id, m); if (e && v !== null && v !== undefined) e.value = v; };
       set('#pfCost_' + k, x.cost); set('#pfKfon_' + k, x.kfon);
-      (x.std || []).forEach(function (v, i) { set('#pfStd_' + k + '_' + i, v); });
     });
     loaded = true;
   }, function () { loaded = false; });
@@ -151,7 +146,7 @@ function openProductForm(rec, onSaved) {
       prices = {};
       (two ? ['box', 'bottle'] : ['box']).forEach(function (k) {
         var v = function (id) { var e = $(id, m); return !e || e.value === '' ? null : Number(e.value); };
-        prices[k] = { cost: v('#pfCost_' + k), std: $$('[id^="pfStd_' + k + '_"]', m).map(function (e) { return e.value === '' ? null : Number(e.value); }) };
+        prices[k] = { cost: v('#pfCost_' + k) };
         if (o.StockOwner === 'CO') prices[k].kfon = v('#pfKfon_' + k);
       });
     }

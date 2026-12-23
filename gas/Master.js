@@ -248,7 +248,7 @@ function saveProduct(token, record, prices) {
   if (p.StockOwner === 'CO') {
     saveCoPrices(token, units.map(function (u) { return { SKU: p.SKU, Unit: u, StdCost: prices[u].cost, KFon: prices[u].kfon, retail: prices[u].std }; }));
   } else {
-    units.forEach(function (u) { saveStdPrices(token, u, [{ SKU: p.SKU, cells: prices[u].std }]); });
+    units.forEach(function (u) { if (prices[u].std !== undefined) saveStdPrices(token, u, [{ SKU: p.SKU, cells: prices[u].std }]); });
     saveFonCosts(token, units.map(function (u) { return { SKU: p.SKU, Unit: u, OtherCost: prices[u].cost }; }));
   }
   return p;
