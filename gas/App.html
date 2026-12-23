@@ -247,6 +247,8 @@ document.addEventListener('click', function (e) {
   if (!sw || sw.disabled) return;
   sw.setAttribute('aria-checked', isOn(sw) ? 'false' : 'true');
   sw.dispatchEvent(new Event('change', { bubbles: true }));
+  var al = sw.closest('.rt-field') && sw.closest('.rt-field').querySelector('[data-act-l]');   // "สถานะ (ใช้งาน / ยกเลิก)" follows its switch
+  if (al) al.textContent = isOn(sw) ? 'ใช้งาน' : 'ยกเลิก';
 });
 
 /* ---- generic forms: fields = [{key, label, type:'text'|'number'|'select'|'bool'|'textarea'|'date', options:[{v,l}]|fn, req, span, help, readonly}] ---- */
@@ -256,6 +258,7 @@ function formHtml(fields, rec) {
     var v = rec[f.key], id = 'f_' + f.key, ro = typeof f.readonly === 'function' ? f.readonly(rec) : f.readonly;
     var lab = '<label class="rt-label" for="' + id + '">' + esc(f.label) + (f.req ? '<span class="req">*</span>' : '') + '</label>';
     var ctl;
+    if (f.type === 'bool' && f.key === 'Active') { var act = v === undefined ? f.dflt !== false : !!v && v !== 'FALSE'; return '<div class="rt-field"><span class="rt-label">สถานะ (<span data-act-l>' + (act ? 'ใช้งาน' : 'ยกเลิก') + '</span>)</span><div class="pf-active">' + switchHtml(id, act, ro, 'สถานะ') + '</div>' + (f.help ? '<span class="rt-help">' + esc(f.help) + '</span>' : '') + '</div>'; }
     if (f.type === 'bool') return '<div class="rt-field' + (f.span ? ' span-2' : '') + '"><div class="app-switch-row"><div><div class="t">' + esc(f.label) + '</div>' + (f.help ? '<div class="d">' + esc(f.help) + '</div>' : '') + '</div>' + switchHtml(id, v === undefined ? f.dflt !== false : !!v, ro) + '</div></div>';
     if (f.type === 'select') {
       var o = typeof f.options === 'function' ? f.options(rec) : f.options;
