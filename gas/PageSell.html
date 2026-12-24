@@ -230,7 +230,11 @@ Pages.Sell = {
         var pr = st.prices[l.Unit][l.SKU] || {}, pp = products[l.SKU] || {}, wh = pp.StockOwner === 'FON' && !l.ClinicBorrow ? (l.WhID || 'WH-01') : '';
         var q = tq[gkey(pp) + '|' + l.Unit] || 0, hit = SaleTier.layer([wh && pr.wh ? pr.wh[wh] : null, pr.mid, pr.std], Math.max(q, 1), tiersOf(gkey(pp), l.Unit));
         l.src = hit ? ['ราคาคลัง ' + nameOf(m.warehouses, 'ID', wh), st.type === 'SO' ? 'ราคา Sale' : 'ราคา' + custType(), 'Standard'][hit.layer] : '';
-        if (!hit) { l.price = 0; l.amount = 0; l.err = st.priceKey ? 'ยังไม่ได้ตั้งราคา (' + esc(unitName(l.SKU, l.Unit)) + ')' : ''; return; }
+        /* company stock on a คุณฝน bill with no ราคาขาย K.Fon: the cost คุณฝน pays is typed on the line */
+        l.needCost = st.type === 'SO' && pp.StockOwner === 'CO' && !!st.priceKey && !pr.kf;
+        /* no price at any step: last step, the price (and cost) are typed on the line */
+        l.manual = !hit && !!st.priceKey;
+        if (!hit) { l.price = Number(String(l.UnitPrice || '').replace(/,/g, '')) || 0; l.src = 'กรอกราคาเอง'; l.amount = Math.round(l.price * (Number(l.Qty) || 0) * 100) / 100; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
       });
       return tq;
@@ -252,6 +256,9 @@ Pages.Sell = {
           (p && p.StockOwner === 'FON' && !l.ClinicBorrow && whList().length > 1 ? '<select class="rt-select rt-select--sm" data-k="WhID" aria-label="ตัดจากคลัง" style="margin-top:4px">' + opts(whList(), 'ID', 'Name', l.WhID || 'WH-01') + '</select>' : '');
         var unit = l.kind === 'other' ? '<span style="color:var(--ink-muted)">–</span>' : '<select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '>' + unitOptions(p, l.Unit) + '</select>';
         var price = l.kind === 'other' ? '<div style="display:flex;flex-direction:column;gap:4px"><input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '"><input class="rt-input rt-num" data-k="UnitCost" placeholder="ทุน *" value="' + esc(l.UnitCost === undefined ? '' : l.UnitCost) + '"></div>'
+          : l.manual || l.needCost ? '<div style="display:flex;flex-direction:column;gap:4px">' + (l.manual ? '<input class="rt-input rt-num" data-k="UnitPrice" placeholder="ขาย *" value="' + esc(l.UnitPrice || '') + '">' : '<span data-price>' + num(l.price) + '</span>') +
+            '<input class="rt-input rt-num" data-k="UnitCost" placeholder="' + (l.needCost ? 'ทุน (จ่ายบริษัท) *' : 'ทุน (ไม่บังคับ)') + '" value="' + esc(l.UnitCost === undefined || l.UnitCost === null ? '' : l.UnitCost) + '">' +
+            '<div class="cell-sub">' + (l.manual ? 'ยังไม่ได้ตั้งราคา · กรอกเอง' + (l.needCost ? '' : ' · ทุนว่าง = ทุนสต๊อก') : 'ยังไม่ได้ตั้งราคาขาย K.Fon') + '</div></div>'
           : '<span data-price>' + (l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) + (l.src ? '<div class="cell-sub">' + esc(l.src) + '</div>' : '') : '–') + '</span>';
         var borrow = l.kind === 'other' ? '–' : '<div class="sell-borrow"><label class="row">' + switchHtml('', !!l.ClinicBorrow, false, 'ยืมยาจากคลินิก').replace('class="app-switch"', 'class="app-switch" data-k="ClinicBorrow"') + (l.ClinicBorrow ? 'ยืม' : 'ไม่ยืม') + '</label>' +
           (l.ClinicBorrow ? '<select class="rt-select" data-k="ClinicID">' + opts(clinics, 'ClinicID', 'Name', l.ClinicID || '', 'เลือกคลินิก') + '</select>' : '') + '</div>';
@@ -276,7 +283,7 @@ Pages.Sell = {
           inp.addEventListener(inp.tagName === 'SELECT' ? 'change' : 'input', function () {
             l[k] = inp.value;
             if (k === 'Unit' || k === 'ClinicID' || k === 'WhID') return draw();
-            if (k === 'Qty' || k === 'UnitPrice') { preview(); refreshAmounts(); drawSum(); }
+            if (k === 'Qty' || k === 'UnitPrice') { var was = l.manual; preview(); if (l.manual !== was) return draw(); refreshAmounts(); drawSum(); }
           });
         });
         $('[data-del]', tr).onclick = function () { st.lines.splice(i, 1); draw(); };
@@ -286,7 +293,7 @@ Pages.Sell = {
       $$('#sLines tr[data-i]', md).forEach(function (tr) {
         var l = st.lines[Number(tr.getAttribute('data-i'))];
         $('[data-amt]', tr).textContent = num(l.amount || 0);
-        var pc = $('[data-price]', tr); if (pc) pc.innerHTML = l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–';
+        var pc = $('[data-price]', tr); if (pc && !l.manual) pc.innerHTML = l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–';
       });
     };
     var drawSum = function () {
@@ -341,14 +348,17 @@ Pages.Sell = {
     $('#sSave', md).onclick = function () {
       var lines = st.lines.filter(function (l) { return l.kind === 'other' || l.SKU; });
       if (!lines.length) return toast('error', 'กรุณาเพิ่มรายการอย่างน้อย 1 รายการ');
+      preview();
+      var miss = lines.filter(function (l) { return l.kind === 'product' && ((l.manual && !(l.price > 0)) || (l.needCost && !(String(l.UnitCost || '').trim() !== '' && Number(String(l.UnitCost).replace(/,/g, '')) >= 0))); })[0];
+      if (miss) return toast('error', 'กรุณากรอกราคา', (products[miss.SKU] || {}).Name + ': ' + (miss.manual && !(miss.price > 0) ? 'ยังไม่ได้ตั้งราคา กรอกราคาขายเอง' : 'ยังไม่ได้ตั้งราคาขาย K.Fon กรอกราคาทุน (จ่ายบริษัท)'));
       var method = $('#sMethod', md).value;
       var payload = { Type: st.type, Date: $('#sDate', md).value, Discount: Number(($('#sDisc', md).value || '0').replace(/,/g, '')) || 0, ShippingFee: $('#sShip', md) ? $('#sShip', md).value.trim() : '',
         PayMethod: method, PayNote: $('#sPayNote', md).value.trim(), Paid: method !== 'CREDIT' && isOn($('#sPaid', md)), Note: $('#sNote', md).value.trim(),
         AgentID: st.type === 'SO' && !/^G:/.test($('#sAgent', md).value) ? $('#sAgent', md).value : '',
         SaleGroupID: st.type === 'SO' && /^G:/.test($('#sAgent', md).value) ? $('#sAgent', md).value.slice(2) : '',
         lines: lines.map(function (l) {
-          return { kind: l.kind, ship: !!l.ship, SKU: l.SKU || '', Unit: l.Unit, Qty: Number(l.Qty), Description: l.Description || '', UnitPrice: l.kind === 'other' ? Number(String(l.UnitPrice || '').replace(/,/g, '')) : undefined,
-            UnitCost: l.kind === 'other' ? (l.UnitCost === '' || l.UnitCost === undefined ? null : Number(String(l.UnitCost).replace(/,/g, ''))) : undefined,
+          return { kind: l.kind, ship: !!l.ship, SKU: l.SKU || '', Unit: l.Unit, Qty: Number(l.Qty), Description: l.Description || '', UnitPrice: l.kind === 'other' || l.manual ? Number(String(l.UnitPrice || '').replace(/,/g, '')) : undefined,
+            UnitCost: l.kind === 'other' || l.manual || l.needCost ? (l.UnitCost === '' || l.UnitCost === undefined || l.UnitCost === null ? null : Number(String(l.UnitCost).replace(/,/g, ''))) : undefined,
             DeliveryDate: l.DeliveryDate || $('#sDate', md).value, Note: l.Note || '', ClinicBorrow: !!l.ClinicBorrow, ClinicID: l.ClinicID || '', WhID: l.WhID || '' };
         }) };
       if (st.newCust) payload.NewCustomer = { Name: $('#sCust', md).value.trim(), Type: $('#ncType', md).value, Phone: $('#ncPhone', md).value.trim(), DocName: $('#ncDoc', md).value.trim(), TaxID: $('#ncTax', md).value.trim(), Address: $('#ncAddr', md).value.trim() };

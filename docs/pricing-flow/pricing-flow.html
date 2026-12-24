@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>ลำดับการคิดราคา</title>
+  <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans+Thai:wght@400;500;600&display=swap" rel="stylesheet">
+  <style>
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+    body { font-family: 'IBM Plex Sans Thai', system-ui, sans-serif; background: #f5f5f5; color: #2d3142; }
+    .diagram-container { width: 1200px; overflow-x: auto; }
+    svg { width: 1200px; min-width: 1200px; display: block; }
+    .t-eyebrow { font-size: 13px; font-weight: 500; fill: #4f5d75; letter-spacing: 0.04em; }
+    .t-head { font-size: 22px; font-weight: 600; fill: #2d3142; }
+    .t-name { font-size: 16px; font-weight: 600; fill: #2d3142; }
+    .t-sub { font-size: 13px; font-weight: 400; fill: #4f5d75; }
+    .t-num { font-size: 13px; font-weight: 600; fill: #ffffff; }
+    .t-lbl { font-size: 12px; font-weight: 500; fill: #4f5d75; }
+    .t-note { font-size: 13.5px; fill: #2d3142; }
+    .t-title { font-size: 30px; font-weight: 600; fill: #2d3142; }
+  </style>
+</head>
+<body>
+<div class="diagram-container">
+<svg viewBox="0 0 1200 840" xmlns="http://www.w3.org/2000/svg" role="img" aria-labelledby="pricing-flow-title pricing-flow-desc">
+  <title id="pricing-flow-title">ลำดับการคิดราคา 3 กรณี</title>
+  <desc id="pricing-flow-desc">ลำดับที่ระบบใช้หาราคาขาย สำหรับบิลบริษัท บิลคุณฝนที่ขายสินค้าสต๊อกบริษัท และบิลคุณฝน</desc>
+  <defs>
+    <marker id="arrow" markerWidth="8" markerHeight="6" refX="7" refY="3" orient="auto"><polygon points="0 0, 8 3, 0 6" fill="#4f5d75"/></marker>
+  </defs>
+  <rect width="100%" height="100%" fill="#f5f5f5"/>
+
+  <!-- page title -->
+  <text x="24" y="52" class="t-title">ลำดับการคิดราคา</text>
+  <text x="24" y="80" class="t-sub">ระบบไล่จากบนลงล่าง เจอราคาที่ตั้งไว้ขั้นไหนก่อน ใช้ราคานั้น · แต่ละรายการในบิลคิดแยกกัน</text>
+
+  <!-- column dividers -->
+  <line x1="408" y1="112" x2="408" y2="700" stroke="rgba(45,49,66,0.15)" stroke-width="1"/>
+  <line x1="800" y1="112" x2="800" y2="700" stroke="rgba(45,49,66,0.15)" stroke-width="1"/>
+
+  <!-- column headers -->
+  <text x="40" y="132" class="t-eyebrow">กรณี 1 · บิลบริษัท</text>
+  <text x="40" y="162" class="t-head">บริษัท → ลูกค้า</text>
+  <text x="432" y="132" class="t-eyebrow">กรณี 2 · คุณฝนขายสินค้าสต๊อกบริษัท</text>
+  <text x="432" y="162" class="t-head">บริษัท → คุณฝน → ลูกค้า</text>
+  <text x="824" y="132" class="t-eyebrow">กรณี 3 · บิลคุณฝน</text>
+  <text x="824" y="162" class="t-head">คุณฝน → ลูกค้า</text>
+
+  <!-- ===== arrows first ===== -->
+  <!-- case 1 -->
+  <line x1="200" y1="252" x2="200" y2="306" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="200" y1="370" x2="200" y2="610" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- case 3 -->
+  <line x1="984" y1="252" x2="984" y2="306" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="984" y1="370" x2="984" y2="398" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="984" y1="462" x2="984" y2="490" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="984" y1="554" x2="984" y2="610" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <!-- case 2 -->
+  <line x1="508" y1="252" x2="508" y2="290" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <line x1="676" y1="252" x2="676" y2="290" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+  <path d="M752,350 H768 Q776,350 776,358 V634 Q776,642 768,642 H760" fill="none" stroke="#4f5d75" stroke-width="1.5" stroke-dasharray="5,4" marker-end="url(#arrow)"/>
+  <line x1="676" y1="380" x2="676" y2="420" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+
+  <!-- arrow labels (masked, beside the line) -->
+  <g class="t-lbl">
+    <rect x="210" y="270" width="64" height="18" fill="#f5f5f5"/><text x="214" y="283">ไม่ได้ตั้ง</text>
+    <rect x="210" y="482" width="150" height="18" fill="#f5f5f5"/><text x="214" y="495">ไม่ได้ตั้ง / ไม่มีรายการ</text>
+    <rect x="994" y="270" width="64" height="18" fill="#f5f5f5"/><text x="998" y="283">ไม่ได้ตั้ง</text>
+    <rect x="994" y="375" width="64" height="18" fill="#f5f5f5"/><text x="998" y="388">ไม่ได้ตั้ง</text>
+    <rect x="994" y="467" width="64" height="18" fill="#f5f5f5"/><text x="998" y="480">ไม่ได้ตั้ง</text>
+    <rect x="994" y="573" width="150" height="18" fill="#f5f5f5"/><text x="998" y="586">ไม่ได้ตั้ง / ไม่มีรายการ</text>
+    <rect x="714" y="530" width="54" height="18" fill="#f5f5f5"/><text x="718" y="543" class="t-lbl">ไม่ได้ตั้ง</text>
+  </g>
+
+  <!-- ===== nodes ===== -->
+  <!-- case 1 -->
+  <rect x="40" y="188" width="320" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <circle cx="66" cy="220" r="12" fill="#2d3142"/><text x="66" y="225" text-anchor="middle" class="t-num">1</text>
+  <text x="88" y="214" class="t-name">ราคาตามประเภทลูกค้า</text>
+  <text x="88" y="236" class="t-sub">ปลีก · ตัวแทน · Sale · คลินิก …</text>
+
+  <rect x="40" y="306" width="320" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <circle cx="66" cy="338" r="12" fill="#2d3142"/><text x="66" y="343" text-anchor="middle" class="t-num">2</text>
+  <text x="88" y="332" class="t-name">ราคา Standard</text>
+  <text x="88" y="354" class="t-sub">ราคากลางของสินค้า</text>
+
+  <!-- case 2 -->
+  <rect x="432" y="188" width="320" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <text x="452" y="214" class="t-name">บิลคุณฝน · สินค้าสต๊อกบริษัท</text>
+  <text x="452" y="236" class="t-sub">ระบบคิดราคาให้ 2 ฝั่งพร้อมกัน</text>
+
+  <rect x="432" y="290" width="152" height="90" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <text x="446" y="316" class="t-name">ลูกค้าจ่ายคุณฝน</text>
+  <text x="446" y="340" class="t-sub">ไล่ลำดับเหมือน</text>
+  <text x="446" y="360" class="t-sub">กรณี 3 →</text>
+
+  <rect x="600" y="290" width="152" height="90" rx="6" fill="#f6e3dc" stroke="#bf4520" stroke-width="1.5"/>
+  <text x="614" y="316" class="t-name">คุณฝนจ่ายบริษัท</text>
+  <text x="614" y="340" class="t-sub">ใช้ "ราคาขาย K.Fon"</text>
+  <text x="614" y="360" class="t-sub">ของสินค้านั้น</text>
+
+  <rect x="600" y="420" width="152" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <text x="614" y="446" class="t-name">เอกสาร CS</text>
+  <text x="614" y="468" class="t-sub">ออกให้บริษัทอัตโนมัติ</text>
+
+  <!-- case 3 -->
+  <rect x="824" y="188" width="320" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <circle cx="850" cy="220" r="12" fill="#2d3142"/><text x="850" y="225" text-anchor="middle" class="t-num">1</text>
+  <text x="872" y="214" class="t-name">ราคาตามคลัง</text>
+  <text x="872" y="236" class="t-sub">เฉพาะสินค้าสต๊อกคุณฝน</text>
+
+  <rect x="824" y="306" width="320" height="64" rx="6" fill="#f6e3dc" stroke="#bf4520" stroke-width="1.5"/>
+  <circle cx="850" cy="338" r="12" fill="#bf4520"/><text x="850" y="343" text-anchor="middle" class="t-num">2</text>
+  <text x="872" y="332" class="t-name">ราคา Sale (ชื่อ Sale)</text>
+  <text x="872" y="354" class="t-sub">ราคาที่ตั้งให้ Sale คนนั้น</text>
+
+  <rect x="824" y="398" width="320" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <circle cx="850" cy="430" r="12" fill="#2d3142"/><text x="850" y="435" text-anchor="middle" class="t-num">3</text>
+  <text x="872" y="424" class="t-name">ราคา Sale group</text>
+  <text x="872" y="446" class="t-sub">หรือเลือก Sale group เมื่อไม่มีชื่อ Sale</text>
+
+  <rect x="824" y="490" width="320" height="64" rx="6" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+  <circle cx="850" cy="522" r="12" fill="#2d3142"/><text x="850" y="527" text-anchor="middle" class="t-num">4</text>
+  <text x="872" y="516" class="t-name">ราคา Standard</text>
+  <text x="872" y="538" class="t-sub">ราคากลางของสินค้า</text>
+
+  <!-- stop nodes (dashed) -->
+  <rect x="40" y="610" width="320" height="64" rx="6" fill="#eaf0f8" stroke="#2e5aa8" stroke-dasharray="5,4"/>
+  <text x="60" y="636" class="t-name">กรอกราคาเอง</text>
+  <text x="60" y="658" class="t-sub">ใส่ราคาขาย และราคาทุน ในบิลนั้น</text>
+
+  <rect x="432" y="610" width="320" height="64" rx="6" fill="#eaf0f8" stroke="#2e5aa8" stroke-dasharray="5,4"/>
+  <text x="452" y="636" class="t-name">ไม่ได้ตั้ง / ไม่มีราคาขาย K.Fon</text>
+  <text x="452" y="658" class="t-sub">กรอกราคาขาย และราคาทุนเอง ในบิลนั้น</text>
+
+  <rect x="824" y="610" width="320" height="64" rx="6" fill="#eaf0f8" stroke="#2e5aa8" stroke-dasharray="5,4"/>
+  <text x="844" y="636" class="t-name">กรอกราคาเอง</text>
+  <text x="844" y="658" class="t-sub">ใส่ราคาขาย และราคาทุน ในบิลนั้น</text>
+
+  <!-- footnote -->
+  <line x1="24" y1="716" x2="1176" y2="716" stroke="rgba(45,49,66,0.15)"/>
+  <text x="24" y="746" class="t-note">ขั้นบันได: นับจำนวนรวมทั้งบิลตาม Product group แยกหน่วยใหญ่ / หน่วยย่อย</text>
+  <text x="24" y="770" class="t-note">ถ้าขั้นที่ถึงไม่ได้ใส่ราคา ระบบใช้ขั้นต่ำกว่าในชุดราคาเดียวกันก่อน ถ้าทั้งชุดไม่มีราคาเลย ค่อยไปขั้นถัดไป</text>
+
+  <!-- legend strip -->
+  <g transform="translate(24,796)">
+    <rect x="0" y="0" width="28" height="18" rx="3" fill="#ffffff" stroke="rgba(45,49,66,0.35)"/>
+    <text x="36" y="14" class="t-lbl">ขั้นราคา</text>
+    <rect x="120" y="0" width="28" height="18" rx="3" fill="#f6e3dc" stroke="#bf4520" stroke-width="1.5"/>
+    <text x="156" y="14" class="t-lbl">จุดที่ควรรู้</text>
+    <rect x="256" y="0" width="28" height="18" rx="3" fill="#eaf0f8" stroke="#2e5aa8" stroke-dasharray="5,4"/>
+    <text x="292" y="14" class="t-lbl">ขั้นสุดท้าย: กรอกราคาเอง</text>
+    <line x1="440" y1="9" x2="472" y2="9" stroke="#4f5d75" stroke-width="1.5" marker-end="url(#arrow)"/>
+    <text x="482" y="14" class="t-lbl">ไม่ได้ตั้ง / ไม่มีรายการ = ไปขั้นถัดไป</text>
+  </g>
+</svg>
+</div>
+</body>
+</html>

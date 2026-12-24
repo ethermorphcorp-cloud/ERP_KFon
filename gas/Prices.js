@@ -172,12 +172,12 @@ function getSalePriceLayers(token, o) {
   o = o || {};
   var type = o.type === 'CO' ? 'CO' : 'SO';
   Perm.assert(Perm.canSee(s, type === 'SO' ? 'FON' : 'CO'), 'ไม่มีสิทธิ์ดูราคานี้');
-  var L = loadPriceLayers_(type, o.groupId, o.agentId, o.custType), out = { box: {}, bottle: {} };
+  var L = loadPriceLayers_(type, o.groupId, o.agentId, o.custType), out = { box: {}, bottle: {} }, kfon = type === 'SO' ? loadKFon_() : {};
   activeProducts_(null).forEach(function (p) {
     ['box', 'bottle'].forEach(function (u) {
       var k = p.SKU + '|' + u, w = {};
       Object.keys(L.wh).forEach(function (id) { if (L.wh[id][k]) w[id] = L.wh[id][k]; });
-      out[u][p.SKU] = { wh: w, mid: L.mid[k] || null, std: L.std[k] || null };
+      out[u][p.SKU] = { wh: w, mid: L.mid[k] || null, std: L.std[k] || null, kf: kfon[k] !== undefined };   // kf: has a ราคาขาย K.Fon (company stock on a คุณฝน bill)
     });
   });
   return out;

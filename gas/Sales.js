@@ -97,11 +97,15 @@ function createSale(token, o) {
       }
       if (type === 'SO' && l.Source === 'CO') {
         var kp = kfon[l.SKU + '|' + l.Unit];
-        if (kp === undefined) throw new Error('ยังไม่ได้ตั้งราคาขาย K.Fon: ' + l.SKU + ' (' + unitTh_(l.SKU, l.Unit) + ')');
+        if (kp === undefined) {   // no K.Fon price: the cost typed on the line is what คุณฝน pays the company
+          if (!manualCost_(l)) throw new Error('ยังไม่ได้ตั้งราคาขาย K.Fon: ' + l.SKU + ' (' + unitTh_(l.SKU, l.Unit) + ') · กรอกราคาทุนในบิลได้');
+          kp = Number(l.UnitCost); l.CostManual = true;
+        }
         l.CostTotal = round2_(kp * l.Qty);
         csTotal += l.CostTotal;
         csCost += fifoCost;
-      } else l.CostTotal = fifoCost;
+      } else if (l.PriceManual && manualCost_(l)) { l.CostTotal = round2_(Number(l.UnitCost) * l.Qty); l.CostManual = true; }   // typed price: a typed cost wins over FIFO
+      else l.CostTotal = fifoCost;
       l.UnitCost = l.Qty ? Math.round(l.CostTotal / l.Qty * 10000) / 10000 : 0;
     });
     var costTotal = round2_(priced.reduce(function (a, l) { return a + l.CostTotal; }, 0));
@@ -178,6 +182,9 @@ function saleLineOut_(l, products) {
   return r;
 }
 
+/** A cost typed on a product line (0 or more), or false. */
+function manualCost_(l) { return l.UnitCost !== undefined && l.UnitCost !== null && String(l.UnitCost).trim() !== '' && Number(l.UnitCost) >= 0; }
+
 function getSale(token, docNo) {
   var s = requireAuth_(token);
   var head = saleHead_(docNo);
@@ -190,7 +197,7 @@ function getSale(token, docNo) {
     .sort(function (a, b) { return a.LineNo - b.LineNo; }).map(function (l) { return saleLineOut_(l, products); });
   if (head.Type === 'CS') {
     var kfon = loadKFon_();
-    lines.forEach(function (l) { l.UnitPrice = kfon[l.SKU + '|' + l.Unit] || 0; l.Amount = l.CostTotal; });
+    lines.forEach(function (l) { var k = kfon[l.SKU + '|' + l.Unit]; l.UnitPrice = k !== undefined ? k : (l.Qty ? Math.round(l.CostTotal / l.Qty * 100) / 100 : 0); l.Amount = l.CostTotal; });   // no K.Fon price: the cost typed on the bill
   }
   var linkedHead = head.LinkedDoc ? saleHead_(head.LinkedDoc) : null;
   var linked = linkedHead && canOpenSale_(s, linkedHead) ? clean_(linkedHead) : null;

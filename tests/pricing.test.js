@@ -85,3 +85,18 @@ test('priceOrder picks the tier from the line unit\'s own list', () => {
   const r = P.priceOrder([{ kind: 'product', SKU: 'S1', Unit: 'bottle', Qty: 12 }], ctx);
   assert.equal(r[0].UnitPrice, 90);   // 12 bottles = tier 2 of the bottle list (the default list would give tier 4 → empty)
 });
+test('priceOrder: a product with no price set uses the price typed on the line, and says so', () => {
+  const products = { S1: { SKU: 'S1', GroupID: 'G', BottlesPerBox: 10 } };
+  const ctx = { productsBySku: products, tiers: {}, layersFor: () => [null, null, null] };
+  const r = P.priceOrder([{ kind: 'product', SKU: 'S1', Unit: 'box', Qty: 2, UnitPrice: 150 }], ctx);
+  assert.equal(r[0].UnitPrice, 150);
+  assert.equal(r[0].PriceManual, true);
+  assert.throws(() => P.priceOrder([{ kind: 'product', SKU: 'S1', Unit: 'box', Qty: 2 }], ctx), /ยังไม่ได้ตั้งราคา/);
+});
+test('priceOrder: a set price wins over a typed one', () => {
+  const products = { S1: { SKU: 'S1', GroupID: 'G', BottlesPerBox: 10 } };
+  const ctx = { productsBySku: products, tiers: {}, layersFor: () => [null, null, [100, null, null, null, null, null]] };
+  const r = P.priceOrder([{ kind: 'product', SKU: 'S1', Unit: 'box', Qty: 1, UnitPrice: 999 }], ctx);
+  assert.equal(r[0].UnitPrice, 100);
+  assert.ok(!r[0].PriceManual);
+});

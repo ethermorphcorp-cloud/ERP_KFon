@@ -93,7 +93,9 @@ var Pricing = (function () {
         var key = l.SKU + '|' + l.Unit, gid = groupKey(ctx.productsBySku[l.SKU]);
         var layers = ctx.layersFor ? ctx.layersFor(l, key) : [mergeRow((ctx.agentRows || {})[key] || null, (ctx.groupRows || {})[key] || null)];
         var hit = layerPrice(layers, tq[gid + '|' + l.Unit], tiersFor(ctx.tiers, gid, l.Unit)), price = hit ? hit.price : null;
-        if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (String(((ctx.productsBySku || {})[l.SKU] || {})[l.Unit === 'box' ? 'BigUnit' : 'SmallUnit'] || '').trim() || UNIT_TH[l.Unit] || l.Unit) + ')');
+        // no price set at any step: the price typed on the line is used (last step: กรอกราคาเอง)
+        if ((price === null || price <= 0) && Number(l.UnitPrice) > 0) { price = Number(l.UnitPrice); c.PriceManual = true; }
+        if (price === null || price <= 0) throw new Error('ยังไม่ได้ตั้งราคา: ' + l.SKU + ' (' + (String(((ctx.productsBySku || {})[l.SKU] || {})[l.Unit === 'box' ? 'BigUnit' : 'SmallUnit'] || '').trim() || UNIT_TH[l.Unit] || l.Unit) + ') · กรอกราคาขายในบิลได้');
         c.UnitPrice = price;
       } else {
         c.UnitPrice = Number(l.UnitPrice);
