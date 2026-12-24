@@ -143,7 +143,7 @@ Pages.Sell = {
         '<section class="rt-card doc-sec sell-hdcard"><div class="rt-card__head"><h3 class="rt-card__title"><span class="n">1</span>รายละเอียดบิล</h3>' +
           '<div class="sell-meta"><span class="sell-chip" id="sAgentHelp"></span><span class="sell-chip" title="แอดมินผู้ขาย รับค่าคอมของบิลนี้">' + icon('user', 'rt-icon--sm') + 'แอดมิน ' + esc(State.user.name) + ' · รับค่าคอม</span></div></div><div class="rt-card__body">' +
           '<div class="sell-hd" id="sHd">' +
-            '<div class="rt-field c3"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button>' : '') + (canCo ? '<button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button>' : '') + '</div></div>' +
+            '<div class="rt-field c3"><span class="rt-label">ขายในนาม<span class="req">*</span></span><div class="app-seg" id="sType">' + (canFon ? '<button type="button" data-t="SO">' + esc(ENTITY_LABEL.FON) + '</button>' : '') + (canCo ? '<button type="button" data-t="CO">' + esc(ENTITY_LABEL.CO) + '</button>' : '') + '</div><div class="sell-flow" id="sFlow" aria-live="polite"></div></div>' +
             '<div class="rt-field c6 c-cust"><label class="rt-label" for="sCust">ลูกค้า<span class="req">*</span></label><div class="sell-inline"><div style="flex:1;min-width:0" id="sCustBox"></div><label class="sell-new">' + switchHtml('sNew', false, false, 'ลูกค้าใหม่') + 'ลูกค้าใหม่</label></div></div>' +
             '<div class="rt-field c3" id="sAgentF"><label class="rt-label" for="sAgent">Sale<span class="req">*</span></label><select class="rt-select" id="sAgent"><option value="">เลือก Sale</option><optgroup label="Sale">' + agents.map(function (a) { return '<option value="' + esc(a.AgentID) + '">' + esc(a.Name) + '</option>'; }).join('') + '</optgroup>' + ((m.saleGroups || []).length ? '<optgroup label="ไม่มีชื่อ Sale · ใช้ราคา Sale group">' + m.saleGroups.map(function (g) { return '<option value="G:' + esc(g.GroupID) + '">' + esc(g.Name) + ' (ไม่ระบุชื่อ Sale)</option>'; }).join('') + '</optgroup>' : '') + '</select></div>' +
             '<div class="rt-field c2"><label class="rt-label" for="sDate">วันที่ออกเอกสาร<span class="req">*</span></label><input class="rt-input" type="date" id="sDate" value="' + today() + '" title="วันที่จัดส่งของทุกรายการตั้งต้นจากวันนี้"></div>' +
@@ -188,6 +188,7 @@ Pages.Sell = {
       }
       st.type = t;
       $$('#sType [data-t]', md).forEach(function (b) { b.classList.toggle('is-active', b.getAttribute('data-t') === t); });
+      drawFlow();
       $('#sAgentF', md).style.display = t === 'SO' ? '' : 'none';
       $('#sHd', md).classList.toggle('no-agent', t !== 'SO');
       $('#sAgentHelp', md).style.display = t === 'SO' ? '' : 'none';
@@ -234,7 +235,7 @@ Pages.Sell = {
         l.needCost = st.type === 'SO' && pp.StockOwner === 'CO' && !!st.priceKey && !pr.kf;
         /* no price at any step: last step, the price (and cost) are typed on the line */
         l.manual = !hit && !!st.priceKey;
-        if (!hit) { l.price = Number(String(l.UnitPrice || '').replace(/,/g, '')) || 0; l.src = 'กรอกราคาเอง'; l.amount = Math.round(l.price * (Number(l.Qty) || 0) * 100) / 100; return; }
+        if (!hit) { l.price = l.manual ? Number(String(l.UnitPrice || '').replace(/,/g, '')) || 0 : 0; l.src = l.manual ? 'กรอกราคาเอง' : ''; l.amount = Math.round(l.price * (Number(l.Qty) || 0) * 100) / 100; return; }
         l.price = hit.price; l.tier = hit.tier; l.amount = Math.round(hit.price * (Number(l.Qty) || 0) * 100) / 100;
       });
       return tq;
@@ -296,7 +297,18 @@ Pages.Sell = {
         var pc = $('[data-price]', tr); if (pc && !l.manual) pc.innerHTML = l.err ? '<span style="color:var(--danger);font-size:12px">' + esc(l.err) + '</span>' : l.SKU ? num(l.price) : '–';
       });
     };
+    /* who sells to whom on this bill: a company bill, a คุณฝน bill, or company stock sold through คุณฝน (CS) */
+    var drawFlow = function () {
+      var box = $('#sFlow', md); if (!box) return;
+      var C = ENTITY_LABEL.CO, F = ENTITY_LABEL.FON, chip = function (parts, note) { return '<div class="sell-flow__row">' + parts.map(function (p) { return '<b>' + esc(p) + '</b>'; }).join('<span aria-hidden="true">→</span>') + (note ? ' <span class="sell-flow__note">' + esc(note) + '</span>' : '') + '</div>'; };
+      if (st.type === 'CO') { box.innerHTML = chip([C, 'ลูกค้า']); return; }
+      var own = st.lines.filter(function (l) { return l.kind === 'product' && l.SKU && products[l.SKU]; }).map(function (l) { return products[l.SKU].StockOwner; });
+      var hasCo = own.indexOf('CO') >= 0, hasFon = own.indexOf('FON') >= 0;
+      if (!own.length) box.innerHTML = chip([F, 'ลูกค้า']) + chip([C, F, 'ลูกค้า'], '(สินค้าสต๊อก' + C + ')');
+      else box.innerHTML = (hasFon ? chip([F, 'ลูกค้า'], hasCo ? '(สต๊อก' + F + ')' : '') : '') + (hasCo ? chip([C, F, 'ลูกค้า'], hasFon ? '(สต๊อก' + C + ')' : '') : '');
+    };
     var drawSum = function () {
+      drawFlow();
       var tq = preview();
       $('#sTiers', md).innerHTML = Object.keys(tq).map(function (k) {
         var parts = k.split('|'), q = tq[k], mins = tiersOf(parts[0], parts[1]), ti = mins.filter(function (x) { return x <= q; }).length - 1;
