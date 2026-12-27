@@ -312,6 +312,11 @@ body { margin: 0; font-family: var(--font-sans); font-size: 15px; line-height: 2
 .rt-bottomnav__dot { position: absolute; top: 9px; right: 11px; width: 9px; height: 9px; border-radius: 50%; background: #ef4444; box-shadow: 0 0 0 2px #10232a; }
 
 @keyframes rt-spin { to { transform: rotate(360deg); } }
+.app-refresh { flex: none; gap: 6px; color: var(--ink-muted); }
+.app-refresh:hover { color: var(--ink); }
+.app-refresh.is-busy { pointer-events: none; opacity: .7; }
+.app-refresh.is-busy .rt-icon { animation: rt-spin .8s linear infinite; }
+@media (max-width: 640px) { .app-refresh span { display: none; } }
 @keyframes rt-pop { from { opacity: 0; transform: translateY(-4px); } }
 @keyframes rt-fade { from { opacity: 0; } }
 @keyframes rt-slide { from { opacity: 0; transform: translateX(12px); } }

@@ -672,6 +672,16 @@ function go(page) {
   try { p.render(el); } catch (e) { el.innerHTML = '<div class="rt-banner rt-banner--danger">' + esc(e.message) + '</div>'; }
 }
 
+/** Topbar รีเฟรช: drops every cached read, reloads the master data, then draws the current page again from the server. */
+function refreshPage() {
+  var b = $('#refreshBtn');
+  if (!State.user || (b && b.classList.contains('is-busy'))) return;
+  if (b) b.classList.add('is-busy');
+  clearReadCache();
+  var done = function () { if (b) b.classList.remove('is-busy'); };
+  getMaster(true).then(function () { go(State.page); done(); }, function (e) { done(); toast('error', 'รีเฟรชไม่สำเร็จ', cleanErr(e)); });
+}
+
 function openChangePassword(forced) {
   $('#userMenu').hidden = true;
   var m = modal({ title: 'เปลี่ยนรหัสผ่าน', width: 460, closable: !forced,
