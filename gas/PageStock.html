@@ -183,8 +183,7 @@ Pages.Stock = {
     };
     var diffHtml = function (l) { var d = deltaOf(l), p = prodOf(l.SKU); if (d === null) return '–'; return '<b style="color:' + (d < 0 ? 'var(--danger)' : d > 0 ? 'var(--success)' : 'inherit') + '">' + (d > 0 ? '+' : '') + esc(d === 0 ? '0' : unitDisplay(d, p && p.BottlesPerBox, p)) + '</b>'; };
     var draw = function () {
-      var list = prods(), used = {};
-      lines.forEach(function (l) { if (l.SKU) used[l.SKU] = true; });
+      var list = prods();
       $('#ajQtyH', md).textContent = why === 'COUNT' ? 'นับได้' : why === 'DAMAGE' ? 'ของเสีย' : '+ เพิ่ม / − ลด';
       $('#ajNoteReq', md).style.display = why === 'OTHER' ? '' : 'none';
       $('#ajHelp', md).textContent = (why === 'COUNT' ? 'นับได้ = จำนวนจริงทั้งหมด (รวมที่จองแล้ว) · ผลต่าง + สร้าง Lot ใหม่ที่ต้นทุนล่าสุด · − ตัดตาม FIFO'
@@ -192,7 +191,8 @@ Pages.Stock = {
       $('#ajLines', md).innerHTML = lines.map(function (l, i) {
         var p = prodOf(l.SKU);
         return '<tr data-i="' + i + '"><td>' + (i + 1) + '</td>' +
-          '<td><select class="rt-select" data-k="SKU">' + opts(list.filter(function (x) { return !used[x.SKU] || x.SKU === l.SKU; }).map(function (x) { return { SKU: x.SKU, L: x.SKU + ' · ' + x.Name }; }), 'SKU', 'L', l.SKU, 'เลือกสินค้า') + '</select></td>' +
+          '<td><div class="rt-input-group">' + icon('search', 'rt-icon--sm') + '<input class="rt-input" data-k="pick" placeholder="พิมพ์ SKU หรือชื่อยา" autocomplete="off" value="' + esc(p ? p.Name : '') + '"></div>' +
+            (p ? '<div class="sell-line-sub"><span class="rt-mono">' + esc(p.SKU) + '</span> · ' + esc(unitPack(p)) + '</div>' : '') + '</td>' +
           '<td><select class="rt-select" data-k="Unit"' + (p ? '' : ' disabled') + '>' + unitOptions(p, l.Unit) + '</select></td>' +
           '<td class="num"><input class="rt-input rt-num" data-k="Qty" inputmode="numeric" style="width:90px" placeholder="' + (why === 'OTHER' ? '-3 หรือ 2' : '0') + '" value="' + esc(l.Qty) + '"></td>' +
           '<td class="num">' + (p ? esc(unitDisplay(stock[l.SKU] || 0, p.BottlesPerBox, p) || '0') : '–') + '</td>' +
@@ -201,7 +201,11 @@ Pages.Stock = {
       }).join('');
       $$('#ajLines tr[data-i]', md).forEach(function (tr) {
         var i = Number(tr.getAttribute('data-i')), l = lines[i];
-        $('[data-k="SKU"]', tr).onchange = function () { l.SKU = this.value; var p = prodOf(l.SKU); if (p && unitIsOne(p)) l.Unit = 'box'; draw(); var q = $('#ajLines tr[data-i="' + i + '"] [data-k="Qty"]', md); if (q) q.focus(); };
+        /* search box with suggestions (like Sell): products of this stock not already on another row */
+        var pick = $('[data-k="pick"]', tr);
+        productPicker(pick, function () { var taken = {}; lines.forEach(function (x, j) { if (j !== i && x.SKU) taken[x.SKU] = true; }); return list.filter(function (x) { return !taken[x.SKU]; }); },
+          function (p) { l.SKU = p.SKU; if (unitIsOne(p)) l.Unit = 'box'; draw(); var q = $('#ajLines tr[data-i="' + i + '"] [data-k="Qty"]', md); if (q) q.select(); });
+        pick.addEventListener('blur', function () { setTimeout(function () { var p = prodOf(l.SKU); if (document.activeElement !== pick) pick.value = p ? p.Name : ''; }, 200); });
         $('[data-k="Unit"]', tr).onchange = function () { l.Unit = this.value; $('[data-diff]', tr).innerHTML = diffHtml(l); };
         $('[data-k="Qty"]', tr).oninput = function () { l.Qty = this.value; $('[data-diff]', tr).innerHTML = diffHtml(l); };
         $('[data-del]', tr).onclick = function () { lines.splice(i, 1); draw(); };
