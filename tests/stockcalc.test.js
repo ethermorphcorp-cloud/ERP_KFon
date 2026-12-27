@@ -36,3 +36,19 @@ test('movement: a move counts on its business day when one is given', () => {
   const r = S.movement([{SKU:'A', Date:'2026-11-05 09:00:00', Day:'2026-11-03', Bottles:10}], '2026-11-03', '2026-11-05');
   assert.deepEqual(r.bySku.A.change, [10, 0, 0]);
 });
+test('adjustLines turns each line into bottles from its own unit', () => {
+  const prods = { A: { SKU: 'A', BottlesPerBox: 10 }, B: { SKU: 'B', BottlesPerBox: 1 } };
+  assert.deepEqual(S.adjustLines([{ SKU: 'A', Unit: 'box', Qty: 3 }, { SKU: 'A2', Unit: 'bottle', Qty: 1 }].slice(0, 1).concat([{ SKU: 'B', Unit: 'box', Qty: 0 }]), prods, 'COUNT').map(l => [l.SKU, l.Bottles]), [['A', 30], ['B', 0]]);
+  assert.deepEqual(S.adjustLines([{ SKU: 'A', Unit: 'bottle', Qty: -4 }], prods, 'OTHER').map(l => l.Bottles), [-4]);
+});
+test('adjustLines refuses empty lists, unknown products, repeats and bad quantities', () => {
+  const prods = { A: { SKU: 'A', BottlesPerBox: 10 } };
+  assert.throws(() => S.adjustLines([], prods, 'COUNT'), /อย่างน้อย 1/);
+  assert.throws(() => S.adjustLines([{ SKU: 'X', Unit: 'box', Qty: 1 }], prods, 'COUNT'), /แถว 1: กรุณาเลือกสินค้า/);
+  assert.throws(() => S.adjustLines([{ SKU: 'A', Unit: 'pack', Qty: 1 }], prods, 'COUNT'), /แถว 1: กรุณาเลือกหน่วย/);
+  assert.throws(() => S.adjustLines([{ SKU: 'A', Unit: 'box', Qty: 1 }, { SKU: 'A', Unit: 'bottle', Qty: 2 }], prods, 'COUNT'), /แถว 2: .*ซ้ำ/);
+  assert.throws(() => S.adjustLines([{ SKU: 'A', Unit: 'box', Qty: 0 }], prods, 'DAMAGE'), /แถว 1/);
+  assert.throws(() => S.adjustLines([{ SKU: 'A', Unit: 'box', Qty: 0 }], prods, 'OTHER'), /แถว 1/);
+  assert.throws(() => S.adjustLines([{ SKU: 'A', Unit: 'box', Qty: 1.5 }], prods, 'COUNT'), /แถว 1/);
+  assert.throws(() => S.adjustLines([{ SKU: 'A', Unit: 'box', Qty: '' }], prods, 'COUNT'), /แถว 1/);
+});

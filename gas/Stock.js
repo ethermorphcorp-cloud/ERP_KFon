@@ -105,6 +105,63 @@ function adjustStock(token, o) {
   });
 }
 
+/** Adjusts several products of one stock (and sub-warehouse) under one reason and one ADJ document:
+ *  o = {Entity, WhID, ReasonType, Note, lines: [{SKU, Unit, Qty}]} — each line counted in its own unit.
+ *  Every line is checked before anything is written, so a bad line leaves the stock untouched. */
+function adjustStockMany(token, o) {
+  var s = requireAuth_(token);
+  o = o || {};
+  Perm.assert(CONFIG.ENTITIES.indexOf(o.Entity) > -1 && Perm.seesCost(s, o.Entity), 'ไม่มีสิทธิ์ปรับสต๊อกนี้');
+  if (ADJ_REASONS_.indexOf(o.ReasonType) < 0) throw new Error('กรุณาเลือกเหตุผล');
+  var note = String(o.Note || '').trim();
+  if (o.ReasonType === 'OTHER' && !note) throw new Error('กรุณาระบุหมายเหตุ');
+  return withLock_(function () {
+    var products = byKeyOf_(getRows_('Products'), 'SKU');
+    var lines = StockCalc.adjustLines(o.lines, products, o.ReasonType);
+    lines.forEach(function (l, i) { if (products[l.SKU].StockOwner !== o.Entity) throw new Error('แถว ' + (i + 1) + ': ' + l.SKU + ' ไม่ใช่สินค้าของสต๊อกนี้'); });
+    var wh = o.Entity === 'FON' ? whCheck_(o.WhID) : Warehouse.DEFAULT;
+    var allLots = getRows_('Lots'), open = listOpenLines_(o.Entity, wh);
+    // 1. plan every line (no writes)
+    var plans = lines.map(function (l, i) {
+      var p = products[l.SKU], per = Number(p.BottlesPerBox) || 1;
+      var lots = allLots.filter(function (x) { return x.Entity === o.Entity && x.SKU === l.SKU && Warehouse.of(x) === wh; });
+      var system = lots.reduce(function (a, x) { return a + (Number(x.BottlesLeft) || 0); }, 0);
+      var reserved = open.reduce(function (a, x) { return x.SKU === l.SKU ? a + x.Bottles : a; }, 0);
+      var delta = o.ReasonType === 'COUNT' ? l.Bottles - (system + reserved) : o.ReasonType === 'DAMAGE' ? -l.Bottles : l.Bottles;
+      var plan = { line: l, lots: lots, system: system, delta: delta };
+      if (delta < 0) {
+        try { plan.res = Fifo.allocate(lots.filter(function (x) { return Number(x.BottlesLeft) > 0; }), -delta); }
+        catch (e) { throw new Error('แถว ' + (i + 1) + ': ' + l.SKU + ' ลดได้ไม่เกินของที่ยังไม่ถูกจอง (' + Units.format(system, per, p) + ')' + (reserved ? ' · จองไว้ ' + Units.format(reserved, per, p) : '')); }
+      }
+      return plan;
+    });
+    var changed = plans.filter(function (pl) { return pl.delta !== 0; });
+    if (!changed.length) return { DocNo: '', changed: 0, lines: plans.map(function (pl) { return { SKU: pl.line.SKU, delta: 0 }; }) };
+    // 2. write: one ADJ document for every changed line
+    var ym = ymNow_(), docNo = DocNo.format(prefix_('ADJ'), ym, nextSeq_('ADJ' + ym)), today = todayBkk_();
+    var adds = changed.filter(function (pl) { return pl.delta > 0; }), firstLot = adds.length ? nextSeqN_('LOT' + ym, adds.length) : 0;
+    var newLots = [], upd = [], moves = [], adj = [];
+    changed.forEach(function (pl) {
+      var sku = pl.line.SKU;
+      if (pl.delta > 0) {
+        var latest = pl.lots.slice().sort(fifoOrder_).pop(), lotId = DocNo.lot(ym.slice(2), firstLot + newLots.length);
+        newLots.push({ LotID: lotId, Entity: o.Entity, SKU: sku, ReceivedDate: today, SourceDoc: docNo, BottlesIn: pl.delta, BottlesLeft: pl.delta, CostPerBottle: latest ? Number(latest.CostPerBottle) || 0 : 0, Expiry: '', WhID: wh === Warehouse.DEFAULT ? '' : wh });
+        moves.push({ Entity: o.Entity, SKU: sku, LotID: lotId, Bottles: pl.delta, Type: 'ADJ_IN', RefDoc: docNo });
+      } else {
+        upd = upd.concat(pl.res.lots);
+        pl.res.allocations.forEach(function (a) { moves.push({ Entity: o.Entity, SKU: sku, LotID: a.LotID, Bottles: -a.Bottles, Type: 'ADJ_OUT', RefDoc: docNo }); });
+      }
+      adj.push({ DocNo: docNo, Date: today, Entity: o.Entity, SKU: sku, ReasonType: o.ReasonType, CountedBottles: o.ReasonType === 'COUNT' ? pl.line.Bottles : null,
+        Bottles: pl.delta, Note: note, By: s.name, WhID: wh === Warehouse.DEFAULT ? '' : wh });
+    });
+    if (upd.length) writeRows_('Lots', upd);
+    if (newLots.length) appendRows_('Lots', newLots);
+    addMoves_(moves);
+    appendRows_('Adjustments', adj);
+    return { DocNo: docNo, changed: changed.length, lines: plans.map(function (pl) { return { SKU: pl.line.SKU, delta: pl.delta }; }) };
+  });
+}
+
 /** Stock movement report: per product, the balance at the end of each day and the net change, for one stock (Entity) over [from, to]. */
 /** Moves bottles of one คุณฝน product between its sub-warehouses: o = {SKU, From, To, Bottles, Note}.
  *  Takes oldest lots first from From (bottles promised to clinics stay in the main warehouse) and makes new lots in To

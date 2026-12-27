@@ -57,6 +57,26 @@ var StockCalc = (function () {
     return { days: days, bySku: bySku };
   }
 
-  return { summary: summary, status: status, movement: movement };
+  /** Stock-adjust lines [{SKU, Unit, Qty}] → [{SKU, Unit, Qty, Bottles}], each counted in its own unit (หน่วยใหญ่ / หน่วยย่อย).
+   *  reason COUNT: Qty = counted (0 or more) · DAMAGE: Qty = damaged (more than 0) · OTHER: Qty = + add / − remove (not 0). */
+  function adjustLines(lines, productsBySku, reason) {
+    if (!lines || !lines.length) throw new Error('กรุณาเพิ่มสินค้าอย่างน้อย 1 รายการ');
+    var seen = {};
+    return lines.map(function (l, i) {
+      var row = 'แถว ' + (i + 1) + ': ', p = productsBySku[l.SKU];
+      if (!l.SKU || !p) throw new Error(row + 'กรุณาเลือกสินค้า');
+      if (l.Unit !== 'box' && l.Unit !== 'bottle') throw new Error(row + 'กรุณาเลือกหน่วย');
+      if (seen[l.SKU]) throw new Error(row + l.SKU + ' ซ้ำกับแถว ' + seen[l.SKU]);
+      seen[l.SKU] = i + 1;
+      var q = l.Qty === '' || l.Qty === null || l.Qty === undefined ? NaN : Number(l.Qty);
+      if (Math.floor(q) !== q) throw new Error(row + 'จำนวนต้องเป็นจำนวนเต็ม');
+      if (reason === 'COUNT' && !(q >= 0)) throw new Error(row + 'จำนวนที่นับได้ต้องไม่ติดลบ');
+      if (reason === 'DAMAGE' && !(q > 0)) throw new Error(row + 'จำนวนของเสียต้องมากกว่า 0');
+      if (reason === 'OTHER' && q === 0) throw new Error(row + 'กรุณากรอกจำนวน (+ เพิ่ม / − ลด)');
+      return { SKU: l.SKU, Unit: l.Unit, Qty: q, Bottles: U_().toBottles(q, l.Unit, p.BottlesPerBox) };
+    });
+  }
+
+  return { summary: summary, status: status, movement: movement, adjustLines: adjustLines };
 })();
 if (typeof module !== 'undefined') module.exports = StockCalc;
