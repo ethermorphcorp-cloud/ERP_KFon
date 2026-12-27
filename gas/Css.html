@@ -567,7 +567,9 @@ body{background:var(--bg)}
 .sell-chip:empty{display:none}
 .aj-wrap{overflow-x:auto;border:1px solid var(--border);border-radius:var(--radius-md,8px)}
 .aj-table{min-width:600px}
-.aj-table td{vertical-align:middle}
+.aj-table td{vertical-align:top}
+.aj-table td:nth-child(1),.aj-table td:nth-child(5),.aj-table td:nth-child(6){line-height:40px}
+.aj-table td.actions .rt-btn{margin-top:4px}
 .aj-table td:nth-child(2){min-width:220px}
 .aj-table td:nth-child(3) .rt-select{min-width:90px}
 .aj-table th,.aj-table td{padding-left:8px;padding-right:8px}
